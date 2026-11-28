@@ -73,8 +73,8 @@ exists in the code**. Change this file in the same commit as any API change
 | POST | `/transactions/transfer` | `{"amount" (1…10^15), "account_id", "dest_account_id", "description"?, "occurred_at"?}` | 201 `TransactionOut` with `type` transfer | 422 same account, or an account not yours |
 | POST | `/transactions/ocr` | Multipart field `file` (image) | `{"receipt_id", "ocr_status" (done\|failed), "merchant"?, "confidence", "items": [{"name","qty" (number, may be fractional),"price" (integer rupiah or null)}], "draft"?: {"amount" (integer),"type","category_id","category_name","description","occurred_at"}}`. The OCR total is rounded half up to whole rupiah; a total that is missing or outside `1…10^15` counts as not readable (`failed`, no draft). **Nothing is saved as a transaction**; confirm with `POST /transactions` and `receipt_id`. The photo and a `receipts` row are saved either way | 413 larger than `OCR_MAX_IMAGE_MB`. A Gemini failure returns `ocr_status: "failed"` with no draft |
 | GET | `/transactions/{id}` | — | `TransactionOut` | 404 |
-| PATCH | `/transactions/{id}` | Any of `amount` (1…10^15), `type`, `category_id`, `account_id`, `description`, `occurred_at` | `TransactionOut`. If the category changed and there is a description, the categorizer learns from it | 404 · 422 account/category not yours |
-| DELETE | `/transactions/{id}` | — | 204; row removed permanently (its effect on balances disappears with it) | 404 |
+| PATCH | `/transactions/{id}` | Any of `amount` (1…10^15), `type`, `category_id`, `account_id`, `description`, `occurred_at` | `TransactionOut`. If the category changed and there is a description, the categorizer learns from it. The old version is kept in `transaction_revisions` (`action` update, `source` web, D-27); a PATCH that changes no value keeps nothing | 404 · 422 account/category not yours (nothing is kept) |
+| DELETE | `/transactions/{id}` | — | 204; row removed (its effect on balances disappears with it). The deleted row is kept in `transaction_revisions` (`action` delete, `source` web, D-27) and can be put back by hand, see [deploy.md](deploy.md) "Restore a transaction" | 404 |
 
 ## Categories — `/categories`
 
@@ -202,7 +202,7 @@ gets its chat id and linking instructions, and only `/link` works.
 | `/budget` | Budget overview for the current cycle: total, safe-to-spend, exhaustion day, reserved recurring, per-category bars, projection when there is no budget *(the extra lines are uncommitted work)* | Multi-line overview |
 | `/budget <category> <amount>` · `/budget total <amount>` | Set a category default / the total default budget | "✅ Budget … di-set" or unknown category |
 | `/siklus` · `/siklus <1–28>` | Show / set the cycle start day; 1 = calendar *(uncommitted work)* | Current or new setting |
-| `/undo` | Delete the user's most recently created transaction (any source) | "↩️ Dihapus: …" |
+| `/undo` | Delete the user's most recently created transaction (any source). The deleted row is kept in `transaction_revisions` (`action` delete, `source` telegram, D-27) | "↩️ Dihapus: …" |
 | Other `/…` | — | "Perintah tidak dikenal" |
 
 Inline-button callbacks (`callback_data`):
@@ -210,8 +210,8 @@ Inline-button callbacks (`callback_data`):
 | Data | Effect |
 |---|---|
 | `pc:<tx_id>` | Show a keyboard of categories of the same type |
-| `sc:<tx_id>:<category_id>` | Change the category and teach the categorizer |
-| `del:<tx_id>` | Delete the transaction |
+| `sc:<tx_id>:<category_id>` | Change the category and teach the categorizer. The old version is kept in `transaction_revisions` (`action` update, `source` telegram, D-27); choosing the category it already has keeps nothing |
+| `del:<tx_id>` | Delete the transaction. The deleted row is kept in `transaction_revisions` (`action` delete, `source` telegram, D-27) |
 
 A callback from an unlinked chat, or for a transaction or category that is not
 the user's, is answered with "Tidak diizinkan" / "Data tidak ada".

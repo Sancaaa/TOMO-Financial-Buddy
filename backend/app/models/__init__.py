@@ -7,8 +7,9 @@ from app.models.receipt import Receipt
 from app.models.budget import Budget, BudgetAlert
 from app.models.recurring import RecurringTx
 from app.models.goal import SavingGoal
+from app.models.revision import TransactionRevision
 
 __all__ = [
     "User", "Category", "Account", "Transaction", "KeywordRule", "Receipt",
-    "Budget", "BudgetAlert", "RecurringTx", "SavingGoal",
+    "Budget", "BudgetAlert", "RecurringTx", "SavingGoal", "TransactionRevision",
 ]

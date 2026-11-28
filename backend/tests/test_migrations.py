@@ -13,6 +13,7 @@ def test_all_migrations_recorded_and_rerun_is_a_noop(fresh_db):
     with engine.connect() as conn:
         names = [r[0] for r in conn.execute(text("SELECT name FROM schema_migrations"))]
     assert names[0] == "0001_init.sql"
+    assert "0003_transaction_revisions.sql" in names
 
 
 def test_sqlite_settings_on_every_connection(fresh_db):
@@ -80,7 +81,8 @@ def test_0002_keeps_the_balance_the_old_code_showed(tmp_path):
             "INSERT INTO transactions (user_id, amount, type, account_id, occurred_at, source, created_at) "
             "VALUES (1, 2000, 'expense', 1, '2026-01-01 00:00:00', 'web', '2026-01-01 00:00:00')"
         ))
-    assert run_migrations(eng) == ["0002_computed_balances.sql"]
+    # runs 0002 and every later migration; only 0002 is under test here
+    assert run_migrations(eng)[0] == "0002_computed_balances.sql"
     with Session(eng) as db:
         assert account_balances(db, 1) == {1: 5000}  # unchanged for the user
     with eng.connect() as conn:

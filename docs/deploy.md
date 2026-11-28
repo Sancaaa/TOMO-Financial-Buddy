@@ -140,6 +140,77 @@ lets the VPS reach only port 8737, and whether the GitHub runner stays on the
 home server. If the home server proves unreliable, the fallback is to run the
 app on the VPS itself (see D-33).
 
+## Restore a transaction
+
+Every edit and delete of a transaction (web, bot, `/undo`) first copies the old
+row into `transaction_revisions` (D-27). There is no screen for it yet; restoring
+is SQL you run by hand on the database file (`backend/dev.db` locally,
+`/data/tomo.db` in production). **Stop the app first, or make a copy of the file**,
+and use the `sqlite3` command line (SQLite 3.38 or newer for `json_extract`).
+
+**1. Find the revisions of a transaction** (use the transaction id from the
+CSV, the web or a Telegram button, and your own user id):
+
+```sql
+SELECT id, action, source, changed_at, old_row
+FROM transaction_revisions
+WHERE user_id = 1 AND transaction_id = 42
+ORDER BY id;
+```
+
+`action` is `update` (the row as it was before an edit) or `delete` (the row
+that was deleted). `source` is who made the change: `web` or `telegram`.
+`old_row` is JSON with every column; read one value with
+`json_extract(old_row, '$.amount')`.
+
+**2. Re-insert a deleted row**, with the same id (ids are never reused,
+D-36), taking the `id` of the `delete` revision from step 1 (here `7`):
+
+```sql
+INSERT INTO transactions
+    (id, user_id, amount, type, category_id, account_id, dest_account_id, receipt_id,
+     description, occurred_at, source, raw_input, created_at)
+SELECT
+    r.transaction_id, r.user_id,
+    json_extract(r.old_row, '$.amount'),
+    json_extract(r.old_row, '$.type'),
+    (SELECT id FROM categories WHERE id = json_extract(r.old_row, '$.category_id')),
+    (SELECT id FROM accounts   WHERE id = json_extract(r.old_row, '$.account_id')),
+    (SELECT id FROM accounts   WHERE id = json_extract(r.old_row, '$.dest_account_id')),
+    (SELECT id FROM receipts   WHERE id = json_extract(r.old_row, '$.receipt_id')),
+    json_extract(r.old_row, '$.description'),
+    replace(substr(json_extract(r.old_row, '$.occurred_at'), 1, 26), 'T', ' '),
+    json_extract(r.old_row, '$.source'),
+    json_extract(r.old_row, '$.raw_input'),
+    replace(substr(json_extract(r.old_row, '$.created_at'), 1, 26), 'T', ' ')
+FROM transaction_revisions r
+WHERE r.id = 7 AND r.action = 'delete';
+```
+
+The four `(SELECT id FROM …)` lines give `NULL` instead of an error when the
+account, category or receipt has been deleted since. The two `replace(substr(…))`
+lines turn `2026-03-05T10:00:00.000000+00:00` into `2026-03-05 10:00:00.000000`,
+the text SQLite stores for a UTC `DATETIME`. The insert fails with "UNIQUE
+constraint" if a transaction with that id exists again; check step 1 first.
+
+**3. Undo an edit instead**: the same `old_row`, written back with `UPDATE`
+(`id` of the `update` revision, here `7`; do the same for the other columns you
+want back):
+
+```sql
+UPDATE transactions SET
+    amount      = (SELECT json_extract(old_row, '$.amount') FROM transaction_revisions WHERE id = 7),
+    category_id = (SELECT c.id FROM transaction_revisions r JOIN categories c
+                   ON c.id = json_extract(r.old_row, '$.category_id') WHERE r.id = 7),
+    description = (SELECT json_extract(old_row, '$.description') FROM transaction_revisions WHERE id = 7)
+WHERE id = 42;
+```
+
+Account balances need no extra step: they are computed from the transactions
+(D-26), so the restored row counts again as soon as it is inserted. The
+revision rows stay; they are history, not a to-do list. (Keeping a record of
+the restore itself is not done.)
+
 ## Backups and restore
 
 **There are none today**, and no restore has ever been tested (gap S3).

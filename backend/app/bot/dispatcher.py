@@ -25,6 +25,7 @@ from app.services.categorizer import learn_from_correction, suggest_category
 from app.services.money import month_label, percent, rupiah
 from app.services.parser import parse_amount, parse_quick_input
 from app.services.receipts import build_draft, process_receipt
+from app.services.revisions import record_revision
 from app.services.summary import period_summary, spending_comparison
 
 # Kode /link berlaku singkat; disimpan di User.settings oleh endpoint web.
@@ -371,6 +372,7 @@ def _handle_undo(chat_id, db: Session, tg, user: User) -> None:
         tg.send_message(chat_id, "Belum ada transaksi untuk dihapus.")
         return
     label = f"{rupiah(tx.amount)} — {fmt.esc(tx.description or '')}".strip(" —")
+    record_revision(db, tx, "delete", "telegram")  # D-27: before the row is gone
     db.delete(tx)
     db.commit()
     tg.send_message(chat_id, f"↩️ Dihapus: {label}")
@@ -413,7 +415,9 @@ def _handle_callback(cq: dict, db: Session, tg, user: User) -> None:
         if tx is None or category is None or category.user_id != user.id:
             tg.answer_callback_query(cq_id, "Data tidak ada")
             return
-        tx.category_id = category.id
+        if tx.category_id != category.id:  # picking the current category changes nothing
+            record_revision(db, tx, "update", "telegram")  # D-27: before the change
+            tx.category_id = category.id
         db.commit()
         if tx.description:
             learn_from_correction(db, tx.description, category)
@@ -433,6 +437,7 @@ def _handle_callback(cq: dict, db: Session, tg, user: User) -> None:
         if tx is None:
             tg.answer_callback_query(cq_id, "Sudah dihapus")
             return
+        record_revision(db, tx, "delete", "telegram")  # D-27: before the row is gone
         db.delete(tx)
         db.commit()
         tg.edit_message_text(chat_id, message_id, "🗑 Transaksi dihapus")

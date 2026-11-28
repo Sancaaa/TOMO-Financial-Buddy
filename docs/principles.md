@@ -96,6 +96,7 @@ Calculations that must have tests, and where they stand today:
 | **Currency conversion** | Not applicable — single currency, none exists |
 | **Import deduplication** | Not applicable — no import exists; required before any import is built |
 | Migrations: applied once, atomic, models match the SQL, SQLite pragmas | Yes | `test_migrations.py` |
+| Transaction revisions (D-27): old row kept on web edit / delete and on bot `sc:`, `del:`, `/undo`; none for a no-op edit or a rejected one; survives the delete, goes with its user, rolls back with a failed change; the documented restore SQL works | Yes | `test_revisions.py`, `test_bot.py` |
 | **Concurrent balance updates** | **No** (gap M1) |
 
 Run them:

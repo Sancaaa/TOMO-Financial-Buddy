@@ -99,7 +99,7 @@ re-parsed when the parser improves" *(old docs)*.
 
 **Consequence.** A wrong edit or an accidental `/undo` cannot be undone; there
 is no audit of who changed what (now that family members share the server,
-see D-18). Replaced by D-27 (accepted 2026-11-28, not built yet).
+see D-18). Replaced by D-27 (accepted 2026-11-28, built in M11).
 
 ### D-04 — One modular monolith: API, bot, scheduler and the web app in one process · accepted · reconstructed · 2026-07-11
 
@@ -556,7 +556,10 @@ filter, and forgetting it shows deleted money); full event sourcing (far more
 than needed).
 
 **Consequence.** One extra insert per edit/delete; the table grows forever
-(small rows). Replaces D-03.
+(small rows). Replaces D-03. Built in M11: migration
+`0003_transaction_revisions.sql`, `services/revisions.py::record_revision`, called
+before the change in `PATCH` and `DELETE /transactions/{id}`, the bot's `sc:` and
+`del:` callbacks and `/undo`. Details D-27 leaves open are in D-38.
 
 ### D-28 — SQLite as the only database, in production and tests · accepted · 2026-11-28
 
@@ -832,3 +835,53 @@ be ignored and the call would do nothing visible); balances in `TransactionOut`.
 
 **Consequence.** `AccountOut` and `AccountBrief` are two shapes. The web type
 `Transaction.account` is `AccountBrief`.
+
+### D-38 — Details of transaction revisions: what is recorded, and what is not · proposed · 2026-11-28
+
+Choices made while building D-27 that it does not spell out. Not yet approved by
+the owner; the reasons are *(inferred)*.
+
+**What.**
+- **`old_row` holds every column of the transaction** (`id`, `user_id`,
+  `amount`, `type`, `category_id`, `account_id`, `dest_account_id`,
+  `receipt_id`, `description`, `occurred_at`, `source`, `raw_input`,
+  `created_at`), read from the table definition, so a column added later is
+  kept without editing the code. Datetimes are UTC ISO-8601 text with six
+  decimals (`2026-03-05T10:00:00.000000+00:00`), amounts are integers.
+- **`revision.source` says who made the change** (`web` or `telegram`). The
+  transaction's own `source` (how it was created, including `ocr` and
+  `recurring`) stays inside `old_row`.
+- **An edit that changes no value writes no revision**: a `PATCH` whose fields
+  all equal the stored ones, or a bot category button for the category the
+  transaction already has. Times are compared as instants, so the same moment in
+  another time zone is "no change".
+- **Only the transaction's own edit and delete paths record.** A transaction
+  that changes because its account, category or receipt was deleted (the foreign
+  key sets the column to NULL) writes no revision, and neither do creates.
+- **The restore SQL puts `NULL` where a referenced account, category or receipt
+  no longer exists**, instead of failing on the foreign key.
+
+**Why.**
+- Walking the columns keeps the revision complete by construction; a hand-written
+  list is easy to forget when the table grows *(inferred)*.
+- Two different meanings of "source" in one word would make a restore query
+  ambiguous; the actor is what D-27's "who changed what" needs *(inferred)*.
+- A revision identical to the current row says nothing and only grows the table
+  *(inferred)*.
+- D-27 names the edit and delete paths of a transaction; recording deletions of
+  accounts and categories would need to copy every affected row first, a much
+  larger change for a rarer event *(inferred)*.
+- A restore that stops on a deleted category is a restore the owner cannot finish
+  without more SQL; `NULL` is the same state those foreign keys already give
+  (`ON DELETE SET NULL`) *(inferred)*.
+
+**Rejected.**
+- A fixed list of columns in `record_revision`: silent gaps after a future migration.
+- Always writing a revision on `PATCH`, even with no change: noise.
+- Recording the account/category/receipt side effects: see above; written down as
+  a limit in the "History" answer of `architecture.md` and in gap M6.
+- A database trigger instead of a function call: the source (`web`/`telegram`)
+  would not be known to it, and the logic would hide in SQL.
+
+**Consequence.** Deleting an account or category can still change old
+transactions with no trace. If that matters later, it is a new decision.

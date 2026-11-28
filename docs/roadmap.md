@@ -115,7 +115,7 @@ app working, in this order (later slices build on the first).
 - [x] SQLite with WAL as the only database; fresh `0001` migration, numbered SQL migrations after it; a fresh migrated database per test (D-28, D-29)
 - [x] Whole-rupiah BIGINT everywhere, amounts 1…10^15; divisions rounded down; one formatter per side; one percentage helper; exact budget status (D-25)
 - [x] Balances computed from transactions; remove `apply_balance` and reconcile; goal progress from its account (D-26)
-- [ ] `transaction_revisions` written on every edit and delete, from web and bot (D-27)
+- [x] `transaction_revisions` written on every edit and delete, from web and bot (D-27)
 - [ ] Cookie sessions, `POST /auth/logout`, revoke on password change and admin reset, Origin check against `PUBLIC_ORIGIN` (+ localhost in dev), CORS removed; remove `python-jose`; `docs/api.md` updated (D-30)
 - [ ] One period definition (the budget cycle) for dashboard, analytics, `/bulan`, export (D-32)
 - [x] OCR total rounded to whole rupiah and validated within the bounds, else "not readable" (D-25)

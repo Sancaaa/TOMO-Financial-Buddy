@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.bot.dispatcher import handle_update
-from app.models import Category, Receipt, Transaction, User
+from app.models import Category, Receipt, Transaction, TransactionRevision, User
 from app.services import ocr
 from app.services.categorizer import suggest_category
 
@@ -190,6 +190,73 @@ def test_callback_delete(db, admin):
     }
     handle_update(callback, db, tg)
     assert _tx_count(db) == 0
+
+
+def _revisions(db):
+    return db.scalars(select(TransactionRevision).order_by(TransactionRevision.id)).all()
+
+
+def _callback(data):
+    return {"callback_query": {"id": "r1", "data": data,
+                               "message": {"chat": {"id": CHAT}, "message_id": 2}}}
+
+
+def test_category_button_keeps_the_old_version(db, admin):
+    tg = FakeTG()
+    handle_update(_msg("topup xyz 10k"), db, tg)
+    tx = db.scalars(select(Transaction)).first()
+    old_category = tx.category_id
+    hiburan = db.scalar(
+        select(Category).where(Category.user_id == admin.id, Category.name == "Hiburan")
+    )
+    assert _revisions(db) == []  # adding writes none
+
+    handle_update(_callback(f"sc:{tx.id}:{hiburan.id}"), db, tg)
+
+    (rev,) = _revisions(db)
+    assert (rev.transaction_id, rev.user_id, rev.action, rev.source) == (
+        tx.id, admin.id, "update", "telegram",
+    )
+    assert rev.old_row["category_id"] == old_category  # the old one, not Hiburan
+    assert rev.old_row["amount"] == 10000 and rev.old_row["source"] == "telegram"
+
+    # choosing the category it already has is not an edit
+    handle_update(_callback(f"sc:{tx.id}:{hiburan.id}"), db, tg)
+    assert len(_revisions(db)) == 1
+
+
+def test_delete_button_keeps_the_deleted_row(db, admin):
+    tg = FakeTG()
+    handle_update(_msg("makan 15k"), db, tg)
+    tx_id = db.scalars(select(Transaction)).first().id
+
+    handle_update(_callback(f"del:{tx_id}"), db, tg)
+
+    assert _tx_count(db) == 0
+    (rev,) = _revisions(db)
+    assert (rev.transaction_id, rev.action, rev.source) == (tx_id, "delete", "telegram")
+    assert rev.old_row["amount"] == 15000 and rev.old_row["raw_input"] == "makan 15k"
+
+    # a second tap on the stale button finds nothing and writes nothing
+    handle_update(_callback(f"del:{tx_id}"), db, tg)
+    assert len(_revisions(db)) == 1
+
+
+def test_undo_keeps_the_deleted_row(db, admin):
+    tg = FakeTG()
+    handle_update(_msg("makan 15k"), db, tg)
+    tx_id = db.scalars(select(Transaction)).first().id
+
+    handle_update(_msg("/undo"), db, tg)
+
+    assert _tx_count(db) == 0
+    (rev,) = _revisions(db)
+    assert (rev.transaction_id, rev.action, rev.source) == (tx_id, "delete", "telegram")
+    assert rev.old_row["amount"] == 15000
+
+    # /undo with nothing left to delete writes nothing
+    handle_update(_msg("/undo"), db, tg)
+    assert len(_revisions(db)) == 1
 
 
 def test_link_binds_chat(db):

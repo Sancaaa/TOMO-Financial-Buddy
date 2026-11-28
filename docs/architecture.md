@@ -98,10 +98,17 @@ Web:  POST /transactions/ocr (multipart) ─► same save + Gemini ─► return
 ### Edit and delete
 
 ```
-PATCH /transactions/{id}:  load (owned?) ─► set fields ─► commit
+PATCH /transactions/{id}:  load (owned?) ─► any value really different?
+                              yes ─► record_revision (old row, action update, source web)
+                           ─► set fields ─► commit  (revision + change, one commit)
                            ─► if category changed and description: learn_from_correction
-DELETE (web, bot 🗑, /undo): DELETE row      (no copy is kept — D-03)
+Bot ✏️ category (sc:):      same, source telegram; choosing the current category = no change, no revision
+DELETE (web, bot 🗑, /undo): load (owned?) ─► record_revision (old row, action delete)
+                           ─► DELETE row ─► commit  (revision + delete, one commit)
 Balances are never adjusted here: GET /accounts sums the transactions (D-26).
+The revision is only added to the session, never committed on its own, so a
+failure or rollback leaves neither the change nor the revision (D-27).
+Restoring is manual SQL: docs/deploy.md, "Restore a transaction".
 ```
 
 ### Daily job (at `DIGEST_HOUR` local time)
@@ -135,7 +142,7 @@ every request: Authorization: Bearer … ─► decode ─► load user ─► 4
 
 ## Data model
 
-The schema is `backend/migrations/0001_init.sql` (D-29); the SQLAlchemy models in
+The schema is `backend/migrations/0001_init.sql` plus the later numbered files (D-29); the SQLAlchemy models in
 `backend/app/models/` only map it and must be kept in step by hand (a test
 compares them). All amounts are whole rupiah in `BIGINT NOT NULL` (D-25),
 `1 … 10^15` for a transaction. `DATETIME` columns hold UTC (the `UtcDateTime`
@@ -153,6 +160,7 @@ type); `DATE` columns hold a local calendar date. SQLite runs with `WAL`,
 | `budget_alerts` | `category_id` (NULL = total), `period`, `threshold` (80/100), `sent_at` | Prevents sending the same alert twice |
 | `recurring_txs` | `amount`, `type`, `category_id`, `account_id`, `description`, `day_of_month` (1–28), `active`, `next_run`, `last_run` | Monthly only |
 | `saving_goals` | `name`, `target_amount`, `saved_amount` (its own counter), `target_date`, `account_id` | With an account, contributions create real transfers |
+| `transaction_revisions` | `transaction_id` (**no FK**: the transaction may be deleted), `user_id`, `action` (`update`/`delete`), `old_row` (JSON: every column of the transaction as it was, datetimes as ISO UTC text), `changed_at` (UTC), `source` (`web`/`telegram`: who made the change) | Append-only, written by `services/revisions.py::record_revision` in the same commit as the change (D-27, migration `0003`). Index on (`user_id`, `transaction_id`). Deleted with its user |
 | `keyword_rules` | `keyword`, `category_id`, `hits` | Unique on (`keyword`, `category_id`) |
 | `receipts` | `file_path`, `ocr_status` (`pending`/`done`/`failed`), `merchant`, `total`, `occurred_at`, `ocr_raw` (JSON) | The photo itself is a file |
 
@@ -165,7 +173,11 @@ Answers to the usual questions:
   − Σ transfers out + Σ transfers in`, one query in `services/ledger.py` (D-26).
   Typing a new balance in "Kelola" changes `opening_balance` so the result equals
   the number. A goal linked to an account shows that account's balance.
-- **History**: none. Edits overwrite, deletes are hard (D-03; revisions table from M11, D-27).
+- **History**: edits overwrite and deletes are real deletes, but the old row is
+  first copied into `transaction_revisions` (D-27, D-38), from the web and the bot.
+  Creates write nothing. There is no screen for it: restoring is manual SQL.
+  Not covered: a transaction changed *indirectly* when its account, category or
+  receipt is deleted (the foreign key sets the column to NULL, no revision).
 - **Import** (CSV / bank statements): not built. There is therefore no
   duplicate-import question yet; whoever builds it must decide dedup
   ([roadmap.md](roadmap.md), "After the MVP").
@@ -318,7 +330,9 @@ the rest are still open.
     tests run on migrated SQLite databases, D-28, D-29.)* `schema_sync` and
     decimal behaviour were untested; `schema_sync` swallowed `SET NOT NULL`
     failures.
-18. **M6 — No history** of edits and deletes (D-03).
+18. **M6 — No history** of edits and deletes (D-03). *(Fixed in M11: the old row
+    is kept in `transaction_revisions`, D-27. Rows changed indirectly by deleting
+    an account, category or receipt are not recorded, D-38.)*
 19. **M7 — Donut misses uncategorised spending.** `period_summary.per_category`
     inner-joins categories, so slices do not add up to the total.
 20. **M8 — Two definitions of "this month"** with a custom cycle: budgets

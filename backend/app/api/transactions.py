@@ -1,5 +1,5 @@
 ﻿from calendar import monthrange
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, select
@@ -22,6 +22,7 @@ from app.schemas.transaction import (
 from app.services.categorizer import learn_from_correction, suggest_category
 from app.services.parser import parse_quick_input
 from app.services.receipts import build_draft, process_receipt
+from app.services.revisions import record_revision
 
 router = APIRouter(
     prefix="/transactions",
@@ -223,6 +224,13 @@ def ocr_transaction(
     )
 
 
+def _same_value(current, new) -> bool:
+    """True when setting `new` would leave the stored value as it is."""
+    if isinstance(new, datetime) and new.tzinfo is None:
+        new = new.replace(tzinfo=timezone.utc)  # a naive time is UTC, as in UtcDateTime
+    return current == new
+
+
 def _get_owned_tx(db: Session, tx_id: int, user_id: int) -> Transaction:
     tx = db.get(Transaction, tx_id)
     if tx is None or tx.user_id != user_id:
@@ -252,6 +260,12 @@ def update_transaction(
 
     old_category_id = tx.category_id
 
+    # Keep the old version only when something really changes (D-27); the revision
+    # is added before the setattr loop, so it holds the old values, and it is
+    # committed together with the change below.
+    if any(not _same_value(getattr(tx, field), value) for field, value in changes.items()):
+        record_revision(db, tx, "update", "web")
+
     # no balance bookkeeping: balances are computed from transactions (D-26)
     for field, value in changes.items():
         setattr(tx, field, value)
@@ -279,6 +293,7 @@ def delete_transaction(
     tx_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ) -> None:
     tx = _get_owned_tx(db, tx_id, user.id)
+    record_revision(db, tx, "delete", "web")  # D-27: before the row is gone
     db.delete(tx)
     db.commit()
 
