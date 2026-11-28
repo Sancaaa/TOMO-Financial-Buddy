@@ -1,10 +1,8 @@
 from datetime import datetime, timezone
-from decimal import Decimal
-
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String
+from sqlalchemy import BigInteger, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import Base
+from app.core.database import Base, UtcDateTime
 
 
 class Budget(Base):
@@ -29,7 +27,7 @@ class Budget(Base):
         ForeignKey("categories.id", ondelete="CASCADE"), nullable=True
     )
     period: Mapped[str | None] = mapped_column(String(7), nullable=True)  # 'YYYY-MM' atau NULL
-    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    amount: Mapped[int] = mapped_column(BigInteger)  # whole rupiah
 
 
 class BudgetAlert(Base):
@@ -45,5 +43,5 @@ class BudgetAlert(Base):
     period: Mapped[str] = mapped_column(String(7))
     threshold: Mapped[int] = mapped_column(Integer)  # 80 | 100
     sent_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+        UtcDateTime, default=lambda: datetime.now(timezone.utc)
     )

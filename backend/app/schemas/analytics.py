@@ -1,25 +1,23 @@
-from decimal import Decimal
-
 from pydantic import BaseModel
 
 
 class CategorySlice(BaseModel):
     name: str
-    total: Decimal
+    total: int
 
 
 class SummaryOut(BaseModel):
     month: str
-    total_expense: Decimal
-    total_income: Decimal
+    total_expense: int
+    total_income: int
     count: int
     per_category: list[CategorySlice]
 
 
 class TrendPoint(BaseModel):
     month: str
-    expense: Decimal
-    income: Decimal
+    expense: int
+    income: int
 
 
 class TrendOut(BaseModel):
@@ -29,17 +27,17 @@ class TrendOut(BaseModel):
 class ComparisonOut(BaseModel):
     month: str
     prev_month: str
-    total_expense: Decimal
-    prev_total_expense: Decimal
+    total_expense: int
+    prev_total_expense: int
     pct: int | None
     up: bool
     driver_category: str | None
-    driver_delta: Decimal | None
+    driver_delta: int | None
 
 
 class HeatmapDay(BaseModel):
     day: int
-    total: Decimal
+    total: int
 
 
 class HeatmapOut(BaseModel):
@@ -51,7 +49,7 @@ class HeatmapOut(BaseModel):
 
 class MerchantStatOut(BaseModel):
     merchant: str
-    total: Decimal
+    total: int
     count: int
 
 

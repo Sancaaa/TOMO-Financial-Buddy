@@ -1,5 +1,3 @@
-from decimal import Decimal
-
 import pytest
 from sqlalchemy import func, select
 
@@ -70,7 +68,7 @@ def test_quick_add_creates_transaction(db, admin):
     handle_update(_msg("makan 15k"), db, tg)
     txs = db.scalars(select(Transaction)).all()
     assert len(txs) == 1
-    assert txs[0].amount == Decimal(15000)
+    assert txs[0].amount == 15000
     assert txs[0].source == "telegram"
     assert txs[0].user_id == admin.id
     assert "Tercatat" in tg.sent[0][1]
@@ -91,7 +89,7 @@ def test_photo_ocr_creates_transaction(db, admin, monkeypatch):
 
     tx = db.scalars(select(Transaction)).first()
     assert tx is not None
-    assert tx.amount == Decimal(25000)
+    assert tx.amount == 25000
     assert tx.source == "ocr"
     assert tx.receipt_id is not None
     receipt = db.get(Receipt, tx.receipt_id)
@@ -109,6 +107,16 @@ def test_photo_ocr_failure_no_transaction(db, admin, monkeypatch):
     handle_update(_photo_update(), db, tg)
     assert _tx_count(db) == 0
     assert any("belum terbaca" in s[1] for s in tg.sent)
+
+
+def test_photo_total_out_of_bounds_creates_nothing(db, admin, monkeypatch):
+    bad = {**_FAKE_RECEIPT, "total": 10**15 + 1}
+    monkeypatch.setattr(ocr, "_call_vision", lambda b, m: bad)
+    tg = FakeTG()
+    handle_update(_photo_update(), db, tg)
+    assert _tx_count(db) == 0
+    assert any("belum terbaca" in s[1] for s in tg.sent)
+    assert db.scalars(select(Receipt)).first().ocr_status == "failed"
 
 
 def test_summary_hariini(db, admin):

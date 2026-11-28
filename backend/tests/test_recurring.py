@@ -1,5 +1,4 @@
 from datetime import date
-from decimal import Decimal
 
 from sqlalchemy import select
 
@@ -21,7 +20,7 @@ def test_next_month_dom_and_first_run():
 def test_run_due_recurring(db, uid):
     acc = db.scalars(select(Account)).first()
     r = RecurringTx(
-        user_id=uid, amount=Decimal(800000), type="expense", account_id=acc.id,
+        user_id=uid, amount=800000, type="expense", account_id=acc.id,
         description="Kos", day_of_month=1, next_run=date(2026, 7, 1),
     )
     db.add(r)
@@ -30,20 +29,20 @@ def test_run_due_recurring(db, uid):
     created = run_due_recurring(db, date(2026, 7, 15))
     assert created == 1
     txs = db.scalars(select(Transaction).where(Transaction.source == "recurring")).all()
-    assert len(txs) == 1 and txs[0].amount == Decimal(800000)
+    assert len(txs) == 1 and txs[0].amount == 800000
     db.refresh(r)
     assert r.next_run == date(2026, 8, 1)
     assert r.last_run == date(2026, 7, 1)
     # akun saldo turun
     db.refresh(acc)
-    assert acc.balance == Decimal(-800000)
+    assert acc.balance == -800000
 
     # jalan lagi hari sama → tidak ada yang jatuh tempo
     assert run_due_recurring(db, date(2026, 7, 15)) == 0
 
 
 def test_run_due_recurring_catches_up(db, uid):
-    r = RecurringTx(user_id=uid, amount=Decimal(50000), type="expense", day_of_month=1, next_run=date(2026, 5, 1))
+    r = RecurringTx(user_id=uid, amount=50000, type="expense", day_of_month=1, next_run=date(2026, 5, 1))
     db.add(r)
     db.commit()
     # dari Mei sampai Juli = 3 kejadian (Mei, Jun, Jul)

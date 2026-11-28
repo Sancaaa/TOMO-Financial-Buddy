@@ -1,5 +1,4 @@
 from datetime import datetime, time
-from decimal import Decimal
 
 from sqlalchemy import select
 
@@ -84,7 +83,7 @@ def test_net_worth_sums_accounts_and_ignores_transfers(auth_client):
 def _spend_at(db, name, amount, occ, uid):
     cat = db.scalar(select(Category).where(Category.user_id == uid, Category.name == name))
     db.add(Transaction(
-        user_id=uid, amount=Decimal(amount), type="expense",
+        user_id=uid, amount=amount, type="expense",
         category_id=cat.id, occurred_at=occ,
     ))
     db.commit()
@@ -92,7 +91,7 @@ def _spend_at(db, name, amount, occ, uid):
 
 def test_rollover_adds_prev_leftover(db, uid):
     makan = db.scalar(select(Category).where(Category.user_id == uid, Category.name == "Makan"))
-    makan.monthly_budget = Decimal(100000)
+    makan.monthly_budget = 100000
     makan.budget_rollover = True
     db.commit()
 
@@ -102,13 +101,13 @@ def test_rollover_adds_prev_leftover(db, uid):
     _spend_at(db, "Makan", 20000, now_local(), uid)
 
     cat = next(c for c in overview(db, uid).categories if c.name == "Makan")
-    assert cat.budget == Decimal(170000)  # 100k + 70k rollover
-    assert cat.spent == Decimal(20000)
+    assert cat.budget == 170000  # 100k + 70k rollover
+    assert cat.spent == 20000
 
 
 def test_no_rollover_when_flag_off(db, uid):
     makan = db.scalar(select(Category).where(Category.user_id == uid, Category.name == "Makan"))
-    makan.monthly_budget = Decimal(100000)
+    makan.monthly_budget = 100000
     makan.budget_rollover = False
     db.commit()
     prev = _prev_period(current_period())
@@ -116,10 +115,16 @@ def test_no_rollover_when_flag_off(db, uid):
     _spend_at(db, "Makan", 30000, datetime(py, pm, 15, 12, 0, tzinfo=LOCAL_TZ), uid)
 
     cat = next(c for c in overview(db, uid).categories if c.name == "Makan")
-    assert cat.budget == Decimal(100000)
+    assert cat.budget == 100000
 
 
 # ---------- Saving goals ----------
+
+def test_goal_pct_rounds_down(auth_client):
+    g = auth_client.post("/goals", json={"name": "Sepeda", "target_amount": 3}).json()
+    g2 = auth_client.post(f"/goals/{g['id']}/contribute", json={"amount": 2}).json()
+    assert g2["pct"] == 66 and g2["achieved"] is False  # 66.67% is not shown as 67
+
 
 def test_goal_lifecycle(auth_client):
     g = auth_client.post("/goals", json={"name": "Laptop baru", "target_amount": 5000000}).json()
@@ -180,32 +185,32 @@ def test_goal_contribution_moves_real_money(auth_client):
 # ---------- Rekonsiliasi saldo ----------
 
 def test_reconcile_fixes_drift(db, uid):
-    acc = Account(user_id=uid, name="Dompet", type="cash", balance=Decimal(0))
+    acc = Account(user_id=uid, name="Dompet", type="cash", balance=0)
     db.add(acc)
     db.commit()
 
     # transaksi normal lewat apply_balance → saldo benar (50k)
-    tx = Transaction(user_id=uid, amount=Decimal(50000), type="income", account_id=acc.id, occurred_at=now_local())
+    tx = Transaction(user_id=uid, amount=50000, type="income", account_id=acc.id, occurred_at=now_local())
     db.add(tx)
     db.flush()
     apply_balance(db, tx, sign=1)
     db.commit()
-    assert acc.balance == Decimal(50000)
+    assert acc.balance == 50000
 
     # run pertama: tetapkan baseline, tak ada koreksi
     assert reconcile_balances(db, uid) == []
-    assert acc.opening_balance == Decimal(0)
+    assert acc.opening_balance == 0
 
     # DRIFT: transaksi masuk TANPA apply_balance (mis. import/bug)
-    ghost = Transaction(user_id=uid, amount=Decimal(20000), type="expense", account_id=acc.id, occurred_at=now_local())
+    ghost = Transaction(user_id=uid, amount=20000, type="expense", account_id=acc.id, occurred_at=now_local())
     db.add(ghost)
     db.commit()
-    assert acc.balance == Decimal(50000)  # saldo belum ikut turun → meleset
+    assert acc.balance == 50000  # saldo belum ikut turun → meleset
 
     changes = reconcile_balances(db, uid)
-    assert len(changes) == 1 and changes[0]["after"] == Decimal(30000)
+    assert len(changes) == 1 and changes[0]["after"] == 30000
     db.refresh(acc)
-    assert acc.balance == Decimal(30000)  # 0 + 50k - 20k
+    assert acc.balance == 30000  # 0 + 50k - 20k
 
 
 def test_reconcile_endpoint_and_manual_edit_rebaselines(auth_client):

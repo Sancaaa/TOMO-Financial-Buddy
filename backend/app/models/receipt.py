@@ -1,14 +1,8 @@
 from datetime import datetime, timezone
-from decimal import Decimal
-
-from sqlalchemy import JSON, DateTime, ForeignKey, Numeric, String, Text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import JSON, BigInteger, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import Base
-
-# JSONB di Postgres, JSON generik saat test dengan SQLite
-_JSON = JSONB().with_variant(JSON(), "sqlite")
+from app.core.database import Base, UtcDateTime
 
 
 class Receipt(Base):
@@ -21,12 +15,13 @@ class Receipt(Base):
     file_path: Mapped[str] = mapped_column(Text)
     ocr_status: Mapped[str] = mapped_column(String(10), default="pending")  # done|failed|pending
     merchant: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    total: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    # whole rupiah, 1..10^15; NULL when the OCR total was missing or out of bounds
+    total: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     occurred_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
+        UtcDateTime, nullable=True
     )
     # hasil ekstraksi LLM apa adanya — bila salah, tak perlu foto ulang
-    ocr_raw: Mapped[dict | None] = mapped_column(_JSON, nullable=True)
+    ocr_raw: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+        UtcDateTime, default=lambda: datetime.now(timezone.utc)
     )

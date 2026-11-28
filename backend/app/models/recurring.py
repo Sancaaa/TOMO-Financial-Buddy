@@ -1,10 +1,8 @@
 from datetime import date, datetime, timezone
-from decimal import Decimal
-
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String
+from sqlalchemy import BigInteger, Boolean, Date, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import Base
+from app.core.database import Base, UtcDateTime
 
 
 class RecurringTx(Base):
@@ -16,7 +14,7 @@ class RecurringTx(Base):
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
-    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    amount: Mapped[int] = mapped_column(BigInteger)  # whole rupiah
     type: Mapped[str] = mapped_column(String(10), default="expense")
     category_id: Mapped[int | None] = mapped_column(
         ForeignKey("categories.id", ondelete="SET NULL"), nullable=True
@@ -30,5 +28,5 @@ class RecurringTx(Base):
     next_run: Mapped[date] = mapped_column(Date, index=True)
     last_run: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+        UtcDateTime, default=lambda: datetime.now(timezone.utc)
     )

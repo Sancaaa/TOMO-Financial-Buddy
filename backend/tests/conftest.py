@@ -18,18 +18,17 @@ os.environ["RECEIPTS_DIR"] = str(_RECEIPTS_DIR)
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 
-from app.core.database import Base, SessionLocal, engine  # noqa: E402
+from app.core.database import SessionLocal, engine  # noqa: E402
+from app.core.migrate import run_migrations  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import User  # noqa: E402
 from app.seed import seed  # noqa: E402
 
 
 def _remove_db() -> None:
-    engine.dispose()  # lepas koneksi agar file tidak terkunci (Windows)
-    try:
-        _DB_PATH.unlink(missing_ok=True)
-    except PermissionError:
-        pass
+    engine.dispose()  # release connections so the file can be deleted (Windows)
+    for suffix in ("", "-wal", "-shm"):  # WAL mode keeps two side files
+        Path(f"{_DB_PATH}{suffix}").unlink(missing_ok=True)
     if _RECEIPTS_DIR.exists():
         shutil.rmtree(_RECEIPTS_DIR, ignore_errors=True)
 
@@ -42,21 +41,28 @@ def _cleanup_db():
 
 
 @pytest.fixture()
-def client():
-    # Skema bersih tiap test agar tidak ada kontaminasi antar-test; `with` memicu
-    # lifespan (create_all + seed) sehingga DB kembali fresh + terisi seed.
-    Base.metadata.drop_all(bind=engine)
+def fresh_db():
+    """A new database file built by the real migrations (D-29), once per test.
+
+    Same engine, same SQL as production; no create_all, so a model that drifts
+    from migrations/ fails here instead of in production.
+    """
+    _remove_db()
+    run_migrations(engine)
+
+
+@pytest.fixture()
+def client(fresh_db):
+    # `with` runs the lifespan: migrations (already applied) and the seed.
     with TestClient(app) as c:
         yield c
 
 
 @pytest.fixture()
-def db():
-    """Session dengan skema bersih + data seed, untuk test service & bot."""
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
+def db(fresh_db):
+    """A session on the fresh database, seeded, for service and bot tests."""
     with SessionLocal() as session:
-        seed(session)
+        seed(session)  # no-op if the client fixture already seeded
         yield session
 
 

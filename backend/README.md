@@ -5,17 +5,18 @@ serves the built web app. Python 3.12.
 
 ```
 app/
-  main.py        startup (tables, schema_sync, seed, security check, scheduler), routers, SPA
+  main.py        startup (migrations, seed, security check, scheduler), routers, SPA
   api/           thin endpoints — auth, ownership checks, schemas in/out
   services/      the rules: parser, categorizer, ledger, budget, summary, recurring, alerts, digest, ocr, receipts, storage
   bot/           Telegram dispatcher, reply formatting, HTTP client
   models/        SQLAlchemy tables
   schemas/       Pydantic request / response shapes
-  core/          settings, DB session, security, clock, schema_sync
+  core/          settings, DB engine + session, migration runner, security, clock
   scheduler.py   the daily job
   seed.py        first user + default categories and account
 scripts/telegram_admin.py   register / inspect / delete the webhook
-tests/                      pytest on a temporary SQLite database
+migrations/                  numbered SQL files (0001_init.sql = whole schema), applied at startup
+tests/                      pytest; every test gets a fresh database built from migrations/
 ```
 
 - How to run it and the tests: [../docs/deploy.md](../docs/deploy.md)

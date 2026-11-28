@@ -10,7 +10,7 @@ export function TxEditSheet({ tx, onClose }: { tx: Transaction; onClose: () => v
   const remove = useDeleteTransaction();
 
   const [type, setType] = useState(tx.type);
-  const [amount, setAmount] = useState(String(Math.round(Number(tx.amount))));
+  const [amount, setAmount] = useState(String(tx.amount));
   const [description, setDescription] = useState(tx.description ?? "");
   const [categoryId, setCategoryId] = useState<string>(tx.category_id ? String(tx.category_id) : "");
   const [accountId, setAccountId] = useState<string>(tx.account_id ? String(tx.account_id) : "");

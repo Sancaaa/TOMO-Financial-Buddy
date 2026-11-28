@@ -14,10 +14,14 @@ a `.env` file **from the current directory**. The repo-root `.env` (copied
 from `.env.example`, never committed) holds the secrets: JWT secret, initial
 user, Telegram token, chat id and webhook secret, Gemini key.
 
-### Option A — backend on SQLite with the built web app (fastest, no Docker)
+### Option A — backend on a local SQLite file with the built web app (fastest, no Docker)
 
 Run from the repo root so the root `.env` is read. The overrides point the
-database and photo folder at local paths (both are ignored by git).
+database and photo folder at local paths (both are ignored by git). The default
+`DATABASE_URL` is `sqlite:////data/tomo.db`, the path inside the container, so
+outside Docker you must override it as below. If you still have the old
+`backend\dev.db` from before M11, delete it first: its tables were made by the
+Postgres-era code and the new migration will not touch them (D-28).
 
 ```powershell
 cd web; npm install; npm run build; cd ..
@@ -29,8 +33,7 @@ $env:DATABASE_URL = "sqlite:///./backend/dev.db"; $env:RECEIPTS_DIR = "backend/r
 
 Open `http://127.0.0.1:8737` and log in with `INITIAL_USERNAME` /
 `INITIAL_PASSWORD` from `.env` (the first start creates that user, default
-categories and a "Cash" account). SQLite skips the Postgres-only
-`schema_sync` step, which matches the test setup. Leave `SCHEDULER_ENABLED`
+categories and a "Cash" account). Leave `SCHEDULER_ENABLED`
 false unless you want digests sent to Telegram.
 
 First-time Python setup, if `backend\.venv` does not exist:
@@ -58,9 +61,14 @@ screens fail in this mode; use option A for them.
 docker compose up -d --build
 ```
 
-Builds the web app into the image, starts Postgres 16 and the API, and
-publishes the API on `127.0.0.1:8737` only. Data lives in the named volumes
-`pgdata` and `receipts`.
+Builds the web app into the image, starts the API, and publishes it on
+`127.0.0.1:8737` only. There is no database container: the SQLite file
+`/data/tomo.db` and the receipt photos (`/data/receipts`) live together in the
+named volume `data`. `compose` sets `DATABASE_URL` itself, so the `.env` value
+(if any) does not apply inside the container. After M11 the old `pgdata` and
+`receipts` volumes are no longer used; remove them yourself with
+`docker volume rm` once you are sure nothing in them is needed (D-28 discards
+that data).
 
 ### Exercising the bot locally
 
@@ -95,14 +103,14 @@ GitHub push to main
          1. python3 -m venv venv; pip install -r requirements.txt pytest; pytest
          2. deploy.sh: git pull → docker compose down → docker compose up -d --build
 
-Home server: docker compose (api + db), API on 127.0.0.1:8737
+Home server: docker compose (api only, SQLite in the `data` volume), API on 127.0.0.1:8737
    └─► cloudflared (Cloudflare Tunnel) ──► Cloudflare edge: HTTPS for tomo.sanca.site
          (both the web app and /telegram/webhook)
 ```
 
 - Webhook registered once with
   `docker compose exec api python -m scripts.telegram_admin set https://tomo.sanca.site/telegram/webhook`.
-- At startup the app creates missing tables, runs `schema_sync` (Postgres),
+- At startup the app applies any new `backend/migrations/*.sql` file (D-29),
   seeds the first user if the database is empty, refuses to start if
   `JWT_SECRET` is the default while serving the web app, and starts the
   scheduler.

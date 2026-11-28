@@ -1,10 +1,12 @@
-export function rupiah(value: number | string | null | undefined): string {
-  const n = Math.round(Number(value ?? 0));
-  return "Rp" + n.toLocaleString("id-ID");
+// The one money formatter on this side (D-25). Amounts arrive from the API as whole
+// rupiah in JSON integers, so there is nothing to convert or round here. The Python
+// twin is `rupiah()` in backend/app/services/money.py and gives the same text.
+export function rupiah(value: number | null | undefined): string {
+  return "Rp" + (value ?? 0).toLocaleString("id-ID");
 }
 
-export function rupiahShort(value: number | string): string {
-  const n = Math.round(Number(value));
+// Short form for chart labels ("Rp1,5jt"); display only.
+export function rupiahShort(n: number): string {
   if (n >= 1_000_000) return "Rp" + (n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0).replace(".", ",") + "jt";
   if (n >= 1_000) return "Rp" + Math.round(n / 1000) + "rb";
   return "Rp" + n;

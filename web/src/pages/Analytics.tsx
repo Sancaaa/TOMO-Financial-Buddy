@@ -29,12 +29,12 @@ export function Analytics() {
   const recurring = useRecurring();
   const { data: categories } = useCategories();
   const navigate = useNavigate();
-  const budgeted = (budgets.data?.categories ?? []).filter((c) => Number(c.budget) > 0);
+  const budgeted = (budgets.data?.categories ?? []).filter((c) => c.budget > 0);
 
   const subsTotal = (recurring.data ?? [])
     .filter((r) => r.active && r.type === "expense")
-    .reduce((s, r) => s + Number(r.amount), 0);
-  const heatDays = (heatmap.data?.days ?? []).map((d) => ({ day: d.day, total: Number(d.total) }));
+    .reduce((s, r) => s + r.amount, 0);
+  const heatDays = (heatmap.data?.days ?? []).map((d) => ({ day: d.day, total: d.total }));
   const topMerchants = merchants.data?.merchants ?? [];
 
   const catMap = new Map((categories ?? []).map((c) => [c.name, c.id]));
@@ -45,14 +45,14 @@ export function Analytics() {
 
   const slices = (summary.data?.per_category ?? []).map((c) => ({
     name: c.name,
-    value: Number(c.total),
+    value: c.total,
     color: categoryColor(c.name),
   }));
 
   const points = (trend.data?.points ?? []).map((p) => ({
     label: monthShort(p.month),
-    expense: Number(p.expense),
-    income: Number(p.income),
+    expense: p.expense,
+    income: p.income,
   }));
 
   const cmp = comparison.data;
@@ -135,8 +135,8 @@ export function Analytics() {
                   <BudgetBar
                     key={c.category_id}
                     label={c.name}
-                    spent={Number(c.spent)}
-                    budget={Number(c.budget)}
+                    spent={c.spent}
+                    budget={c.budget}
                     pct={c.pct}
                     status={c.status}
                     hint={c.exhaust_day ? `dengan laju ini, habis ~tgl ${c.exhaust_day}` : undefined}

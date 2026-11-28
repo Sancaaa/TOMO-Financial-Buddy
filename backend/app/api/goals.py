@@ -1,5 +1,3 @@
-from decimal import Decimal
-
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -10,6 +8,7 @@ from app.core.database import get_db
 from app.models import Account, SavingGoal, Transaction, User
 from app.schemas.goal import GoalContribute, GoalCreate, GoalOut, GoalUpdate
 from app.services.ledger import apply_balance
+from app.services.money import percent
 
 router = APIRouter(
     prefix="/goals", tags=["goals"], dependencies=[Depends(get_current_user)]
@@ -32,9 +31,8 @@ def _assert_owned_account(db: Session, account_id: int | None, user_id: int) -> 
 
 
 def _to_out(g: SavingGoal) -> GoalOut:
-    target = Decimal(g.target_amount)
-    saved = Decimal(g.saved_amount)
-    pct = int((saved / target * 100).to_integral_value()) if target > 0 else 0
+    target = g.target_amount
+    saved = g.saved_amount
     return GoalOut(
         id=g.id,
         name=g.name,
@@ -42,7 +40,7 @@ def _to_out(g: SavingGoal) -> GoalOut:
         saved_amount=saved,
         target_date=g.target_date,
         account_id=g.account_id,
-        pct=max(pct, 0),
+        pct=max(percent(saved, target), 0),
         achieved=saved >= target,
     )
 
@@ -106,7 +104,7 @@ def contribute(
     """
     g = _get_owned_goal(db, gid, user.id)
 
-    saved = Decimal(g.saved_amount)
+    saved = g.saved_amount
     amount = payload.amount
     if amount < 0:  # tarik tak boleh melebihi yang sudah terkumpul
         amount = -min(-amount, saved)

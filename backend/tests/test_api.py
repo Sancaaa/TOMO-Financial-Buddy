@@ -1,3 +1,6 @@
+import pytest
+
+
 def test_health(client):
     assert client.get("/health").json() == {"status": "ok"}
 
@@ -136,3 +139,42 @@ def test_month_window_consistent_history_vs_analytics(auth_client):
 
     assert any(float(t["amount"]) == 12345 for t in hist["items"])
     assert float(summary["total_expense"]) == hist_expense == 12345
+
+
+@pytest.mark.parametrize("bad", [0, 10**15 + 1, 1.5, "15000", True])
+def test_amount_rejects_out_of_bounds_and_non_integers(auth_client, bad):
+    resp = auth_client.post("/transactions", json={"amount": bad, "type": "expense"})
+    assert resp.status_code == 422, bad
+
+
+def test_amount_accepts_the_bounds(auth_client):
+    for ok in (1, 10**15):
+        resp = auth_client.post("/transactions", json={"amount": ok, "type": "expense"})
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["amount"] == ok  # a JSON integer, not a string
+
+
+def test_other_money_fields_have_bounds_too(auth_client):
+    big = 10**15 + 1
+    assert auth_client.post(
+        "/transactions/transfer", json={"amount": 0, "account_id": 1, "dest_account_id": 2}
+    ).status_code == 422
+    assert auth_client.post("/accounts", json={"name": "X", "balance": big}).status_code == 422
+    assert auth_client.post("/accounts", json={"name": "X", "balance": 1.5}).status_code == 422
+    assert auth_client.post("/goals", json={"name": "G", "target_amount": 0}).status_code == 422
+    assert auth_client.put("/budgets", json={"category_id": None, "amount": big}).status_code == 422
+    assert auth_client.post(
+        "/recurring", json={"amount": 0, "day_of_month": 5}
+    ).status_code == 422
+
+
+def test_negative_balance_is_allowed(auth_client):
+    # an overdrawn account is real; only the magnitude is capped
+    resp = auth_client.post("/accounts", json={"name": "Utang", "balance": -50000})
+    assert resp.status_code == 201 and resp.json()["balance"] == -50000
+
+
+def test_export_writes_plain_integers(auth_client):
+    auth_client.post("/transactions", json={"amount": 15000, "type": "expense"})
+    body = auth_client.get("/export").text
+    assert ",15000," in body and "15000.00" not in body

@@ -19,7 +19,7 @@ The app talks to people in Indonesian; the code and docs are in English.
 
 ```
  Telegram bot ─┐
- Web app (PWA) ┼──HTTPS──► one FastAPI process ──► PostgreSQL
+ Web app (PWA) ┼──HTTPS──► one FastAPI process ──► SQLite file (WAL)
  Android app ──┘           ├ REST API + bot logic   └► receipt photos (folder)
  (web wrapper)             ├ daily job (digests, recurring, alerts)
                            └ serves the web app     ──► Gemini (reads receipt photos)

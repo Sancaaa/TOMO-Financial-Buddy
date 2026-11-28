@@ -1,10 +1,8 @@
 from datetime import date, datetime, timezone
-from decimal import Decimal
-
-from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String
+from sqlalchemy import BigInteger, Date, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import Base
+from app.core.database import Base, UtcDateTime
 
 
 class SavingGoal(Base):
@@ -21,12 +19,12 @@ class SavingGoal(Base):
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(80))
-    target_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
-    saved_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    target_amount: Mapped[int] = mapped_column(BigInteger)
+    saved_amount: Mapped[int] = mapped_column(BigInteger, default=0)
     target_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     account_id: Mapped[int | None] = mapped_column(
         ForeignKey("accounts.id", ondelete="SET NULL"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+        UtcDateTime, default=lambda: datetime.now(timezone.utc)
     )

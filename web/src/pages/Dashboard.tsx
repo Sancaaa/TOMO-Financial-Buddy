@@ -37,7 +37,7 @@ export function Dashboard() {
 
   const slices = (summary.data?.per_category ?? []).map((c) => ({
     name: c.name,
-    value: Number(c.total),
+    value: c.total,
     color: categoryColor(c.name),
   }));
 
@@ -65,7 +65,7 @@ export function Dashboard() {
       />
 
       {summary.data && netWorth.data && summary.data.count === 0 &&
-        Number(netWorth.data.total) === 0 && budgets.data?.total_budget == null && (
+        netWorth.data.total === 0 && budgets.data?.total_budget == null && (
           <div className="card pad-sm stack" style={{ gap: 8 }}>
             <span className="ico-txt"><Tomato size={22} face /> <strong>Selamat datang di TOMO!</strong></span>
             <p className="hint" style={{ margin: 0 }}>
@@ -134,10 +134,10 @@ export function Dashboard() {
 
           {budgets.data?.total_budget != null ? (() => {
             const b = budgets.data;
-            const spent = Number(b.total_spent);
-            const total = Number(b.total_budget);
-            const reserved = Number(b.reserved_recurring);
-            const unbudgeted = Number(b.unbudgeted_spent);
+            const spent = b.total_spent;
+            const total = b.total_budget ?? 0;
+            const reserved = b.reserved_recurring;
+            const unbudgeted = b.unbudgeted_spent;
             const pct = total > 0 ? Math.round((spent / total) * 100) : 0;
             const status = pct >= 100 ? "over" : pct >= 70 ? "warn" : "ok";
             return (
@@ -242,8 +242,8 @@ export function Dashboard() {
                   <div key={g.id} className="stack" style={{ gap: 6 }}>
                     <BudgetBar
                       label={g.name}
-                      spent={Number(g.saved_amount)}
-                      budget={Number(g.target_amount)}
+                      spent={g.saved_amount}
+                      budget={g.target_amount}
                       pct={g.pct}
                       status="ok"
                     />

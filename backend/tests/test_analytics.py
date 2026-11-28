@@ -1,5 +1,4 @@
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
 
 from app.core.clock import now_local
 from app.models import Receipt, Transaction
@@ -109,7 +108,7 @@ def test_top_merchants_empty(auth_client):
 def test_weekly_insight_no_prev(db, uid):
     # Tanpa data minggu sebelumnya → tetap terkirim, tanpa baris perbandingan.
     now = now_local()
-    db.add(Transaction(user_id=uid, amount=Decimal(80000), type="expense",
+    db.add(Transaction(user_id=uid, amount=80000, type="expense",
                        occurred_at=now - timedelta(days=1)))
     db.commit()
     msg = build_weekly_insight(db, now, uid)
@@ -147,11 +146,11 @@ def test_top_merchants_endpoint(auth_client, db, uid):
     db.add_all([r1, r2])
     db.flush()
     db.add_all([
-        Transaction(user_id=uid, amount=Decimal(30000), type="expense",
+        Transaction(user_id=uid, amount=30000, type="expense",
                     receipt_id=r1.id, occurred_at=datetime(2026, 5, 3, 10, tzinfo=timezone.utc)),
-        Transaction(user_id=uid, amount=Decimal(20000), type="expense",
+        Transaction(user_id=uid, amount=20000, type="expense",
                     receipt_id=r1.id, occurred_at=datetime(2026, 5, 4, 10, tzinfo=timezone.utc)),
-        Transaction(user_id=uid, amount=Decimal(15000), type="expense",
+        Transaction(user_id=uid, amount=15000, type="expense",
                     receipt_id=r2.id, occurred_at=datetime(2026, 5, 5, 10, tzinfo=timezone.utc)),
     ])
     db.commit()
@@ -166,9 +165,9 @@ def test_top_merchants_endpoint(auth_client, db, uid):
 def test_weekly_insight(db, uid):
     # T3.5: rekap 7 hari terakhir vs minggu sebelumnya.
     now = now_local()
-    db.add(Transaction(user_id=uid, amount=Decimal(100000), type="expense",
+    db.add(Transaction(user_id=uid, amount=100000, type="expense",
                        occurred_at=now - timedelta(days=2)))
-    db.add(Transaction(user_id=uid, amount=Decimal(50000), type="expense",
+    db.add(Transaction(user_id=uid, amount=50000, type="expense",
                        occurred_at=now - timedelta(days=10)))
     db.commit()
 

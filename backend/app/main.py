@@ -23,15 +23,12 @@ from app.api import (
     telegram,
     transactions,
 )
-from app.core.database import Base, SessionLocal, engine
 from app.core.config import settings
-from app.core.schema_sync import ensure_schema
+from app.core.database import SessionLocal, engine
+from app.core.migrate import run_migrations
 from app.core.security import verify_password
 from app.models import User
 from app.seed import seed
-
-# pastikan semua model terdaftar di metadata sebelum create_all
-import app.models  # noqa: F401
 
 log = logging.getLogger("tomo.security")
 
@@ -81,8 +78,7 @@ class SPAStaticFiles(StaticFiles):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    ensure_schema(engine)  # tambah kolom baru pada tabel lama (Postgres)
+    run_migrations(engine)  # numbered SQL files (D-29); does nothing when up to date
     with SessionLocal() as db:
         seed(db)
         _check_security(db)

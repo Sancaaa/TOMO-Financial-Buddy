@@ -1,5 +1,3 @@
-from decimal import Decimal
-
 from app.services import ocr
 
 FAKE = {
@@ -24,7 +22,7 @@ def test_ocr_endpoint_returns_draft_and_saves_receipt(auth_client, monkeypatch):
     data = resp.json()
     assert data["ocr_status"] == "done"
     assert data["merchant"] == "Warteg Bahari"
-    assert Decimal(str(data["draft"]["amount"])) == Decimal("18000")
+    assert data["draft"]["amount"] == 18000
 
     # konfirmasi → buat transaksi tertaut receipt
     rid = data["receipt_id"]
@@ -64,3 +62,27 @@ def test_ocr_endpoint_failed_extraction(auth_client, monkeypatch):
     body = resp.json()
     assert body["ocr_status"] == "failed"
     assert body["draft"] is None
+
+
+def _ocr(auth_client, monkeypatch, total):
+    monkeypatch.setattr(ocr, "_call_vision", lambda b, m: {**FAKE, "total": total})
+    return auth_client.post(
+        "/transactions/ocr",
+        files={"file": ("struk.jpg", b"fake-jpeg", "image/jpeg")},
+    ).json()
+
+
+def test_ocr_total_is_rounded_half_up(auth_client, monkeypatch):
+    body = _ocr(auth_client, monkeypatch, 18000.5)
+    assert body["ocr_status"] == "done"
+    assert body["draft"]["amount"] == 18001
+
+
+def test_ocr_total_out_of_bounds_is_not_readable(auth_client, monkeypatch):
+    for bad in (0, -100, 10**15 + 1, "banyak", None):
+        body = _ocr(auth_client, monkeypatch, bad)
+        assert body["ocr_status"] == "failed", bad
+        assert body["draft"] is None, bad
+    # the receipts were kept as failed rows, but no transaction exists
+    assert auth_client.get("/transactions").json()["total"] == 0
+

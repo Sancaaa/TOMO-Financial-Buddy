@@ -23,7 +23,7 @@ from app.services.budget import (
 )
 from app.services.categorizer import learn_from_correction, suggest_category
 from app.services.ledger import apply_balance
-from app.services.money import month_label, rupiah
+from app.services.money import month_label, percent, rupiah
 from app.services.parser import parse_amount, parse_quick_input
 from app.services.receipts import build_draft, process_receipt
 from app.services.summary import period_summary, spending_comparison
@@ -194,7 +194,7 @@ def _budget_text(db: Session, user_id: int) -> str:
     emoji = {"ok": "🟢", "warn": "🟡", "over": "🔴"}
     lines = [f"📊 <b>Budget {month_label(ov.period)}</b>"]
     if ov.total_budget is not None:
-        pct = int(ov.total_spent / ov.total_budget * 100) if ov.total_budget else 0
+        pct = percent(ov.total_spent, ov.total_budget)
         lines.append(f"Total: {rupiah(ov.total_spent)} / {rupiah(ov.total_budget)} ({pct}%)")
         if ov.safe_to_spend is not None and ov.days_left > 0:
             lines.append(f"Aman jajan <b>{rupiah(ov.safe_to_spend)}</b>/hari ({ov.days_left} hari lagi)")
@@ -373,7 +373,7 @@ def _handle_undo(chat_id, db: Session, tg, user: User) -> None:
     if tx is None:
         tg.send_message(chat_id, "Belum ada transaksi untuk dihapus.")
         return
-    label = f"{fmt.format_rupiah(tx.amount)} — {fmt.esc(tx.description or '')}".strip(" —")
+    label = f"{rupiah(tx.amount)} — {fmt.esc(tx.description or '')}".strip(" —")
     apply_balance(db, tx, sign=-1)
     db.delete(tx)
     db.commit()

@@ -1,15 +1,15 @@
 from datetime import datetime
-from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from app.schemas.account import AccountOut
 from app.schemas.category import CategoryOut
+from app.services.money import Amount
 
 
 class TransactionBase(BaseModel):
-    amount: Decimal = Field(gt=0)
+    amount: Amount
     type: Literal["expense", "income", "transfer"] = "expense"
     category_id: int | None = None
     account_id: int | None = None
@@ -25,7 +25,7 @@ class TransactionCreate(TransactionBase):
 
 
 class TransferCreate(BaseModel):
-    amount: Decimal = Field(gt=0)
+    amount: Amount
     account_id: int
     dest_account_id: int
     description: str | None = Field(default=None, max_length=255)
@@ -33,7 +33,7 @@ class TransferCreate(BaseModel):
 
 
 class TransactionUpdate(BaseModel):
-    amount: Decimal | None = Field(default=None, gt=0)
+    amount: Amount | None = None
     type: Literal["expense", "income", "transfer"] | None = None
     category_id: int | None = None
     account_id: int | None = None
@@ -43,7 +43,7 @@ class TransactionUpdate(BaseModel):
 
 class TransactionOut(BaseModel):
     id: int
-    amount: Decimal
+    amount: int
     type: str
     category_id: int | None
     account_id: int | None

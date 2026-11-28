@@ -1,17 +1,15 @@
 from datetime import datetime
-from decimal import Decimal
-
 from pydantic import BaseModel
 
 
 class OCRItem(BaseModel):
     name: str
-    qty: Decimal | None = None
-    price: Decimal | None = None
+    qty: float | None = None  # a quantity such as 1.5 (kg), not money
+    price: int | None = None
 
 
 class OCRDraft(BaseModel):
-    amount: Decimal | None
+    amount: int
     type: str
     category_id: int | None
     category_name: str | None
@@ -32,7 +30,7 @@ class ReceiptOut(BaseModel):
     id: int
     ocr_status: str
     merchant: str | None
-    total: Decimal | None
+    total: int | None
     occurred_at: datetime | None
     created_at: datetime
 

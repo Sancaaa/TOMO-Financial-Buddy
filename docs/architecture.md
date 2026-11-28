@@ -32,8 +32,8 @@ captured, running on one small server for under Rp150,000 a month.
                                                  │  built PWA (static files)     │
                                                  └──────┬───────────────┬────────┘
                                                         │               │
-                                         Postgres 16 (db container)   /data/receipts
-                                         volume: pgdata               volume: receipts
+                                         /data/tomo.db (SQLite, WAL)  /data/receipts
+                                         one volume: data, mounted at /data
                                                         │
                        outbound only:  Gemini API (receipt photos) · Telegram Bot API
 ```
@@ -51,11 +51,11 @@ the backend, so there is one implementation of each rule.
 | Bot | `backend/app/bot/` | Turning a Telegram update into an action for the linked user, replies, inline buttons, `/link` | Transport retries (Telegram does that), anything not tied to a chat |
 | Scheduler | `backend/app/scheduler.py` | One daily job: recurring transactions, digests, budget alerts, weekly insight, period review | Precise timing; running on more than one process |
 | Models / schemas | `backend/app/models/`, `schemas/` | Table mapping (SQLAlchemy) and request/response shapes (Pydantic) | Validation of ownership |
-| Core | `backend/app/core/` | Settings from env, DB session, password hashing and JWT, local clock, startup schema changes | — |
+| Core | `backend/app/core/` | Settings from env, DB engine and session (SQLite pragmas, UTC datetime type), the migration runner, password hashing and JWT, local clock | — |
 | Web PWA | `web/` | Every screen: dashboard, history, add (quick / form / receipt / transfer), analytics, manage, admin; offline shell via service worker | Any calculation beyond formatting and simple grouping |
 | Android | `android/` | Showing the web app full-screen with an error page and pull-to-refresh | Any feature of its own |
-| Database | Postgres container | All data except photos | Photos |
-| Receipt storage | `receipts` volume | Photo files | Metadata (in `receipts` table) |
+| Database | One SQLite file, `/data/tomo.db` (D-28) | All data except photos; schema from `backend/migrations/*.sql` (D-29) | Photos |
+| Receipt storage | `/data/receipts` in the same `data` volume | Photo files | Metadata (in `receipts` table) |
 | Gemini (external) | Google | Reading a receipt photo into JSON | Anything else; it never sees other data |
 | Telegram (external) | Telegram | Delivering messages and updates | Authentication of our users (we map chat → user ourselves) |
 
@@ -134,15 +134,20 @@ every request: Authorization: Bearer … ─► decode ─► load user ─► 4
 
 ## Data model
 
-All amounts are `NUMERIC(14,2)` (D-01; whole-rupiah BIGINT from M11, D-25). All data tables have
+The schema is `backend/migrations/0001_init.sql` (D-29); the SQLAlchemy models in
+`backend/app/models/` only map it and must be kept in step by hand (a test
+compares them). All amounts are whole rupiah in `BIGINT NOT NULL` (D-25),
+`1 … 10^15` for a transaction. `DATETIME` columns hold UTC (the `UtcDateTime`
+type); `DATE` columns hold a local calendar date. SQLite runs with `WAL`,
+`foreign_keys=ON` and `busy_timeout=5000`. All data tables have
 `user_id → users.id ON DELETE CASCADE` and an index on it.
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `users` | `username` (unique), `password_hash` (bcrypt), `is_admin`, `telegram_chat_id` (unique when set), `settings` (JSON: `cycle_start_day`, `link_code`, `link_expires`) | First user is admin |
+| `users` | `username` (unique), `password_hash` (bcrypt), `is_admin`, `telegram_chat_id` (partial unique index: unique when set), `settings` (JSON: `cycle_start_day`, `link_code`, `link_expires`) | First user is admin |
 | `accounts` | `name`, `type` (`cash`/`bank`/`ewallet`), `balance`, `opening_balance` (nullable) | Balance is **stored** (D-02) |
 | `categories` | `name`, `icon`, `type` (`expense`/`income`), `monthly_budget`, `budget_rollover`, `parent_id` | `parent_id` exists but nothing uses it |
-| `transactions` | `amount` (>0), `type` (`expense`/`income`/`transfer`), `category_id`, `account_id`, `dest_account_id` (transfer target), `receipt_id`, `description`, `occurred_at` (tz-aware), `source` (`web`/`telegram`/`ocr`/`recurring`), `raw_input`, `created_at` | FKs to category/accounts/receipt are `SET NULL` on delete |
+| `transactions` | `amount` (1…10^15), `type` (`expense`/`income`/`transfer`), `category_id`, `account_id`, `dest_account_id` (transfer target), `receipt_id`, `description`, `occurred_at` (tz-aware), `source` (`web`/`telegram`/`ocr`/`recurring`), `raw_input`, `created_at` | FKs to category/accounts/receipt are `SET NULL` on delete |
 | `budgets` | `category_id` (NULL = total), `period` (NULL = recurring default, `YYYY-MM` = override), `amount` | Category defaults live in `categories.monthly_budget` |
 | `budget_alerts` | `category_id` (NULL = total), `period`, `threshold` (80/100), `sent_at` | Prevents sending the same alert twice |
 | `recurring_txs` | `amount`, `type`, `category_id`, `account_id`, `description`, `day_of_month` (1–28), `active`, `next_run`, `last_run` | Monthly only |
@@ -182,11 +187,13 @@ Ownership is enforced in each endpoint by filtering on `user_id` and by
 
 ## Privacy and data location
 
-- **Database**: Docker named volume `pgdata` on the host (under Docker's data
-  directory, readable by root and the `docker` group). Postgres is not
-  published to any port. Disk encryption on the host is unknown.
-- **Receipt photos**: volume `receipts`, files named by random UUID. The
-  container runs as root, so files are owned by root.
+- **Database**: one SQLite file, `/data/tomo.db`, in the Docker named volume
+  `data` on the host (under Docker's data directory, readable by root and the
+  `docker` group). There is no database server and nothing to publish; the
+  file is only reachable from inside the container or from the host's
+  filesystem. Disk encryption on the host is unknown.
+- **Receipt photos**: `/data/receipts` in the same volume, files named by
+  random UUID. The container runs as root, so files are owned by root.
 - **Third parties**: Google Gemini receives receipt photos only; Telegram
   carries bot messages (amounts and descriptions); Cloudflare terminates TLS
   for all traffic today (D-20).
@@ -201,7 +208,7 @@ Ownership is enforced in each endpoint by filtering on `user_id` and by
 | Threat | Countermeasure | Status |
 |---|---|---|
 | Someone reads traffic | HTTPS terminated at Cloudflare; API bound to `127.0.0.1` | In place (Cloudflare can read it — D-20) |
-| Database reached from outside | Postgres not published; only the Docker network | In place |
+| Database reached from outside | No database server: a file in the `data` volume, no network port | In place |
 | Password guessing | bcrypt; 5 failures / 5 min per username → 429 | Partial — in memory, per username only, reset on restart (**gap S6**) |
 | Default secrets in production | Startup fails if `JWT_SECRET` is the default and the PWA is served; warning if the first user still has password `changeme` | In place |
 | Stolen session token | 30-day JWT in `localStorage`; no revocation, no CSP | **Gap S5** |
@@ -213,7 +220,7 @@ Ownership is enforced in each endpoint by filtering on `user_id` and by
 | Malicious upload | Size limit `OCR_MAX_IMAGE_MB`; random file name; extension from a whitelist else `.bin` | Partial — whole body read before the size check (**gap S9**) |
 | Spreadsheet formula injection via CSV | — | **Gap S8** |
 | Shell injection | No shell commands are built anywhere in the app | In place |
-| SQL injection | All queries through SQLAlchemy parameters (`schema_sync` uses fixed strings) | In place |
+| SQL injection | All queries through SQLAlchemy parameters; the migration runner executes only the repository's own `.sql` files | In place |
 | Container breakout impact | — runs as root | **Gap S7** |
 | Data loss | — no backups | **Gap S3** |
 | Secrets in git | `.env` ignored and never committed (checked in history) | In place |
@@ -238,7 +245,8 @@ Everything from the survey that still holds, ranked: security first, then
 money correctness, then repository and operations. The list number is the
 rank; the id (S1, M3, …) never changes, so references stay valid when an item
 is added. Each one becomes a task in
-a milestone ([roadmap.md](roadmap.md)); nothing here is fixed yet.
+a milestone ([roadmap.md](roadmap.md)). An item marked *(fixed in M11)* is done;
+the rest are still open.
 
 ### Security
 
@@ -250,7 +258,7 @@ a milestone ([roadmap.md](roadmap.md)); nothing here is fixed yet.
    values), valid 15 minutes, unlimited attempts from any chat; success binds
    the attacker's chat to the victim's account. `bot/dispatcher.py::_handle_link`.
 3. **S3 — No backups, no restore ever tested.** A deploy runs `compose down`
-   and then startup schema changes with no backup first.
+   and then the startup migrations with no backup first.
 4. **S4 — Unchecked references.** `POST /transactions` accepts any
    `receipt_id`; linking another user's receipt shows its merchant in your
    `/analytics/top-merchants`. `categories.parent_id` is not checked either.
@@ -294,16 +302,19 @@ a milestone ([roadmap.md](roadmap.md)); nothing here is fixed yet.
     Reconcile is the only repair.
 14. **M2 — Goal counter drifts.** Editing or deleting a "Nabung: …" transfer
     does not change `saving_goals.saved_amount`.
-15. **M3 — Inconsistent rounding** (full table in D-01): truncation in the
+15. **M3 — Inconsistent rounding** *(fixed in M11: whole rupiah, one rounding rule, D-25)* (full table in D-01): truncation in the
     backend, round-half-up on the web, half-even and truncated percentages;
     fractional rupiah possible from the parser and OCR. No test covers
     backend rounding.
-16. **M4 — Missing bounds.** No upper limit on amounts (above 10¹² → 500);
+16. **M4 — Missing bounds.** *(The amount part is fixed in M11: every amount is
+    `1…10^15`, D-25; the rest below still holds.)* No upper limit on amounts (above 10¹² → 500);
     `source` and `raw_input` unbounded (`source` longer than 20 → 500 on
     Postgres); negative budgets and balances accepted; OCR total not checked
     for sign; `GET /budgets?period=abc` → 500.
-17. **M5 — Tests never touch Postgres.** `schema_sync` and decimal behaviour
-    are untested; `schema_sync` swallows `SET NOT NULL` failures.
+17. **M5 — Tests never touch Postgres.** *(Fixed in M11: there is no Postgres;
+    tests run on migrated SQLite databases, D-28, D-29.)* `schema_sync` and
+    decimal behaviour were untested; `schema_sync` swallowed `SET NOT NULL`
+    failures.
 18. **M6 — No history** of edits and deletes (D-03).
 19. **M7 — Donut misses uncategorised spending.** `period_summary.per_category`
     inner-joins categories, so slices do not add up to the total.
@@ -314,7 +325,7 @@ a milestone ([roadmap.md](roadmap.md)); nothing here is fixed yet.
 
 ### Repository and operations
 
-22. **O1 — No migration tool** (D-07).
+22. **O1 — No migration tool** (D-07). *(Fixed in M11: numbered SQL files and a runner, D-29.)*
 23. **O2 — Build output in git**: `android/.gradle/`, `android/app/build/`
     (including an APK), `android/local.properties`, `graphify-out/`.
 24. **O3 — Undeclared dependency**: `httpx` is imported but not in
@@ -328,3 +339,9 @@ a milestone ([roadmap.md](roadmap.md)); nothing here is fixed yet.
     image (D-21).
 28. **O7 — Timezone default differs**: +7 in code, +8 in `.env.example`.
 29. **O8 — Production is down**; the Android app has its URL hard-coded.
+30. **M10 — The web computes the total-budget percentage and colour itself.**
+    `Dashboard.tsx` derives `pct` and ok / warn / over from `total_spent` and
+    `total_budget` with `Math.round`, so it can disagree with the server's exact
+    status (D-25: `spent >= budget`, `spent * 100 >= budget * 70`). The
+    per-category rows already use the server's `pct` and `status`. Fixing it
+    needs a `pct` and `status` for the total in `GET /budgets`.

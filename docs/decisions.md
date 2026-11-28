@@ -757,3 +757,42 @@ the same machine).
 **Consequence.** The VPS or Drive holds a full copy of the financial data;
 the copy should be encrypted in transit and at rest (rclone `crypt` or a
 Tailscale-only destination).
+
+### D-36 — SQLite details: UTC datetimes, never-reused ids, integer-only input · accepted · 2026-11-28
+
+Three small choices made while building D-25, D-28 and D-29 that those entries
+do not cover. Accepted by the owner on 2026-11-28, including the consequence
+that the CSV export shows UTC timestamps.
+
+**What.**
+- **Datetimes are stored in UTC and read back timezone-aware**, through one
+  SQLAlchemy `TypeDecorator` (`UtcDateTime`, `backend/app/core/database.py`)
+  used by every `DateTime` column. A naive value is taken as UTC.
+- **Primary keys are `INTEGER PRIMARY KEY AUTOINCREMENT`**, so the id of a
+  deleted row is never given to a new row.
+- **Request amounts use Pydantic `strict` integers**: `1.5`, `"15000"` and
+  `true` are rejected with 422 (also `1.0`, which lax mode would accept).
+
+**Why.**
+- SQLite has no timezone-aware type. SQLAlchemy's `DateTime` would keep the
+  wall-clock digits of whatever zone the value had (WIB for `now_local()`, UTC
+  for column defaults) and return a naive value, which the code then treats as
+  UTC or as the server's zone; days, month boundaries and the date shown by the
+  bot would be off by hours *(inferred from reading the code; not seen failing)*.
+  Postgres hid this because it has `timestamptz`.
+- Telegram buttons carry a transaction id (`del:<id>`). Without AUTOINCREMENT a
+  stale button could point at a different, newer transaction that reused the
+  id *(inferred)*.
+- D-25 says "the API accepts integers only"; strict mode is the direct way to
+  say so, and it keeps a client bug from silently changing an amount.
+
+**Rejected.**
+- Keep the stock `DateTime` and fix each use: many places, easy to miss one.
+- Store local time: wrong the moment the offset (`TZ_OFFSET_HOURS`) changes.
+- Plain `INTEGER PRIMARY KEY`: slightly smaller, but ids can be reused.
+
+**Consequence.** `occurred_at` and every other timestamp come out as UTC
+(`…+00:00`) in the API and CSV; the web already converts for display. Month
+and day boundaries are still computed in the local offset and converted to UTC
+when compared. A new migration that adds a datetime column must use the
+`DATETIME` type and the `UtcDateTime` model type together.

@@ -1,13 +1,13 @@
 from calendar import monthrange
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.clock import LOCAL_TZ
 from app.models import Category, Receipt, Transaction
+from app.services.money import percent
 
 
 def _to_local(dt: datetime) -> datetime:
@@ -20,13 +20,13 @@ def _to_local(dt: datetime) -> datetime:
 @dataclass
 class CategoryTotal:
     name: str
-    total: Decimal
+    total: int
 
 
 @dataclass
 class PeriodSummary:
-    total_expense: Decimal = Decimal(0)
-    total_income: Decimal = Decimal(0)
+    total_expense: int = 0
+    total_income: int = 0
     per_category: list[CategoryTotal] = field(default_factory=list)  # expense, desc
     count: int = 0
 
@@ -48,9 +48,9 @@ def period_summary(
     summary = PeriodSummary()
     for ttype, total in totals:
         if ttype == "income":
-            summary.total_income = Decimal(total)
+            summary.total_income = int(total)
         elif ttype == "expense":
-            summary.total_expense = Decimal(total)
+            summary.total_expense = int(total)
 
     summary.count = db.scalar(
         select(func.count()).select_from(Transaction).where(*window)
@@ -63,7 +63,7 @@ def period_summary(
         .group_by(Category.name)
         .order_by(func.sum(Transaction.amount).desc())
     ).all()
-    summary.per_category = [CategoryTotal(name=n, total=Decimal(t)) for n, t in rows]
+    summary.per_category = [CategoryTotal(name=n, total=int(t)) for n, t in rows]
     return summary
 
 
@@ -71,12 +71,12 @@ def period_summary(
 class SpendingComparison:
     month: str
     prev_month: str
-    total_expense: Decimal
-    prev_total_expense: Decimal
-    pct: int | None  # None bila bulan lalu Rp0 (tak bisa dibandingkan)
+    total_expense: int
+    prev_total_expense: int
+    pct: int | None  # whole percent, rounded down; None bila bulan lalu Rp0 (tak bisa dibandingkan)
     up: bool
     driver_category: str | None  # kategori pendorong perubahan
-    driver_delta: Decimal | None  # selisih kategori itu (bertanda)
+    driver_delta: int | None  # selisih kategori itu (bertanda)
 
 
 def _prev_ym(year: int, mon: int) -> tuple[int, int]:
@@ -94,7 +94,7 @@ def spending_comparison(db: Session, year: int, mon: int, user_id: int) -> Spend
     prev_map = {c.name: c.total for c in prev.per_category}
     up = cur.total_expense >= prev.total_expense
     deltas = {
-        n: cur_map.get(n, Decimal(0)) - prev_map.get(n, Decimal(0))
+        n: cur_map.get(n, 0) - prev_map.get(n, 0)
         for n in set(cur_map) | set(prev_map)
     }
     candidates = [(n, d) for n, d in deltas.items() if (d > 0 if up else d < 0)]
@@ -104,10 +104,7 @@ def spending_comparison(db: Session, year: int, mon: int, user_id: int) -> Spend
 
     pct = None
     if prev.total_expense > 0:
-        pct = int(
-            ((cur.total_expense - prev.total_expense) / prev.total_expense * 100)
-            .to_integral_value()
-        )
+        pct = percent(cur.total_expense - prev.total_expense, prev.total_expense)
 
     return SpendingComparison(
         month=f"{year:04d}-{mon:02d}",
@@ -124,8 +121,8 @@ def spending_comparison(db: Session, year: int, mon: int, user_id: int) -> Spend
 @dataclass
 class MonthPoint:
     month: str  # YYYY-MM
-    expense: Decimal
-    income: Decimal
+    expense: int
+    income: int
 
 
 def _month_bounds(year: int, mon: int) -> tuple[datetime, datetime]:
@@ -159,18 +156,18 @@ def monthly_trend(db: Session, months: int, ref: datetime, user_id: int) -> list
             )
             .group_by(Transaction.type)
         ).all()
-        totals = {t: Decimal(v) for t, v in rows}
+        totals = {t: int(v) for t, v in rows}
         points.append(
             MonthPoint(
                 month=f"{y:04d}-{m:02d}",
-                expense=totals.get("expense", Decimal(0)),
-                income=totals.get("income", Decimal(0)),
+                expense=totals.get("expense", 0),
+                income=totals.get("income", 0),
             )
         )
     return points
 
 
-def daily_expense(db: Session, year: int, mon: int, user_id: int) -> dict[int, Decimal]:
+def daily_expense(db: Session, year: int, mon: int, user_id: int) -> dict[int, int]:
     """Total pengeluaran per tanggal (1..akhir bulan) untuk heatmap kalender."""
     start, end = _month_bounds(year, mon)
     rows = db.execute(
@@ -181,17 +178,17 @@ def daily_expense(db: Session, year: int, mon: int, user_id: int) -> dict[int, D
             Transaction.occurred_at <= end,
         )
     ).all()
-    out: dict[int, Decimal] = {}
+    out: dict[int, int] = {}
     for occurred_at, amount in rows:
         d = _to_local(occurred_at).day
-        out[d] = out.get(d, Decimal(0)) + Decimal(amount)
+        out[d] = out.get(d, 0) + int(amount)
     return out
 
 
 @dataclass
 class MerchantStat:
     merchant: str
-    total: Decimal
+    total: int
     count: int
 
 
@@ -218,4 +215,4 @@ def top_merchants(
         .order_by(func.sum(Transaction.amount).desc())
         .limit(limit)
     ).all()
-    return [MerchantStat(merchant=m, total=Decimal(t), count=int(c)) for m, t, c in rows]
+    return [MerchantStat(merchant=m, total=int(t), count=int(c)) for m, t, c in rows]

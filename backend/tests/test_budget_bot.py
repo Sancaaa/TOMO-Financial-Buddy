@@ -1,5 +1,4 @@
 from datetime import timedelta
-from decimal import Decimal
 
 import pytest
 from sqlalchemy import select
@@ -46,7 +45,7 @@ def test_budget_set_category(db, admin):
     makan = db.scalar(
         select(Category).where(Category.user_id == admin.id, Category.name == "Makan")
     )
-    assert makan.monthly_budget == Decimal(900000)
+    assert makan.monthly_budget == 900000
 
 
 def test_budget_set_total_and_show(db, admin):
@@ -92,7 +91,7 @@ def test_siklus_invalid(db, admin):
 
 
 def test_quickadd_appends_safe_to_spend(db, admin):
-    set_budget(db, None, Decimal(2000000), admin.id, None)
+    set_budget(db, None, 2000000, admin.id, None)
     tg = FakeTG()
     handle_update(_msg("makan 15k"), db, tg)
     assert any("Aman jajan" in s[1] for s in tg.sent)
@@ -100,7 +99,7 @@ def test_quickadd_appends_safe_to_spend(db, admin):
 
 def _spend(db, uid, amount, when, category_id=None):
     db.add(Transaction(
-        user_id=uid, amount=Decimal(amount), type="expense",
+        user_id=uid, amount=amount, type="expense",
         category_id=category_id, occurred_at=when,
     ))
     db.commit()
@@ -122,7 +121,7 @@ def test_bulan_includes_comparison_with_driver(db, admin):
 
 
 def test_budget_shows_exhaust_and_reserved(db, admin):
-    set_budget(db, None, Decimal(1000000), admin.id, None)
+    set_budget(db, None, 1000000, admin.id, None)
     _spend(db, admin.id, 300000, now_local())
     tg = FakeTG()
     handle_update(_msg("/budget"), db, tg)

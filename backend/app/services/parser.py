@@ -14,10 +14,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
+from app.services.money import to_whole_rupiah
+
 
 @dataclass
 class ParsedInput:
-    amount: Decimal
+    amount: int  # whole rupiah, 1..10^15
     type: str  # expense | income
     description: str
     occurred_at: datetime
@@ -46,7 +48,8 @@ _INCOME_KEYWORDS = [
 _FILLER_PREFIX_RE = re.compile(r"^(beli|bayar|beliin|byr|buat|untuk|utk)\s+", re.IGNORECASE)
 
 
-def _amount_value(num_raw: str, suffix: str | None) -> Decimal | None:
+def _amount_value(num_raw: str, suffix: str | None) -> int | None:
+    """Whole rupiah (rounded half up), or None when unreadable or out of bounds."""
     num_raw = num_raw.strip().strip(".,")
     if not num_raw:
         return None
@@ -59,7 +62,8 @@ def _amount_value(num_raw: str, suffix: str | None) -> Decimal | None:
             value = Decimal(num_raw.replace(".", "").replace(",", ""))
     except (InvalidOperation, ArithmeticError):
         return None
-    return value
+    # Decimal maths first, round once at the end: '1,2345k' -> 1234.5 -> 1235.
+    return to_whole_rupiah(value)
 
 
 def _tgl(day: int, now: datetime) -> datetime:
@@ -110,12 +114,12 @@ def _clean_desc(s: str) -> str:
     return s.strip()
 
 
-def parse_amount(text: str) -> Decimal | None:
+def parse_amount(text: str) -> int | None:
     """Ambil nominal terbaik dari teks (mis. '900rb' -> 900000). None jika tak ada."""
-    best: tuple[tuple[bool, Decimal], Decimal] | None = None
+    best: tuple[tuple[bool, int], int] | None = None
     for m in _TOKEN_RE.finditer((text or "").lower()):
         value = _amount_value(m.group(1), m.group(2))
-        if value is None or value <= 0:
+        if value is None:
             continue
         key = (bool(m.group(2)), value)
         if best is None or key > best[0]:
@@ -131,10 +135,10 @@ def parse_quick_input(text: str, now: datetime) -> ParsedInput | None:
     low = orig.lower()
     occurred_at, low, orig = _extract_date(low, orig, now)
 
-    best: tuple[tuple[bool, Decimal], int, int, Decimal] | None = None
+    best: tuple[tuple[bool, int], int, int, int] | None = None
     for m in _TOKEN_RE.finditer(low):
         value = _amount_value(m.group(1), m.group(2))
-        if value is None or value <= 0:
+        if value is None:
             continue
         key = (bool(m.group(2)), value)
         if best is None or key > best[0]:

@@ -9,10 +9,10 @@ import json
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, time
-from decimal import Decimal, InvalidOperation
 
 from app.core.clock import LOCAL_TZ
 from app.core.config import settings
+from app.services.money import to_whole_rupiah
 
 log = logging.getLogger("ocr")
 
@@ -20,14 +20,14 @@ log = logging.getLogger("ocr")
 @dataclass
 class ReceiptItem:
     name: str
-    qty: Decimal | None
-    price: Decimal | None
+    qty: float | None  # a quantity such as 1.5 (kg), not money
+    price: int | None  # whole rupiah, None if unreadable or out of bounds
 
 
 @dataclass
 class ReceiptExtraction:
     merchant: str | None
-    total: Decimal | None
+    total: int | None  # whole rupiah, 1..10^15; None means "not readable" (D-25)
     occurred_at: datetime | None
     currency: str
     category_hint: str | None
@@ -89,13 +89,12 @@ def _call_vision(image_bytes: bytes, media_type: str) -> dict:
     return json.loads(text)
 
 
-def _to_decimal(value) -> Decimal | None:
-    if value is None:
-        return None
+def _to_qty(value) -> float | None:
     try:
-        return Decimal(str(value))
-    except (InvalidOperation, ValueError):
+        qty = float(value)
+    except (TypeError, ValueError):
         return None
+    return qty if qty == qty and abs(qty) != float("inf") else None  # drop NaN / inf
 
 
 def _to_datetime(value) -> datetime | None:
@@ -113,15 +112,15 @@ def _parse(data: dict) -> ReceiptExtraction:
     items = [
         ReceiptItem(
             name=str(it.get("name", "")).strip(),
-            qty=_to_decimal(it.get("qty")),
-            price=_to_decimal(it.get("price")),
+            qty=_to_qty(it.get("qty")),
+            price=to_whole_rupiah(it.get("price")),
         )
         for it in (data.get("items") or [])
         if it.get("name")
     ]
     return ReceiptExtraction(
         merchant=(data.get("merchant") or None),
-        total=_to_decimal(data.get("total")),
+        total=to_whole_rupiah(data.get("total")),  # rounded half up, bounds checked
         occurred_at=_to_datetime(data.get("date")),
         currency=data.get("currency") or "IDR",
         category_hint=(data.get("category_hint") or None),

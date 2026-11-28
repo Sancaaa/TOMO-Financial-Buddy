@@ -202,7 +202,7 @@ function CategorySheet({ cat, onClose }: { cat: Partial<Category>; onClose: () =
   const remove = useDeleteCategory();
   const [name, setName] = useState(cat.name ?? "");
   const [type, setType] = useState<"expense" | "income">(cat.type ?? "expense");
-  const [budget, setBudget] = useState(cat.monthly_budget ? String(Math.round(Number(cat.monthly_budget))) : "");
+  const [budget, setBudget] = useState(cat.monthly_budget ? String(cat.monthly_budget) : "");
   const [rollover, setRollover] = useState(cat.budget_rollover ?? false);
 
   async function submit() {
@@ -253,7 +253,7 @@ function AccountSheet({ acc, onClose }: { acc: Partial<Account>; onClose: () => 
   const remove = useDeleteAccount();
   const [name, setName] = useState(acc.name ?? "");
   const [type, setType] = useState<Account["type"]>(acc.type ?? "cash");
-  const [balance, setBalance] = useState(acc.balance ? String(Math.round(Number(acc.balance))) : "");
+  const [balance, setBalance] = useState(acc.balance ? String(acc.balance) : "");
 
   async function submit() {
     await save.mutateAsync({
@@ -325,7 +325,7 @@ function BudgetTotalCard() {
         <div className="field" style={{ flex: 3 }}>
           <input
             inputMode="numeric"
-            placeholder={current ? String(Math.round(Number(current))) : "mis. 2000000"}
+            placeholder={current ? String(current) : "mis. 2000000"}
             value={amount}
             onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
           />
@@ -479,8 +479,8 @@ function GoalsCard() {
           <div key={g.id} className="stack" style={{ gap: 6 }}>
             <BudgetBar
               label={g.name}
-              spent={Number(g.saved_amount)}
-              budget={Number(g.target_amount)}
+              spent={g.saved_amount}
+              budget={g.target_amount}
               pct={g.pct}
               status="ok"
             />
@@ -506,7 +506,7 @@ function GoalSheet({ goal, onClose }: { goal: Partial<SavingGoal>; onClose: () =
   const save = useSaveGoal();
   const { data: accounts } = useAccounts();
   const [name, setName] = useState(goal.name ?? "");
-  const [target, setTarget] = useState(goal.target_amount ? String(Math.round(Number(goal.target_amount))) : "");
+  const [target, setTarget] = useState(goal.target_amount ? String(goal.target_amount) : "");
   const [date, setDate] = useState(goal.target_date ?? "");
   const [accountId, setAccountId] = useState(goal.account_id != null ? String(goal.account_id) : "");
 

@@ -8,22 +8,22 @@ Sumber budget:
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.clock import LOCAL_TZ, now_local
 from app.models import Budget, Category, RecurringTx, Transaction, User
+from app.services.money import percent
 
 
 @dataclass
 class CategoryBudget:
     category_id: int
     name: str
-    budget: Decimal
-    spent: Decimal
-    remaining: Decimal
+    budget: int
+    spent: int
+    remaining: int
     pct: int
     status: str  # ok | warn | over
     exhaust_day: int | None = None  # perkiraan tanggal budget kategori ini habis
@@ -32,19 +32,19 @@ class CategoryBudget:
 @dataclass
 class BudgetOverview:
     period: str
-    total_budget: Decimal | None
+    total_budget: int | None
     total_budget_explicit: bool
-    total_spent: Decimal
-    total_remaining: Decimal | None
-    safe_to_spend: Decimal | None
+    total_spent: int
+    total_remaining: int | None
+    safe_to_spend: int | None
     days_left: int
     day_today: int
     days_in_month: int
     exhaust_day: int | None
-    unbudgeted_spent: Decimal = Decimal(0)  # belanja di kategori tanpa budget
-    reserved_recurring: Decimal = Decimal(0)  # tagihan rutin belum jatuh tempo bln ini
-    avg_daily_spend: Decimal | None = None  # rata-rata belanja/hari (periode berjalan)
-    projected_month_total: Decimal | None = None  # proyeksi total akhir bulan
+    unbudgeted_spent: int = 0  # belanja di kategori tanpa budget
+    reserved_recurring: int = 0  # tagihan rutin belum jatuh tempo bln ini
+    avg_daily_spend: int | None = None  # rata-rata belanja/hari, dibulatkan ke bawah
+    projected_month_total: int | None = None  # proyeksi total akhir bulan, dibulatkan ke bawah
     categories: list[CategoryBudget] = field(default_factory=list)
 
 
@@ -97,7 +97,7 @@ def _prev_period(period: str) -> str:
 
 def _spent_by_category(
     db: Session, period: str, user_id: int, day: int = 1
-) -> dict[int | None, Decimal]:
+) -> dict[int | None, int]:
     start, end, _ = _bounds(period, day)
     rows = db.execute(
         select(Transaction.category_id, func.coalesce(func.sum(Transaction.amount), 0))
@@ -109,7 +109,7 @@ def _spent_by_category(
         )
         .group_by(Transaction.category_id)
     ).all()
-    return {cid: Decimal(total) for cid, total in rows}
+    return {cid: int(total) for cid, total in rows}
 
 
 def _bounds(period: str, day: int = 1) -> tuple[datetime, datetime, int]:
@@ -126,17 +126,21 @@ def _bounds(period: str, day: int = 1) -> tuple[datetime, datetime, int]:
     return start, end, cycle_len
 
 
-def _status(pct: int) -> str:
-    if pct >= 100:
+def _status(spent: int, budget: int) -> str:
+    """ok / warn / over from exact integer comparisons, never from a rounded percentage.
+
+    over at 100% or more; warn from 70% (spent * 100 >= budget * 70); budget must be > 0.
+    """
+    if spent >= budget:
         return "over"
-    if pct >= 70:
+    if spent * 100 >= budget * 70:
         return "warn"
     return "ok"
 
 
 def _exhaust_day(
-    budget: Decimal | None,
-    spent: Decimal,
+    budget: int | None,
+    spent: int,
     day_today: int,
     cycle_len: int,
     start_date: date,
@@ -149,18 +153,15 @@ def _exhaust_day(
     """
     if budget is None or budget <= 0 or spent <= 0 or day_today <= 0:
         return None
-    avg = spent / day_today
-    if avg <= 0:
-        return None
-    days_to_go = (budget - spent) / avg
-    pos = day_today + int(days_to_go.to_integral_value())
+    # days left at the current pace = (budget - spent) / (spent / day_today), rounded down
+    pos = day_today + (budget - spent) * day_today // spent
     pos = min(max(pos, day_today), cycle_len)
     return (start_date + timedelta(days=pos - 1)).day
 
 
 def _pending_recurring_expense(
     db: Session, user_id: int, today: date, period_end: date
-) -> Decimal:
+) -> int:
     """Total recurring pengeluaran yang belum jatuh tempo di sisa periode ini.
 
     Dipakai menyisihkan tagihan rutin (kos, langganan) dari "sisa aman", supaya
@@ -175,7 +176,7 @@ def _pending_recurring_expense(
             RecurringTx.next_run <= period_end,
         )
     ).all()
-    return sum((r.amount for r in rows), Decimal(0))
+    return sum(r.amount for r in rows)
 
 
 def effective_budget(
@@ -184,7 +185,7 @@ def effective_budget(
     period: str,
     user_id: int,
     category: Category | None = None,
-) -> Decimal | None:
+) -> int | None:
     override = db.scalar(
         select(Budget).where(
             Budget.user_id == user_id,
@@ -222,14 +223,14 @@ def overview(db: Session, user_id: int, period: str | None = None) -> BudgetOver
         days_left = 0
 
     spent_by_cat = _spent_by_category(db, period, user_id, day)
-    all_spent = sum(spent_by_cat.values(), Decimal(0))
+    all_spent = sum(spent_by_cat.values())
 
     prev_period = _prev_period(period)
-    _prev_spent: dict[int | None, Decimal] | None = None
+    _prev_spent: dict[int | None, int] | None = None
 
     categories: list[CategoryBudget] = []
-    sum_cat_budget = Decimal(0)
-    sum_budgeted_spent = Decimal(0)  # belanja di kategori yang punya budget saja
+    sum_cat_budget = 0
+    sum_budgeted_spent = 0  # belanja di kategori yang punya budget saja
     expense_cats = db.scalars(
         select(Category).where(
             Category.user_id == user_id, Category.type == "expense"
@@ -243,17 +244,17 @@ def overview(db: Session, user_id: int, period: str | None = None) -> BudgetOver
                 _prev_spent = _spent_by_category(db, prev_period, user_id, day)
             prev_budget = effective_budget(db, cat.id, prev_period, user_id, cat)
             if prev_budget:
-                leftover = prev_budget - _prev_spent.get(cat.id, Decimal(0))
+                leftover = prev_budget - _prev_spent.get(cat.id, 0)
                 if leftover > 0:
                     budget = budget + leftover
-        spent = spent_by_cat.get(cat.id, Decimal(0))
+        spent = spent_by_cat.get(cat.id, 0)
         if budget is None and spent == 0:
             continue
         if budget:
             sum_cat_budget += budget
             sum_budgeted_spent += spent
-        b = budget or Decimal(0)
-        pct = int((spent / b * 100).to_integral_value()) if b > 0 else 0
+        b = budget or 0
+        pct = percent(spent, b)
         cat_exhaust = (
             _exhaust_day(b, spent, day_today, days_in_month, start.date())
             if is_current
@@ -267,7 +268,7 @@ def overview(db: Session, user_id: int, period: str | None = None) -> BudgetOver
                 spent=spent,
                 remaining=b - spent,
                 pct=pct,
-                status=_status(pct) if b > 0 else "ok",
+                status=_status(spent, b) if b > 0 else "ok",
                 exhaust_day=cat_exhaust,
             )
         )
@@ -291,14 +292,15 @@ def overview(db: Session, user_id: int, period: str | None = None) -> BudgetOver
     total_remaining = (total_budget - total_spent) if total_budget is not None else None
 
     # Sisihkan tagihan rutin yang belum jatuh tempo dari "sisa aman" agar jujur.
-    reserved_recurring = Decimal(0)
+    reserved_recurring = 0
     safe_to_spend = None
     if total_budget is not None and days_left > 0:
         reserved_recurring = _pending_recurring_expense(
             db, user_id, now.date(), end.date()
         )
         remaining_after = total_budget - total_spent - reserved_recurring
-        safe_to_spend = max(remaining_after, Decimal(0)) / days_left
+        # rounded down: never promise more per day than there is
+        safe_to_spend = max(remaining_after, 0) // days_left
 
     exhaust_day = (
         _exhaust_day(total_budget, total_spent, day_today, days_in_month, start.date())
@@ -313,8 +315,9 @@ def overview(db: Session, user_id: int, period: str | None = None) -> BudgetOver
     avg_daily_spend = None
     projected_month_total = None
     if is_current and day_today > 0:
-        avg_daily_spend = all_spent / day_today
-        projected_month_total = avg_daily_spend * days_in_month
+        avg_daily_spend = all_spent // day_today
+        # multiply first, divide once: floor(all_spent * days / day_today)
+        projected_month_total = all_spent * days_in_month // day_today
 
     return BudgetOverview(
         period=period,
@@ -338,7 +341,7 @@ def overview(db: Session, user_id: int, period: str | None = None) -> BudgetOver
 def set_budget(
     db: Session,
     category_id: int | None,
-    amount: Decimal | None,
+    amount: int | None,
     user_id: int,
     period: str | None = None,
 ) -> None:

@@ -4,8 +4,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    # Database
-    database_url: str = "postgresql+psycopg://finance:finance@db:5432/finance"
+    # Database: one SQLite file (D-28). The default is the path inside the container;
+    # for local work set DATABASE_URL=sqlite:///./dev.db in .env.
+    database_url: str = "sqlite:////data/tomo.db"
 
     # Auth / JWT
     jwt_secret: str = "change-me-in-production"

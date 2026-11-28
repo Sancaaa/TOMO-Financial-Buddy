@@ -1,18 +1,13 @@
 import html
 from datetime import datetime
-from decimal import Decimal
 
+from app.services.money import rupiah
 from app.services.summary import PeriodSummary, SpendingComparison
 
 _MONTHS_ID = [
     "", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
     "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
 ]
-
-
-def format_rupiah(value: Decimal | int) -> str:
-    n = int(Decimal(value))
-    return "Rp" + f"{n:,}".replace(",", ".")
 
 
 def esc(text: str | None) -> str:
@@ -25,7 +20,7 @@ def _tanggal_id(dt: datetime) -> str:
 
 def tx_confirmation(
     *,
-    amount: Decimal,
+    amount: int,
     ttype: str,
     description: str,
     category_name: str | None,
@@ -35,7 +30,7 @@ def tx_confirmation(
     kind = category_name or ("Pemasukan" if ttype == "income" else "Lainnya")
     head = "➕" if ttype == "income" else "🧾"
     desc = f" · {esc(description)}" if description else ""
-    line = f"{head} <b>{format_rupiah(amount)}</b> — {esc(kind)}{desc}"
+    line = f"{head} <b>{rupiah(amount)}</b> — {esc(kind)}{desc}"
     if occurred_at.date() != now.date():
         line += f"\n🗓 {_tanggal_id(occurred_at)}"
     return "✅ Tercatat\n" + line
@@ -60,13 +55,13 @@ def category_keyboard(tx_id: int, categories) -> dict:
 
 def summary_text(title: str, s: PeriodSummary) -> str:
     lines = [f"📊 <b>{esc(title)}</b>"]
-    lines.append(f"Pengeluaran: <b>{format_rupiah(s.total_expense)}</b>")
+    lines.append(f"Pengeluaran: <b>{rupiah(s.total_expense)}</b>")
     if s.total_income > 0:
-        lines.append(f"Pemasukan: {format_rupiah(s.total_income)}")
+        lines.append(f"Pemasukan: {rupiah(s.total_income)}")
     if s.per_category:
         lines.append("")
         for ct in s.per_category[:6]:
-            lines.append(f"• {esc(ct.name)}: {format_rupiah(ct.total)}")
+            lines.append(f"• {esc(ct.name)}: {rupiah(ct.total)}")
     if s.count == 0:
         lines.append("Belum ada transaksi di periode ini.")
     return "\n".join(lines)

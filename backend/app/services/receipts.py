@@ -6,7 +6,6 @@ Dipakai bersama oleh endpoint web (`/transactions/ocr`) dan bot Telegram.
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
@@ -21,7 +20,7 @@ log = logging.getLogger("receipts")
 
 @dataclass
 class Draft:
-    amount: Decimal | None
+    amount: int
     type: str
     category_id: int | None
     category_name: str | None
@@ -45,6 +44,8 @@ def process_receipt(
         receipt.merchant = extraction.merchant
         receipt.total = extraction.total
         receipt.occurred_at = extraction.occurred_at
+        # A total outside 1..10^15 arrives here as None, so it is "not readable":
+        # status failed, no draft, no transaction (D-25).
         receipt.ocr_status = (
             "done" if extraction.is_receipt and extraction.total is not None else "failed"
         )

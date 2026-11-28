@@ -1,12 +1,13 @@
 from datetime import date
-from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.services.money import Amount
+
 
 class RecurringBase(BaseModel):
-    amount: Decimal = Field(gt=0)
+    amount: Amount
     type: Literal["expense", "income"] = "expense"
     category_id: int | None = None
     account_id: int | None = None
@@ -19,7 +20,7 @@ class RecurringCreate(RecurringBase):
 
 
 class RecurringUpdate(BaseModel):
-    amount: Decimal | None = Field(default=None, gt=0)
+    amount: Amount | None = None
     type: Literal["expense", "income"] | None = None
     category_id: int | None = None
     account_id: int | None = None

@@ -1,10 +1,8 @@
 from datetime import datetime, timezone
-from decimal import Decimal
-
-from sqlalchemy import DateTime, ForeignKey, Numeric, String, Text
+from sqlalchemy import BigInteger, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.database import Base
+from app.core.database import Base, UtcDateTime
 
 
 class Transaction(Base):
@@ -14,7 +12,7 @@ class Transaction(Base):
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
-    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    amount: Mapped[int] = mapped_column(BigInteger)  # whole rupiah, 1..10^15 (D-25)
     type: Mapped[str] = mapped_column(String(10), index=True)  # expense | income | transfer
     category_id: Mapped[int | None] = mapped_column(
         ForeignKey("categories.id", ondelete="SET NULL"), nullable=True, index=True
@@ -30,7 +28,7 @@ class Transaction(Base):
     )
     description: Mapped[str | None] = mapped_column(String(255), nullable=True)
     occurred_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
+        UtcDateTime,
         default=lambda: datetime.now(timezone.utc),
         index=True,
     )
@@ -39,7 +37,7 @@ class Transaction(Base):
     # input mentah (mis. "makan 15k") — disimpan agar bisa di-reparse jika parser membaik
     raw_input: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+        UtcDateTime, default=lambda: datetime.now(timezone.utc)
     )
 
     category: Mapped["Category | None"] = relationship(lazy="joined")

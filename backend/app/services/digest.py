@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from app.services.budget import overview
-from app.services.money import month_label, rupiah
+from app.services.money import month_label, percent, rupiah
 from app.services.summary import period_summary
 
 
@@ -44,9 +44,7 @@ def build_weekly_insight(db: Session, now: datetime, user_id: int) -> str:
     lines = ["🍅 <b>Rekap mingguan Tomo</b>"]
     lines.append(f"7 hari terakhir: <b>{rupiah(cur.total_expense)}</b>")
     if prev.total_expense > 0:
-        pct = int(
-            ((cur.total_expense - prev.total_expense) / prev.total_expense * 100)
-        )
+        pct = percent(cur.total_expense - prev.total_expense, prev.total_expense)
         arah = "lebih boros" if cur.total_expense >= prev.total_expense else "lebih hemat"
         lines.append(f"{abs(pct)}% {arah} dari minggu sebelumnya")
     if cur.per_category:

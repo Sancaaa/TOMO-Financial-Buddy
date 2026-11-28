@@ -1,5 +1,3 @@
-from decimal import Decimal
-
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -47,7 +45,7 @@ def net_worth(
             select(Account).where(Account.user_id == user.id).order_by(Account.name)
         ).all()
     )
-    total = sum((a.balance for a in accounts), Decimal(0))
+    total = sum(a.balance for a in accounts)
     return NetWorthOut(total=total, accounts=accounts)
 
 

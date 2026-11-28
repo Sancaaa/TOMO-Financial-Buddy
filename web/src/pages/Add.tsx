@@ -101,7 +101,7 @@ function FormMode({ onDone }: { onDone: (s: string) => void }) {
       occurred_at: new Date(date + "T12:00:00").toISOString(),
       source: "web",
     });
-    onDone(`${rupiah(amount)} tercatat`);
+    onDone(`${rupiah(Number(amount))} tercatat`);
     setAmount("");
     setDescription("");
   }
@@ -174,7 +174,7 @@ function OcrMode({ onDone }: { onDone: (s: string) => void }) {
       const res = await ocr.mutateAsync(file);
       setResult(res);
       if (res.draft) {
-        setAmount(res.draft.amount ? String(Math.round(Number(res.draft.amount))) : "");
+        setAmount(String(res.draft.amount));
         setDescription(res.draft.description ?? "");
         setCategoryId(res.draft.category_id);
       }
@@ -197,7 +197,7 @@ function OcrMode({ onDone }: { onDone: (s: string) => void }) {
       source: "ocr",
       receipt_id: result.receipt_id,
     });
-    onDone(`${rupiah(amount)} dari struk`);
+    onDone(`${rupiah(Number(amount))} dari struk`);
     setResult(null);
     if (fileRef.current) fileRef.current.value = "";
   }
@@ -287,7 +287,7 @@ function TransferMode({ onDone }: { onDone: (s: string) => void }) {
         description: description || null,
       });
       const names = (accounts ?? []).reduce<Record<string, string>>((m, a) => ((m[a.id] = a.name), m), {});
-      onDone(`${rupiah(amount)} dipindah ${names[from]} → ${names[to]}`);
+      onDone(`${rupiah(Number(amount))} dipindah ${names[from]} → ${names[to]}`);
       setAmount("");
       setDescription("");
     } catch (e2) {

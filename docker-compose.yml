@@ -1,19 +1,4 @@
 services:
-  db:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-finance}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-finance}
-      POSTGRES_DB: ${POSTGRES_DB:-finance}
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-finance}"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
   api:
     build:
       context: .
@@ -21,17 +6,14 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-finance}:${POSTGRES_PASSWORD:-finance}@db:5432/${POSTGRES_DB:-finance}
+      # SQLite file and receipt photos both live in the /data volume (D-28).
+      DATABASE_URL: sqlite:////data/tomo.db
       RECEIPTS_DIR: /data/receipts
       STATIC_DIR: /app/web
     volumes:
-      - receipts:/data/receipts
-    depends_on:
-      db:
-        condition: service_healthy
+      - data:/data
     ports:
       - "127.0.0.1:8737:8000"
 
 volumes:
-  pgdata:
-  receipts:
+  data:

@@ -25,7 +25,7 @@ export interface Category {
   name: string;
   icon: string | null;
   type: "expense" | "income";
-  monthly_budget: string | null;
+  monthly_budget: number | null;
   budget_rollover: boolean;
   parent_id: number | null;
 }
@@ -34,23 +34,23 @@ export interface Account {
   id: number;
   name: string;
   type: "cash" | "bank" | "ewallet";
-  balance: string;
+  balance: number;
 }
 
 export interface NetWorth {
-  total: string;
+  total: number;
   accounts: Account[];
 }
 
 export interface ReconcileResult {
   corrected: number;
-  changes: { id: number; name: string; before: string; after: string }[];
+  changes: { id: number; name: string; before: number; after: number }[];
   accounts: Account[];
 }
 
 export interface Transaction {
   id: number;
-  amount: string;
+  amount: number;
   type: TxType;
   category_id: number | null;
   account_id: number | null;
@@ -67,8 +67,8 @@ export interface Transaction {
 export interface SavingGoal {
   id: number;
   name: string;
-  target_amount: string;
-  saved_amount: string;
+  target_amount: number;
+  saved_amount: number;
   target_date: string | null;
   account_id: number | null;
   pct: number;
@@ -84,37 +84,37 @@ export interface TransactionList {
 
 export interface Summary {
   month: string;
-  total_expense: string;
-  total_income: string;
+  total_expense: number;
+  total_income: number;
   count: number;
-  per_category: { name: string; total: string }[];
+  per_category: { name: string; total: number }[];
 }
 
 export interface Trend {
-  points: { month: string; expense: string; income: string }[];
+  points: { month: string; expense: number; income: number }[];
 }
 
 export interface Comparison {
   month: string;
   prev_month: string;
-  total_expense: string;
-  prev_total_expense: string;
+  total_expense: number;
+  prev_total_expense: number;
   pct: number | null;
   up: boolean;
   driver_category: string | null;
-  driver_delta: string | null;
+  driver_delta: number | null;
 }
 
 export interface Heatmap {
   month: string;
   days_in_month: number;
   first_weekday: number;
-  days: { day: number; total: string }[];
+  days: { day: number; total: number }[];
 }
 
 export interface MerchantStat {
   merchant: string;
-  total: string;
+  total: number;
   count: number;
 }
 
@@ -126,9 +126,9 @@ export interface TopMerchants {
 export interface CategoryBudget {
   category_id: number;
   name: string;
-  budget: string;
-  spent: string;
-  remaining: string;
+  budget: number;
+  spent: number;
+  remaining: number;
   pct: number;
   status: "ok" | "warn" | "over";
   exhaust_day: number | null;
@@ -136,25 +136,25 @@ export interface CategoryBudget {
 
 export interface BudgetOverview {
   period: string;
-  total_budget: string | null;
+  total_budget: number | null;
   total_budget_explicit: boolean;
-  total_spent: string;
-  total_remaining: string | null;
-  safe_to_spend: string | null;
+  total_spent: number;
+  total_remaining: number | null;
+  safe_to_spend: number | null;
   days_left: number;
   day_today: number;
   days_in_month: number;
   exhaust_day: number | null;
-  unbudgeted_spent: string;
-  reserved_recurring: string;
-  avg_daily_spend: string | null;
-  projected_month_total: string | null;
+  unbudgeted_spent: number;
+  reserved_recurring: number;
+  avg_daily_spend: number | null;
+  projected_month_total: number | null;
   categories: CategoryBudget[];
 }
 
 export interface Recurring {
   id: number;
-  amount: string;
+  amount: number;
   type: "expense" | "income";
   category_id: number | null;
   account_id: number | null;
@@ -170,9 +170,9 @@ export interface OCRResult {
   ocr_status: string;
   merchant: string | null;
   confidence: number;
-  items: { name: string; qty: string | null; price: string | null }[];
+  items: { name: string; qty: number | null; price: number | null }[];
   draft: {
-    amount: string | null;
+    amount: number | null;
     type: TxType;
     category_id: number | null;
     category_name: string | null;

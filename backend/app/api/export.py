@@ -40,7 +40,7 @@ def export_csv(
             tx.category.name if tx.category else "",
             tx.account.name if tx.account else "",
             tx.description or "",
-            f"{tx.amount}",
+            tx.amount,  # plain integer rupiah
             tx.source,
         ])
     buffer.seek(0)

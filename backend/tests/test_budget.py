@@ -1,6 +1,5 @@
 from calendar import monthrange
 from datetime import date
-from decimal import Decimal
 
 import pytest
 from sqlalchemy import select
@@ -93,7 +92,7 @@ def _spend_today(db, category_name, amount, uid):
         select(Category).where(Category.user_id == uid, Category.name == category_name)
     )
     db.add(Transaction(
-        user_id=uid, amount=Decimal(amount), type="expense",
+        user_id=uid, amount=amount, type="expense",
         category_id=cat.id, occurred_at=now_local(),
     ))
     db.commit()
@@ -104,7 +103,7 @@ def test_budget_alerts_dedup(db, uid):
     cat = db.scalar(
         select(Category).where(Category.user_id == uid, Category.name == "Makan")
     )
-    cat.monthly_budget = Decimal(100000)
+    cat.monthly_budget = 100000
     db.commit()
 
     _spend_today(db, "Makan", 85000, uid)
@@ -123,7 +122,7 @@ def test_budget_rollover(auth_client, db):
     # enable rollover for Makan
     cat = db.get(Category, makan)
     cat.budget_rollover = True
-    cat.monthly_budget = Decimal(500000)
+    cat.monthly_budget = 500000
     db.commit()
 
     # We need to simulate spending in the previous month.
@@ -134,7 +133,7 @@ def test_budget_rollover(auth_client, db):
     prev_month = now.replace(day=1) - timedelta(days=1)
     
     db.add(Transaction(
-        user_id=cat.user_id, amount=Decimal(400000), type="expense",
+        user_id=cat.user_id, amount=400000, type="expense",
         category_id=makan, occurred_at=prev_month,
     ))
     db.commit()
@@ -175,7 +174,7 @@ def test_safe_to_spend_reserves_pending_recurring(auth_client, db, uid):
     auth_client.post("/transactions", json={"amount": 200000, "type": "expense"})
 
     db.add(RecurringTx(
-        user_id=uid, amount=Decimal(800000), type="expense",
+        user_id=uid, amount=800000, type="expense",
         day_of_month=_future_day_this_month().day, active=True,
         next_run=_future_day_this_month(),
     ))
@@ -183,9 +182,8 @@ def test_safe_to_spend_reserves_pending_recurring(auth_client, db, uid):
 
     ov = auth_client.get("/budgets").json()
     assert float(ov["reserved_recurring"]) == 800000
-    # sisa aman/hari = (2jt − 200rb belanja − 800rb rutin) ÷ hari tersisa
-    expected = (2000000 - 200000 - 800000) / ov["days_left"]
-    assert float(ov["safe_to_spend"]) == pytest.approx(expected)
+    # sisa aman/hari = (2jt − 200rb belanja − 800rb rutin) ÷ hari tersisa, dibulatkan ke bawah
+    assert ov["safe_to_spend"] == (2000000 - 200000 - 800000) // ov["days_left"]
 
 
 def test_overview_exposes_unbudgeted_spent(auth_client):
@@ -205,8 +203,8 @@ def test_projection_without_budget(auth_client):
     ov = auth_client.get("/budgets").json()
     assert ov["total_budget"] is None
     day, dim = ov["day_today"], ov["days_in_month"]
-    assert float(ov["avg_daily_spend"]) == pytest.approx(300000 / day)
-    assert float(ov["projected_month_total"]) == pytest.approx(300000 / day * dim)
+    assert ov["avg_daily_spend"] == 300000 // day
+    assert ov["projected_month_total"] == 300000 * dim // day
 
 
 def test_category_exhaust_day(auth_client):
@@ -292,3 +290,40 @@ def test_preview_alerts_empty_when_under(auth_client):
     auth_client.put("/budgets", json={"category_id": makan, "amount": 100000})
     auth_client.post("/transactions", json={"amount": 50000, "type": "expense", "category_id": makan})
     assert auth_client.get("/budgets/alerts").json()["alerts"] == []  # 50% < 80%
+
+
+def test_status_uses_exact_integer_comparison():
+    from app.services.budget import _status
+
+    assert _status(69999, 100000) == "ok"
+    assert _status(70000, 100000) == "warn"      # exactly 70%
+    assert _status(99999, 100000) == "warn"
+    assert _status(100000, 100000) == "over"     # exactly 100%
+    assert _status(150000, 100000) == "over"
+    # a rounded percentage would call 696/1000 "70%" (69.6 rounds up); exactly it is still ok
+    assert _status(696, 1000) == "ok"
+    assert _status(700, 1000) == "warn"
+
+
+def test_category_status_and_pct_at_the_boundaries(auth_client):
+    makan = _makan_id(auth_client)
+    auth_client.put("/budgets", json={"category_id": makan, "amount": 1000})
+    auth_client.post("/transactions", json={"amount": 696, "type": "expense", "category_id": makan})
+    cat = next(c for c in auth_client.get("/budgets").json()["categories"] if c["category_id"] == makan)
+    assert cat["status"] == "ok" and cat["pct"] == 69   # pct rounds down, never up to 70
+    auth_client.post("/transactions", json={"amount": 4, "type": "expense", "category_id": makan})
+    cat = next(c for c in auth_client.get("/budgets").json()["categories"] if c["category_id"] == makan)
+    assert cat["status"] == "warn" and cat["pct"] == 70
+    auth_client.post("/transactions", json={"amount": 300, "type": "expense", "category_id": makan})
+    cat = next(c for c in auth_client.get("/budgets").json()["categories"] if c["category_id"] == makan)
+    assert cat["status"] == "over" and cat["pct"] == 100
+
+
+def test_safe_to_spend_rounds_down(auth_client):
+    auth_client.put("/budgets", json={"category_id": None, "amount": 1000003})
+    auth_client.post("/transactions", json={"amount": 1, "type": "expense"})
+    ov = auth_client.get("/budgets").json()
+    remaining = 1000003 - 1 - ov["reserved_recurring"]
+    assert ov["safe_to_spend"] == remaining // ov["days_left"]
+    assert ov["safe_to_spend"] * ov["days_left"] <= remaining  # never promises more than there is
+

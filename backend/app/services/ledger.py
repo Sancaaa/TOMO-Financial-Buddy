@@ -1,5 +1,3 @@
-from decimal import Decimal
-
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
@@ -28,17 +26,17 @@ def apply_balance(db: Session, tx: Transaction, sign: int) -> None:
     account = db.get(Account, tx.account_id)
     if account is None:
         return
-    direction = Decimal(1) if tx.type == "income" else Decimal(-1)
+    direction = 1 if tx.type == "income" else -1
     account.balance = account.balance + direction * tx.amount * sign
 
 
-def transaction_effects(db: Session, user_id: int) -> dict[int, Decimal]:
+def transaction_effects(db: Session, user_id: int) -> dict[int, int]:
     """Net efek semua transaksi milik `user_id` per account_id.
 
     income = +amount · expense = -amount · transfer keluar (account_id) = -amount ·
     transfer masuk (dest_account_id) = +amount.
     """
-    effects: dict[int, Decimal] = {}
+    effects: dict[int, int] = {}
 
     # income (+) / expense & transfer-keluar (-) → berdasarkan account_id
     rows = db.execute(
@@ -58,7 +56,7 @@ def transaction_effects(db: Session, user_id: int) -> dict[int, Decimal]:
         .group_by(Transaction.account_id)
     ).all()
     for acc_id, net in rows:
-        effects[acc_id] = effects.get(acc_id, Decimal(0)) + Decimal(net)
+        effects[acc_id] = effects.get(acc_id, 0) + int(net)
 
     # transfer-masuk (+) → berdasarkan dest_account_id
     rows2 = db.execute(
@@ -71,7 +69,7 @@ def transaction_effects(db: Session, user_id: int) -> dict[int, Decimal]:
         .group_by(Transaction.dest_account_id)
     ).all()
     for acc_id, net in rows2:
-        effects[acc_id] = effects.get(acc_id, Decimal(0)) + Decimal(net)
+        effects[acc_id] = effects.get(acc_id, 0) + int(net)
 
     return effects
 
@@ -87,7 +85,7 @@ def reconcile_balances(db: Session, user_id: int) -> list[dict]:
     effects = transaction_effects(db, user_id)
     corrections: list[dict] = []
     for acc in db.scalars(select(Account).where(Account.user_id == user_id)).all():
-        eff = effects.get(acc.id, Decimal(0))
+        eff = effects.get(acc.id, 0)
         if acc.opening_balance is None:
             acc.opening_balance = acc.balance - eff  # baseline dari kondisi sekarang
         expected = acc.opening_balance + eff

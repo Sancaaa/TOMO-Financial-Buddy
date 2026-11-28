@@ -1,13 +1,14 @@
-from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, Field
+
+from app.services.money import SignedAmount
 
 
 class AccountBase(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     type: Literal["cash", "bank", "ewallet"] = "cash"
-    balance: Decimal = Decimal("0")
+    balance: SignedAmount = 0
 
 
 class AccountCreate(AccountBase):
@@ -17,7 +18,7 @@ class AccountCreate(AccountBase):
 class AccountUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=60)
     type: Literal["cash", "bank", "ewallet"] | None = None
-    balance: Decimal | None = None
+    balance: SignedAmount | None = None
 
 
 class AccountOut(AccountBase):
@@ -29,15 +30,15 @@ class AccountOut(AccountBase):
 class NetWorthOut(BaseModel):
     """Total kekayaan = jumlah saldo semua akun (+ rincian per akun)."""
 
-    total: Decimal
+    total: int
     accounts: list[AccountOut]
 
 
 class ReconcileChange(BaseModel):
     id: int
     name: str
-    before: Decimal
-    after: Decimal
+    before: int
+    after: int
 
 
 class ReconcileOut(BaseModel):

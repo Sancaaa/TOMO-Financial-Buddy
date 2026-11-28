@@ -14,8 +14,18 @@ exists in the code**. Change this file in the same commit as any API change
   `WWW-Authenticate: Bearer`.
 - **Ownership**: a row that belongs to another user behaves exactly like a
   missing row (404 or 422 "… tidak ditemukan").
-- **Money**: amounts are JSON numbers on input and **strings** on output
-  (Pydantic serialises `Decimal` as `"15000.00"`). See D-01.
+- **Money** (D-25): every amount is **whole rupiah, a JSON integer**, on input
+  and on output (`"amount": 15000`, never `"15000.00"`). Input must be an
+  integer: `1.5`, `"15000"` and `true` are rejected with 422. Bounds:
+  - transaction, transfer and recurring `amount`; budget `amount`; category
+    `monthly_budget`; goal `target_amount`: `1 … 10^15` (Rp1 quadrillion);
+  - account `balance` and goal `contribute` amount: `-10^15 … 10^15`
+    (a balance may be negative);
+  - `0` and anything outside the range → 422.
+
+  Divisions the server does (safe-to-spend, averages, projections, every
+  percentage) are rounded **down** to whole numbers. The web client does no
+  money maths beyond formatting.
 - **Dates**: `occurred_at` is ISO 8601 with offset. `month` and `period`
   query parameters are `YYYY-MM`. Month boundaries use the server's local
   offset (`TZ_OFFSET_HOURS`).
@@ -46,7 +56,7 @@ exists in the code**. Change this file in the same commit as any API change
 
 `TransactionOut`:
 ```json
-{"id": 1, "amount": "15000.00", "type": "expense", "category_id": 3, "account_id": 1,
+{"id": 1, "amount": 15000, "type": "expense", "category_id": 3, "account_id": 1,
  "description": "makan", "occurred_at": "2026-07-23T12:00:00+08:00", "source": "web",
  "created_at": "…", "dest_account_id": null,
  "category": {CategoryOut} | null, "account": {AccountOut} | null, "dest_account": {AccountOut} | null}
@@ -55,12 +65,12 @@ exists in the code**. Change this file in the same commit as any API change
 | Method | Path | Request | Response | Errors / notes |
 |---|---|---|---|---|
 | GET | `/transactions` | Query: `month`, `category_id`, `account_id` (source account only), `type`, `q` (description contains, case-insensitive), `limit` 1–200 (default 50), `offset` ≥0 | `{"items": [TransactionOut], "total", "limit", "offset"}`, newest first | 422 bad `month` |
-| POST | `/transactions` | `{"amount" (>0), "type" (expense\|income\|transfer, default expense), "category_id"?, "account_id"?, "dest_account_id"?, "description"? (≤255), "occurred_at"? (default now), "source"? (default "web"), "raw_input"?, "receipt_id"?}` | 201 `TransactionOut`; account balances adjusted | 422 account / destination / category not yours · `receipt_id` is **not** checked (gap S4) · `source` >20 chars → 500 on Postgres (gap M4) |
+| POST | `/transactions` | `{"amount" (1…10^15), "type" (expense\|income\|transfer, default expense), "category_id"?, "account_id"?, "dest_account_id"?, "description"? (≤255), "occurred_at"? (default now), "source"? (default "web"), "raw_input"?, "receipt_id"?}` | 201 `TransactionOut`; account balances adjusted | 422 account / destination / category not yours · `receipt_id` is **not** checked (gap S4) · `source` >20 chars → 500 (gap M4) |
 | POST | `/transactions/quick` | `{"text": "makan 15k"}` | 201 `TransactionOut`; parsed by the same parser as the bot, category guessed, saved to the user's first account, `source` "web" | 422 "Nominal tidak terbaca…" |
-| POST | `/transactions/transfer` | `{"amount" (>0), "account_id", "dest_account_id", "description"?, "occurred_at"?}` | 201 `TransactionOut` with `type` transfer | 422 same account, or an account not yours |
-| POST | `/transactions/ocr` | Multipart field `file` (image) | `{"receipt_id", "ocr_status" (done\|failed), "merchant"?, "confidence", "items": [{"name","qty","price"}], "draft"?: {"amount","type","category_id","category_name","description","occurred_at"}}`. **Nothing is saved as a transaction**; confirm with `POST /transactions` and `receipt_id`. The photo and a `receipts` row are saved either way | 413 larger than `OCR_MAX_IMAGE_MB`. A Gemini failure returns `ocr_status: "failed"` with no draft |
+| POST | `/transactions/transfer` | `{"amount" (1…10^15), "account_id", "dest_account_id", "description"?, "occurred_at"?}` | 201 `TransactionOut` with `type` transfer | 422 same account, or an account not yours |
+| POST | `/transactions/ocr` | Multipart field `file` (image) | `{"receipt_id", "ocr_status" (done\|failed), "merchant"?, "confidence", "items": [{"name","qty" (number, may be fractional),"price" (integer rupiah or null)}], "draft"?: {"amount" (integer),"type","category_id","category_name","description","occurred_at"}}`. The OCR total is rounded half up to whole rupiah; a total that is missing or outside `1…10^15` counts as not readable (`failed`, no draft). **Nothing is saved as a transaction**; confirm with `POST /transactions` and `receipt_id`. The photo and a `receipts` row are saved either way | 413 larger than `OCR_MAX_IMAGE_MB`. A Gemini failure returns `ocr_status: "failed"` with no draft |
 | GET | `/transactions/{id}` | — | `TransactionOut` | 404 |
-| PATCH | `/transactions/{id}` | Any of `amount` (>0), `type`, `category_id`, `account_id`, `description`, `occurred_at` | `TransactionOut`. The old balance effect is reversed and the new one applied. If the category changed and there is a description, the categorizer learns from it | 404 · 422 account/category not yours |
+| PATCH | `/transactions/{id}` | Any of `amount` (1…10^15), `type`, `category_id`, `account_id`, `description`, `occurred_at` | `TransactionOut`. The old balance effect is reversed and the new one applied. If the category changed and there is a description, the categorizer learns from it | 404 · 422 account/category not yours |
 | DELETE | `/transactions/{id}` | — | 204; balance effect reversed; row removed permanently | 404 |
 
 ## Categories — `/categories`
@@ -83,7 +93,7 @@ exists in the code**. Change this file in the same commit as any API change
 | GET | `/accounts` | — | `[AccountOut]` by name | — |
 | GET | `/accounts/net-worth` | — | `{"total", "accounts": [AccountOut]}` — sum of balances | — |
 | POST | `/accounts/reconcile` | — | `{"corrected", "changes": [{"id","name","before","after"}], "accounts": [AccountOut]}`. Recomputes each balance as `opening_balance + Σ transactions`; an account without an opening balance is baselined from its current balance first | — |
-| POST | `/accounts` | `{"name" (1–60), "type"?, "balance"? (default 0)}` | 201 `AccountOut` | — |
+| POST | `/accounts` | `{"name" (1–60), "type"?, "balance"? (−10^15…10^15, default 0)}` | 201 `AccountOut` | — |
 | PATCH | `/accounts/{id}` | `name`?, `type`?, `balance`? | `AccountOut`. Setting `balance` clears `opening_balance` (the new value becomes the baseline at the next reconcile) | 404 |
 | DELETE | `/accounts/{id}` | — | 204. Its transactions stay, with `account_id` empty | 404 |
 
@@ -104,7 +114,7 @@ count; transfers never do. Bad `month` → 422.
 |---|---|---|---|
 | GET | `/analytics/summary` | — | `{"month", "total_expense", "total_income", "count", "per_category": [{"name","total"}]}` — `per_category` covers expenses with a category only |
 | GET | `/analytics/trend` | `months` 1–24 (default 6) | `{"points": [{"month","expense","income"}]}`, oldest first, ending at `month` (or now) |
-| GET | `/analytics/comparison` | — | `{"month","prev_month","total_expense","prev_total_expense","pct" (int or null if last month was 0),"up","driver_category","driver_delta"}` |
+| GET | `/analytics/comparison` | — | `{"month","prev_month","total_expense","prev_total_expense","pct" (whole percent, rounded down, or null if last month was 0),"up","driver_category","driver_delta"}` |
 | GET | `/analytics/heatmap` | — | `{"month","days_in_month","first_weekday" (0=Mon),"days": [{"day","total"}]}` — expense per day |
 | GET | `/analytics/top-merchants` | — | `{"month","merchants": [{"merchant","total","count"}]}` — top 8, from transactions linked to a receipt |
 
@@ -115,10 +125,10 @@ cycle. An invalid `period` string on the GET endpoints causes a 500 (gap M4).
 
 | Method | Path | Request | Response | Notes |
 |---|---|---|---|---|
-| GET | `/budgets` | Query `period`? | `BudgetOverview`: `{"period","total_budget","total_budget_explicit","total_spent","total_remaining","safe_to_spend","days_left","day_today","days_in_month" (cycle length),"exhaust_day","unbudgeted_spent","reserved_recurring","avg_daily_spend","projected_month_total","categories": [{"category_id","name","budget","spent","remaining","pct","status" (ok\|warn\|over),"exhaust_day"}]}` | Status: ≥100% over, ≥70% warn |
+| GET | `/budgets` | Query `period`? | `BudgetOverview`: `{"period","total_budget","total_budget_explicit","total_spent","total_remaining","safe_to_spend","days_left","day_today","days_in_month" (cycle length),"exhaust_day","unbudgeted_spent","reserved_recurring","avg_daily_spend","projected_month_total","categories": [{"category_id","name","budget","spent","remaining","pct","status" (ok\|warn\|over),"exhaust_day"}]}` | Status from exact integer comparisons: `spent >= budget` over; `spent * 100 >= budget * 70` warn; else ok. `pct`, `safe_to_spend`, `avg_daily_spend` and `projected_month_total` are rounded down |
 | GET | `/budgets/safe-to-spend` | Query `period`? | `{"period","total_budget","total_spent","safe_to_spend","days_left","exhaust_day","reserved_recurring","projected_month_total"}` | — |
 | GET | `/budgets/alerts` | Query `period`? | `{"alerts": ["🍅 Budget Makan sudah 85% …"]}` | Read-only: does not mark alerts as sent |
-| PUT | `/budgets` | `{"category_id"? (null = total), "amount"? (null = remove), "period"? (`YYYY-MM`, null = recurring default)}` | 204 | Category + no period → sets the category's `monthly_budget` (a category that is not yours is silently ignored). Otherwise inserts, updates or deletes the `budgets` row |
+| PUT | `/budgets` | `{"category_id"? (null = total), "amount"? (1…10^15; null = remove), "period"? (`YYYY-MM`, null = recurring default)}` | 204 | Category + no period → sets the category's `monthly_budget` (a category that is not yours is silently ignored). Otherwise inserts, updates or deletes the `budgets` row |
 | GET | `/budgets/cycle` | — | `{"cycle_start_day"}` (1 = calendar month) | — |
 | PUT | `/budgets/cycle` | `{"cycle_start_day": 1–28}` | 204 | 1 removes the setting |
 
@@ -129,7 +139,7 @@ cycle. An invalid `period` string on the GET endpoints causes a 500 (gap M4).
 | Method | Path | Request | Response | Errors / notes |
 |---|---|---|---|---|
 | GET | `/recurring` | — | `[RecurringOut]` by day | — |
-| POST | `/recurring` | `{"amount" (>0), "type"?, "category_id"?, "account_id"?, "description"?, "day_of_month" (1–28)}` | 201; `next_run` is this month's day if not yet passed, else next month's | 422 account/category not yours |
+| POST | `/recurring` | `{"amount" (1…10^15), "type"?, "category_id"?, "account_id"?, "description"?, "day_of_month" (1–28)}` | 201; `next_run` is this month's day if not yet passed, else next month's | 422 account/category not yours |
 | PATCH | `/recurring/{id}` | Any field above plus `active` | `RecurringOut`; changing the day recomputes `next_run` from `last_run` | 404 · 422 |
 | DELETE | `/recurring/{id}` | — | 204; past transactions stay | 404 |
 
@@ -140,16 +150,16 @@ cycle. An invalid `period` string on the GET endpoints causes a 500 (gap M4).
 | Method | Path | Request | Response | Errors / notes |
 |---|---|---|---|---|
 | GET | `/goals` | — | `[GoalOut]` oldest first | — |
-| POST | `/goals` | `{"name" (1–80), "target_amount" (>0), "saved_amount"? , "target_date"?, "account_id"?}` | 201 `GoalOut` | 404 account not yours |
+| POST | `/goals` | `{"name" (1–80), "target_amount" (1…10^15), "saved_amount"? (0…10^15), "target_date"?, "account_id"?}` | 201 `GoalOut` | 404 account not yours |
 | PATCH | `/goals/{id}` | `name`?, `target_amount`?, `target_date`?, `account_id`? | `GoalOut` | 404 |
-| POST | `/goals/{id}/contribute` | `{"amount" (negative = withdraw, capped at what is saved), "from_account_id"?}` | `GoalOut`. With `from_account_id` and a goal account, a transfer "Nabung: <goal>" is created; without, only the counter changes | 422 goal has no savings account · 422 source = savings account · 404 |
+| POST | `/goals/{id}/contribute` | `{"amount" (−10^15…10^15; negative = withdraw, capped at what is saved), "from_account_id"?}` | `GoalOut`. With `from_account_id` and a goal account, a transfer "Nabung: <goal>" is created; without, only the counter changes | 422 goal has no savings account · 422 source = savings account · 404 |
 | DELETE | `/goals/{id}` | — | 204; transfers already made stay | 404 |
 
 ## Export
 
 | Method | Path | Request | Response |
 |---|---|---|---|
-| GET | `/export` | Query `month`? (omit for everything) | `text/csv`, attachment `tomo-<month or "semua">.csv`. Columns: `tanggal, tipe, kategori, akun, deskripsi, jumlah, sumber`. Values are not escaped against formulas (gap S8) |
+| GET | `/export` | Query `month`? (omit for everything) | `text/csv`, attachment `tomo-<month or "semua">.csv`. Columns: `tanggal, tipe, kategori, akun, deskripsi, jumlah, sumber`; `jumlah` is a plain integer. Values are not escaped against formulas (gap S8) |
 
 ## Admin — `/admin/users` (admin only; others get 403)
 
@@ -179,7 +189,7 @@ gets its chat id and linking instructions, and only `/link` works.
 | Input | Effect | Reply |
 |---|---|---|
 | Plain text (`makan 15k`, `kemarin gojek 24rb`, `dapet 50k`) | Quick-add: parse, guess category, save to the first account (`source` telegram) | "✅ Tercatat …" + safe-to-spend line for expenses, with buttons ✏️ Kategori / 🗑 Hapus |
-| Photo | Download the largest size, OCR; on success save a transaction (`source` ocr) linked to the receipt | Confirmation with buttons, or "Struk belum terbaca jelas…" |
+| Photo | Download the largest size, OCR; on success save a transaction (`source` ocr) linked to the receipt. A total that is unreadable or outside `1…10^15` saves nothing | Confirmation with buttons, or "Struk belum terbaca jelas…" |
 | File (document) | — | Asks to send it as a photo |
 | `/start`, `/help` | — | Help text |
 | `/start <code>`, `/link <code>` | Link this chat to the user who created the code (unlinks it from anyone else) | "✅ Terhubung sebagai …", or expired / invalid |

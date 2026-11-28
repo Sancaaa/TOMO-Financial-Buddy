@@ -76,7 +76,8 @@ never traded away.
 
 Test only logic that is **easy to get wrong and costly when wrong**. No
 coverage target. Tools: `pytest` with FastAPI's `TestClient` (backend), Vitest
-(web, pure logic only). Screens and gestures are checked by hand, end to end,
+(web, pure logic only). Every backend test starts on a fresh SQLite database
+built by running `backend/migrations/` (D-28, D-29), the same files production uses. Screens and gestures are checked by hand, end to end,
 following each milestone's "Done when".
 
 Calculations that must have tests, and where they stand today:
@@ -85,16 +86,16 @@ Calculations that must have tests, and where they stand today:
 |---|---|---|
 | Period totals and trend (income / expense, transfers excluded) | Yes | `test_analytics.py`, `test_api.py::test_month_window_consistent_history_vs_analytics` |
 | Account balances (create / edit / delete, transfers, reconcile) | Yes | `test_api.py`, `test_phase6.py`, `test_ocr_account.py` |
-| Budgets: effective budget, derived total, status, rollover, overrides, safe-to-spend with reserved recurring, projections, custom cycle bounds | Yes | `test_budget.py`, `test_phase6.py` |
+| Budgets: effective budget, derived total, status (exact at 70% / 100%), rollover, overrides, safe-to-spend rounded down with reserved recurring, projections, custom cycle bounds | Yes | `test_budget.py`, `test_phase6.py` |
 | Budget alerts fire once per threshold | Yes | `test_budget.py` |
-| Quick-add amount parsing (suffixes, separators, `kg`, backdating) | Yes | `test_parser.py` |
+| Quick-add amount parsing (suffixes, separators, `kg`, backdating, half-up rounding, bounds) | Yes | `test_parser.py` |
 | Saving goal contributions and withdrawals | Yes | `test_phase6.py` |
 | Recurring catch-up | Yes | `test_recurring.py` |
 | User isolation | Yes | `test_multiuser.py` |
-| **Rounding** (display, percentages, fractional input) | **Web only** (`format.test.ts`); backend `rupiah()` and percentage rounding are untested |
+| Rounding and bounds: whole rupiah, half-up input, floor on division and percentages, API rejects 0 / above 10^15 / non-integers, OCR total checked | Yes | `test_money.py`, `test_parser.py`, `test_api.py`, `test_ocr.py`, `test_receipts_api.py`, `test_bot.py`, `test_budget.py`; web `format.test.ts` |
 | **Currency conversion** | Not applicable — single currency, none exists |
 | **Import deduplication** | Not applicable — no import exists; required before any import is built |
-| **Schema changes on Postgres** (`schema_sync`) | **No** — tests run on SQLite only (gap M5) |
+| Migrations: applied once, atomic, models match the SQL, SQLite pragmas | Yes | `test_migrations.py` |
 | **Concurrent balance updates** | **No** (gap M1) |
 
 Run them:

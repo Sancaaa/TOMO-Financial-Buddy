@@ -5,9 +5,17 @@ describe("rupiah", () => {
   it("format ribuan gaya Indonesia", () => {
     expect(rupiah(1500000)).toBe("Rp1.500.000");
   });
-  it("membulatkan & menangani string/null", () => {
-    expect(rupiah("2500.7")).toBe("Rp2.501");
+  it("menangani null/undefined dan nol", () => {
     expect(rupiah(null)).toBe("Rp0");
+    expect(rupiah(undefined)).toBe("Rp0");
+    expect(rupiah(0)).toBe("Rp0");
+  });
+  it("angka kecil dan saldo negatif", () => {
+    expect(rupiah(500)).toBe("Rp500");
+    expect(rupiah(-5000)).toBe("Rp-5.000");
+  });
+  it("batas atas 10^15 tetap utuh", () => {
+    expect(rupiah(10 ** 15)).toBe("Rp1.000.000.000.000.000");
   });
 });
 
