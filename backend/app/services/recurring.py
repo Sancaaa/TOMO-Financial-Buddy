@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 
 from app.core.clock import LOCAL_TZ
 from app.models import RecurringTx, Transaction
-from app.services.ledger import apply_balance
 
 
 def next_month_dom(d: date, dom: int) -> date:
@@ -51,7 +50,6 @@ def run_due_recurring(db: Session, today: date) -> int:
             )
             db.add(tx)
             db.flush()
-            apply_balance(db, tx, sign=1)
             r.last_run = r.next_run
             r.next_run = next_month_dom(r.next_run, r.day_of_month)
             created += 1

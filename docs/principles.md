@@ -85,7 +85,7 @@ Calculations that must have tests, and where they stand today:
 | Calculation | Tested today? | Where |
 |---|---|---|
 | Period totals and trend (income / expense, transfers excluded) | Yes | `test_analytics.py`, `test_api.py::test_month_window_consistent_history_vs_analytics` |
-| Account balances (create / edit / delete, transfers, reconcile) | Yes | `test_api.py`, `test_phase6.py`, `test_ocr_account.py` |
+| Account balances, computed from transactions (create / edit / delete, transfers, balance re-baseline, deleted account, bot undo, recurring, goals linked to an account, migration 0002) | Yes | `test_api.py`, `test_phase6.py`, `test_ocr_account.py`, `test_bot.py`, `test_recurring.py`, `test_migrations.py` |
 | Budgets: effective budget, derived total, status (exact at 70% / 100%), rollover, overrides, safe-to-spend rounded down with reserved recurring, projections, custom cycle bounds | Yes | `test_budget.py`, `test_phase6.py` |
 | Budget alerts fire once per threshold | Yes | `test_budget.py` |
 | Quick-add amount parsing (suffixes, separators, `kg`, backdating, half-up rounding, bounds) | Yes | `test_parser.py` |

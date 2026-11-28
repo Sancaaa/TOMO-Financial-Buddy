@@ -54,3 +54,38 @@ def test_failed_migration_leaves_nothing_behind(tmp_path):
     assert "b" not in tables          # 0002 was rolled back as a whole
     assert recorded == ["0001_a.sql"]  # and not recorded
     eng.dispose()
+
+
+def test_0002_keeps_the_balance_the_old_code_showed(tmp_path):
+    import shutil
+
+    from sqlalchemy.orm import Session
+
+    from app.core.migrate import MIGRATIONS_DIR
+    from app.services.ledger import account_balances
+
+    only_0001 = tmp_path / "m1"
+    only_0001.mkdir()
+    shutil.copy(MIGRATIONS_DIR / "0001_init.sql", only_0001)
+    eng = create_engine(f"sqlite:///{(tmp_path / 't.db').as_posix()}")
+    run_migrations(eng, only_0001)
+    with eng.begin() as conn:
+        conn.execute(text(
+            "INSERT INTO users (id, username, password_hash, is_admin, settings, created_at) "
+            "VALUES (1, 'u', 'x', 0, '{}', '2026-01-01 00:00:00')"
+        ))
+        # stored balance 5000, never baselined (opening_balance NULL), one expense of 2000
+        conn.execute(text("INSERT INTO accounts (id, user_id, name, type, balance) VALUES (1, 1, 'A', 'cash', 5000)"))
+        conn.execute(text(
+            "INSERT INTO transactions (user_id, amount, type, account_id, occurred_at, source, created_at) "
+            "VALUES (1, 2000, 'expense', 1, '2026-01-01 00:00:00', 'web', '2026-01-01 00:00:00')"
+        ))
+    assert run_migrations(eng) == ["0002_computed_balances.sql"]
+    with Session(eng) as db:
+        assert account_balances(db, 1) == {1: 5000}  # unchanged for the user
+    with eng.connect() as conn:
+        cols = {r[1] for r in conn.execute(text("PRAGMA table_info(accounts)"))}
+        tx_count = conn.execute(text("SELECT COUNT(*) FROM transactions")).scalar()
+    assert "balance" not in cols and "opening_balance" in cols
+    assert tx_count == 1  # the migration did not cascade into transactions
+    eng.dispose()

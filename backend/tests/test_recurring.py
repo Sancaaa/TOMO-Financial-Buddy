@@ -3,6 +3,7 @@ from datetime import date
 from sqlalchemy import select
 
 from app.models import Account, RecurringTx, Transaction
+from app.services.ledger import account_balance
 from app.services.recurring import first_run, next_month_dom, run_due_recurring
 
 
@@ -34,8 +35,7 @@ def test_run_due_recurring(db, uid):
     assert r.next_run == date(2026, 8, 1)
     assert r.last_run == date(2026, 7, 1)
     # akun saldo turun
-    db.refresh(acc)
-    assert acc.balance == -800000
+    assert account_balance(db, uid, acc.id) == -800000
 
     # jalan lagi hari sama → tidak ada yang jatuh tempo
     assert run_due_recurring(db, date(2026, 7, 15)) == 0

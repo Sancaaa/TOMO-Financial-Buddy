@@ -185,7 +185,7 @@ function OcrMode({ onDone }: { onDone: (s: string) => void }) {
 
   async function confirm() {
     if (!result?.draft) return;
-    // account_id wajib ada agar saldo ikut berkurang (tanpa akun, apply_balance no-op).
+    // account_id wajib ada agar saldo ikut berkurang (tanpa akun, transaksi tidak masuk ke saldo mana pun).
     const resolvedAccount = accountId ? Number(accountId) : accounts?.[0]?.id ?? null;
     await create.mutateAsync({
       type: "expense",

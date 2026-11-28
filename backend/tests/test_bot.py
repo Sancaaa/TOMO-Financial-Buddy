@@ -134,6 +134,26 @@ def test_undo_removes_last(db, admin):
     assert _tx_count(db) == 0
 
 
+def test_bot_add_undo_and_delete_button_move_the_balance(db, admin):
+    from app.models import Account
+    from app.services.ledger import account_balance
+
+    acc = db.scalar(select(Account).where(Account.user_id == admin.id))
+    tg = FakeTG()
+    handle_update(_msg("makan 15k"), db, tg)
+    assert account_balance(db, admin.id, acc.id) == -15000
+    handle_update(_msg("/undo"), db, tg)
+    assert account_balance(db, admin.id, acc.id) == 0
+
+    handle_update(_msg("kopi 10k"), db, tg)
+    tx = db.scalars(select(Transaction)).first()
+    assert account_balance(db, admin.id, acc.id) == -10000
+    cb = {"callback_query": {"id": "1", "data": f"del:{tx.id}",
+                             "message": {"chat": {"id": CHAT}, "message_id": 1}}}
+    handle_update(cb, db, tg)
+    assert account_balance(db, admin.id, acc.id) == 0
+
+
 def test_callback_change_category_and_learn(db, admin):
     tg = FakeTG()
     handle_update(_msg("topup xyz 10k"), db, tg)

@@ -47,7 +47,7 @@ the backend, so there is one implementation of each rule.
 | Component | Where | Responsible for | Not responsible for |
 |---|---|---|---|
 | REST API | `backend/app/api/` | HTTP input/output, authentication, checking that referenced rows belong to the caller, turning service results into response schemas | Business rules (they live in `services/`) |
-| Services | `backend/app/services/` | Parsing quick-add text, categorising, balance changes (`ledger`), budgets and safe-to-spend, analytics sums, recurring runs, digests and alerts, OCR orchestration, file storage | HTTP, Telegram formatting |
+| Services | `backend/app/services/` | Parsing quick-add text, categorising, account balances (`ledger`), budgets and safe-to-spend, analytics sums, recurring runs, digests and alerts, OCR orchestration, file storage | HTTP, Telegram formatting |
 | Bot | `backend/app/bot/` | Turning a Telegram update into an action for the linked user, replies, inline buttons, `/link` | Transport retries (Telegram does that), anything not tied to a chat |
 | Scheduler | `backend/app/scheduler.py` | One daily job: recurring transactions, digests, budget alerts, weekly insight, period review | Precise timing; running on more than one process |
 | Models / schemas | `backend/app/models/`, `schemas/` | Table mapping (SQLAlchemy) and request/response shapes (Pydantic) | Validation of ownership |
@@ -72,7 +72,7 @@ User        Telegram           API /telegram/webhook        dispatcher / service
  │              │                        │                            │─────────────────────►│
  │              │                        │                            │ parse_quick_input    │
  │              │                        │                            │ suggest_category     │
- │              │                        │                            │ insert tx, apply_balance
+ │              │                        │                            │ insert tx (balance is computed, D-26)
  │              │                        │                            │─────────────────────►│
  │              │                        │                            │ overview() for safe-to-spend
  │              │◄──────────sendMessage("✅ Tercatat …", [✏️ Kategori][🗑 Hapus])───────────│
@@ -81,8 +81,8 @@ User        Telegram           API /telegram/webhook        dispatcher / service
 
 Unknown chat: the bot replies with the chat id and how to link; nothing is
 stored. ✏️ opens a category keyboard (`pc:<tx>`), choosing one (`sc:<tx>:<cat>`)
-changes the category **and teaches the categorizer**; 🗑 (`del:<tx>`) reverses
-the balance and deletes.
+changes the category **and teaches the categorizer**; 🗑 (`del:<tx>`) deletes
+the transaction; balances are computed, so nothing else needs fixing.
 
 ### Receipt photo — two behaviours on purpose (D-31)
 
@@ -98,9 +98,10 @@ Web:  POST /transactions/ocr (multipart) ─► same save + Gemini ─► return
 ### Edit and delete
 
 ```
-PATCH /transactions/{id}:  load (owned?) ─► apply_balance(old, −1) ─► set fields ─► apply_balance(new, +1)
-                           ─► commit ─► if category changed and description: learn_from_correction
-DELETE (web, bot 🗑, /undo): apply_balance(tx, −1) ─► DELETE row      (no copy is kept — D-03)
+PATCH /transactions/{id}:  load (owned?) ─► set fields ─► commit
+                           ─► if category changed and description: learn_from_correction
+DELETE (web, bot 🗑, /undo): DELETE row      (no copy is kept — D-03)
+Balances are never adjusted here: GET /accounts sums the transactions (D-26).
 ```
 
 ### Daily job (at `DIGEST_HOUR` local time)
@@ -145,7 +146,7 @@ type); `DATE` columns hold a local calendar date. SQLite runs with `WAL`,
 | Table | Key columns | Notes |
 |---|---|---|
 | `users` | `username` (unique), `password_hash` (bcrypt), `is_admin`, `telegram_chat_id` (partial unique index: unique when set), `settings` (JSON: `cycle_start_day`, `link_code`, `link_expires`) | First user is admin |
-| `accounts` | `name`, `type` (`cash`/`bank`/`ewallet`), `balance`, `opening_balance` (nullable) | Balance is **stored** (D-02) |
+| `accounts` | `name`, `type` (`cash`/`bank`/`ewallet`), `opening_balance` (`BIGINT NOT NULL DEFAULT 0`) | There is **no balance column**: it is computed per request (D-26) |
 | `categories` | `name`, `icon`, `type` (`expense`/`income`), `monthly_budget`, `budget_rollover`, `parent_id` | `parent_id` exists but nothing uses it |
 | `transactions` | `amount` (1…10^15), `type` (`expense`/`income`/`transfer`), `category_id`, `account_id`, `dest_account_id` (transfer target), `receipt_id`, `description`, `occurred_at` (tz-aware), `source` (`web`/`telegram`/`ocr`/`recurring`), `raw_input`, `created_at` | FKs to category/accounts/receipt are `SET NULL` on delete |
 | `budgets` | `category_id` (NULL = total), `period` (NULL = recurring default, `YYYY-MM` = override), `amount` | Category defaults live in `categories.monthly_budget` |
@@ -160,8 +161,10 @@ Answers to the usual questions:
 - **Transfers between accounts** are one `transactions` row with
   `type = transfer`, `account_id` = source and `dest_account_id` = target. They
   are excluded from income/expense totals, budgets and analytics.
-- **Balances** are stored and adjusted on each write; `POST /accounts/reconcile`
-  recomputes them as `opening_balance + Σ effects` (D-02; computed instead from M11, D-26).
+- **Balances** are computed, never stored: `opening_balance + Σ income − Σ expense
+  − Σ transfers out + Σ transfers in`, one query in `services/ledger.py` (D-26).
+  Typing a new balance in "Kelola" changes `opening_balance` so the result equals
+  the number. A goal linked to an account shows that account's balance.
 - **History**: none. Edits overwrite, deletes are hard (D-03; revisions table from M11, D-27).
 - **Import** (CSV / bank statements): not built. There is therefore no
   duplicate-import question yet; whoever builds it must decide dedup
@@ -297,10 +300,10 @@ the rest are still open.
 
 ### Money and correctness
 
-13. **M1 — Lost balance updates.** `apply_balance` reads, adds and writes with
+13. **M1 — Lost balance updates.** *(Fixed in M11: balances are computed, D-26.)* `apply_balance` reads, adds and writes with
     no row lock; concurrent writes (bot + web + scheduler) can lose one.
     Reconcile is the only repair.
-14. **M2 — Goal counter drifts.** Editing or deleting a "Nabung: …" transfer
+14. **M2 — Goal counter drifts.** *(Fixed in M11: a goal with an account reads that account's balance; only account-less goals keep a counter, D-26.)* Editing or deleting a "Nabung: …" transfer
     does not change `saving_goals.saved_amount`.
 15. **M3 — Inconsistent rounding** *(fixed in M11: whole rupiah, one rounding rule, D-25)* (full table in D-01): truncation in the
     backend, round-half-up on the web, half-even and truncated percentages;

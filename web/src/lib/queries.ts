@@ -10,7 +10,6 @@ import type {
   LinkCode,
   NetWorth,
   OCRResult,
-  ReconcileResult,
   Recurring,
   SavingGoal,
   Summary,
@@ -111,6 +110,7 @@ function useInvalidateData() {
     qc.invalidateQueries({ queryKey: ["networth"] });
     qc.invalidateQueries({ queryKey: ["budgets"] });
     qc.invalidateQueries({ queryKey: ["budget-alerts"] });
+    qc.invalidateQueries({ queryKey: ["goals"] }); // goal progress is its account's balance (D-26)
   };
 }
 
@@ -346,6 +346,7 @@ export function useSaveAccount() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["accounts"] });
       qc.invalidateQueries({ queryKey: ["networth"] });
+      qc.invalidateQueries({ queryKey: ["goals"] });
     },
   });
 }
@@ -357,17 +358,7 @@ export function useDeleteAccount() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["accounts"] });
       qc.invalidateQueries({ queryKey: ["networth"] });
-    },
-  });
-}
-
-export function useReconcile() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => api.post<ReconcileResult>("/accounts/reconcile"),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["accounts"] });
-      qc.invalidateQueries({ queryKey: ["networth"] });
+      qc.invalidateQueries({ queryKey: ["goals"] });
     },
   });
 }

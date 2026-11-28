@@ -20,7 +20,6 @@ from app.schemas.transaction import (
     TransferCreate,
 )
 from app.services.categorizer import learn_from_correction, suggest_category
-from app.services.ledger import apply_balance
 from app.services.parser import parse_quick_input
 from app.services.receipts import build_draft, process_receipt
 
@@ -113,7 +112,6 @@ def create_transaction(
     tx = Transaction(user_id=user.id, **data)
     db.add(tx)
     db.flush()
-    apply_balance(db, tx, sign=1)
     db.commit()
     db.refresh(tx)
     return tx
@@ -149,7 +147,6 @@ def quick_add(
     )
     db.add(tx)
     db.flush()
-    apply_balance(db, tx, sign=1)
     db.commit()
     db.refresh(tx)
     return tx
@@ -180,7 +177,6 @@ def create_transfer(
     )
     db.add(tx)
     db.flush()
-    apply_balance(db, tx, sign=1)
     db.commit()
     db.refresh(tx)
     return tx
@@ -256,11 +252,9 @@ def update_transaction(
 
     old_category_id = tx.category_id
 
-    # batalkan efek saldo lama, terapkan perubahan, lalu terapkan efek saldo baru
-    apply_balance(db, tx, sign=-1)
+    # no balance bookkeeping: balances are computed from transactions (D-26)
     for field, value in changes.items():
         setattr(tx, field, value)
-    apply_balance(db, tx, sign=1)
 
     db.commit()
     db.refresh(tx)
@@ -285,7 +279,6 @@ def delete_transaction(
     tx_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ) -> None:
     tx = _get_owned_tx(db, tx_id, user.id)
-    apply_balance(db, tx, sign=-1)
     db.delete(tx)
     db.commit()
 

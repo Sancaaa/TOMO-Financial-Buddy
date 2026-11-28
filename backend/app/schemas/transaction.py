@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.schemas.account import AccountOut
+from app.schemas.account import AccountBrief
 from app.schemas.category import CategoryOut
 from app.services.money import Amount
 
@@ -53,8 +53,8 @@ class TransactionOut(BaseModel):
     created_at: datetime
     dest_account_id: int | None = None
     category: CategoryOut | None = None
-    account: AccountOut | None = None
-    dest_account: AccountOut | None = None
+    account: AccountBrief | None = None
+    dest_account: AccountBrief | None = None
 
     model_config = {"from_attributes": True}
 

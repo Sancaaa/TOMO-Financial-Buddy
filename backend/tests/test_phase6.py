@@ -5,7 +5,6 @@ from sqlalchemy import select
 from app.core.clock import LOCAL_TZ, now_local
 from app.models import Account, Category, Transaction
 from app.services.budget import _prev_period, current_period, overview
-from app.services.ledger import apply_balance, reconcile_balances
 
 
 # ---------- Transfer antar akun ----------
@@ -182,53 +181,99 @@ def test_goal_contribution_moves_real_money(auth_client):
     assert float(accs["Tabungan"]["balance"]) == 200000
 
 
-# ---------- Rekonsiliasi saldo ----------
+# ---------- Saldo dihitung dari transaksi (D-26) ----------
 
-def test_reconcile_fixes_drift(db, uid):
-    acc = Account(user_id=uid, name="Dompet", type="cash", balance=0)
-    db.add(acc)
-    db.commit()
-
-    # transaksi normal lewat apply_balance → saldo benar (50k)
-    tx = Transaction(user_id=uid, amount=50000, type="income", account_id=acc.id, occurred_at=now_local())
-    db.add(tx)
-    db.flush()
-    apply_balance(db, tx, sign=1)
-    db.commit()
-    assert acc.balance == 50000
-
-    # run pertama: tetapkan baseline, tak ada koreksi
-    assert reconcile_balances(db, uid) == []
-    assert acc.opening_balance == 0
-
-    # DRIFT: transaksi masuk TANPA apply_balance (mis. import/bug)
-    ghost = Transaction(user_id=uid, amount=20000, type="expense", account_id=acc.id, occurred_at=now_local())
-    db.add(ghost)
-    db.commit()
-    assert acc.balance == 50000  # saldo belum ikut turun → meleset
-
-    changes = reconcile_balances(db, uid)
-    assert len(changes) == 1 and changes[0]["after"] == 30000
-    db.refresh(acc)
-    assert acc.balance == 30000  # 0 + 50k - 20k
+def _balance(auth_client, name):
+    return _accounts_by_name(auth_client)[name]["balance"]
 
 
-def test_reconcile_endpoint_and_manual_edit_rebaselines(auth_client):
+def test_balance_follows_create_edit_delete(auth_client):
+    cash = _accounts_by_name(auth_client)["Cash"]["id"]
+    tx = auth_client.post(
+        "/transactions", json={"amount": 15000, "type": "expense", "account_id": cash}
+    ).json()
+    assert _balance(auth_client, "Cash") == -15000
+
+    # edit the amount, then the type, then move it to another account
+    auth_client.patch(f"/transactions/{tx['id']}", json={"amount": 20000})
+    assert _balance(auth_client, "Cash") == -20000
+    auth_client.patch(f"/transactions/{tx['id']}", json={"type": "income"})
+    assert _balance(auth_client, "Cash") == 20000
+    other = auth_client.post("/accounts", json={"name": "Bank", "type": "bank"}).json()["id"]
+    auth_client.patch(f"/transactions/{tx['id']}", json={"account_id": other})
+    assert _balance(auth_client, "Cash") == 0
+    assert _balance(auth_client, "Bank") == 20000
+
+    auth_client.delete(f"/transactions/{tx['id']}")
+    assert _balance(auth_client, "Bank") == 0
+
+
+def test_create_account_balance_is_the_opening_balance(auth_client):
     acc = auth_client.post("/accounts", json={"name": "Bank", "type": "bank", "balance": 100000}).json()
-
-    # baseline: 0 dikoreksi
-    r = auth_client.post("/accounts/reconcile").json()
-    assert r["corrected"] == 0
-
-    # belanja 30k → saldo 70k
+    assert acc["balance"] == 100000
     auth_client.post("/transactions", json={"amount": 30000, "type": "expense", "account_id": acc["id"]})
+    assert _balance(auth_client, "Bank") == 70000
 
-    # edit saldo manual → 200k, harus jadi baseline baru (bukan ditimpa reconcile)
-    auth_client.patch(f"/accounts/{acc['id']}", json={"balance": 200000})
-    r2 = auth_client.post("/accounts/reconcile").json()
-    assert r2["corrected"] == 0
-    bal = next(a for a in r2["accounts"] if a["id"] == acc["id"])["balance"]
-    assert float(bal) == 200000
+
+def test_editing_balance_rebaselines_so_result_equals_typed_number(auth_client):
+    acc = auth_client.post("/accounts", json={"name": "Bank", "type": "bank", "balance": 100000}).json()
+    auth_client.post("/transactions", json={"amount": 30000, "type": "expense", "account_id": acc["id"]})
+    resp = auth_client.patch(f"/accounts/{acc['id']}", json={"balance": 200000})
+    assert resp.json()["balance"] == 200000          # the typed number, in the response
+    assert _balance(auth_client, "Bank") == 200000   # and on the next read
+    # later transactions still move it from the new baseline
+    auth_client.post("/transactions", json={"amount": 5000, "type": "income", "account_id": acc["id"]})
+    assert _balance(auth_client, "Bank") == 205000
+    # a rename alone leaves the balance alone
+    auth_client.patch(f"/accounts/{acc['id']}", json={"name": "BCA"})
+    assert _balance(auth_client, "BCA") == 205000
+
+
+def test_net_worth_is_sum_of_computed_balances(auth_client):
+    auth_client.post("/accounts", json={"name": "Bank", "type": "bank", "balance": 500000})
+    cash = _accounts_by_name(auth_client)["Cash"]["id"]
+    auth_client.post("/transactions", json={"amount": 50000, "type": "income", "account_id": cash})
+    assert auth_client.get("/accounts/net-worth").json()["total"] == 550000
+
+
+def test_deleted_account_transactions_stop_counting(auth_client):
+    bank = auth_client.post("/accounts", json={"name": "Bank", "type": "bank", "balance": 100000}).json()["id"]
+    cash = _accounts_by_name(auth_client)["Cash"]["id"]
+    auth_client.post("/transactions/transfer", json={"amount": 40000, "account_id": cash, "dest_account_id": bank})
+    assert _balance(auth_client, "Cash") == -40000
+    assert auth_client.delete(f"/accounts/{bank}").status_code == 204
+    # the transfer's dest was nulled by the database; Cash still shows its own outflow
+    assert _balance(auth_client, "Cash") == -40000
+    assert auth_client.get("/accounts/net-worth").json()["total"] == -40000
+
+
+def test_reconcile_endpoint_is_gone(auth_client):
+    assert auth_client.post("/accounts/reconcile").status_code in (404, 405, 422)
+
+
+def test_goal_linked_to_account_shows_its_balance(auth_client):
+    tab = auth_client.post("/accounts", json={"name": "Tabungan", "type": "bank", "balance": 250000}).json()["id"]
+    g = auth_client.post(
+        "/goals", json={"name": "Liburan", "target_amount": 1000000, "account_id": tab}
+    ).json()
+    assert g["saved_amount"] == 250000 and g["pct"] == 25 and g["achieved"] is False
+    # a transaction on the account moves the goal without touching the goal
+    auth_client.post("/transactions", json={"amount": 750000, "type": "income", "account_id": tab})
+    g = auth_client.get("/goals").json()[0]
+    assert g["saved_amount"] == 1000000 and g["pct"] == 100 and g["achieved"] is True
+
+
+def test_contribute_to_linked_goal_needs_source_account(auth_client):
+    cash = _accounts_by_name(auth_client)["Cash"]["id"]
+    tab = auth_client.post("/accounts", json={"name": "Tabungan", "type": "bank"}).json()["id"]
+    g = auth_client.post("/goals", json={"name": "Motor", "target_amount": 500000, "account_id": tab}).json()
+    resp = auth_client.post(f"/goals/{g['id']}/contribute", json={"amount": 1000})
+    assert resp.status_code == 422 and "akun sumber" in resp.json()["detail"]
+    ok = auth_client.post(
+        f"/goals/{g['id']}/contribute", json={"amount": 100000, "from_account_id": cash}
+    ).json()
+    assert ok["saved_amount"] == 100000
+    assert _balance(auth_client, "Tabungan") == 100000 and _balance(auth_client, "Cash") == -100000
 
 
 def test_goal_contribution_without_savings_account_rejected(auth_client):

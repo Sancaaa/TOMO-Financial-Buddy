@@ -7,7 +7,7 @@ from app.core.clock import now_local
 from app.core.database import get_db
 from app.models import Account, SavingGoal, Transaction, User
 from app.schemas.goal import GoalContribute, GoalCreate, GoalOut, GoalUpdate
-from app.services.ledger import apply_balance
+from app.services.ledger import account_balances
 from app.services.money import percent
 
 router = APIRouter(
@@ -30,9 +30,14 @@ def _assert_owned_account(db: Session, account_id: int | None, user_id: int) -> 
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Akun tidak ditemukan")
 
 
-def _to_out(g: SavingGoal) -> GoalOut:
+def _saved(g: SavingGoal, balances: dict[int, int]) -> int:
+    """Progress: the linked account's balance (D-26), else the manual counter."""
+    return balances.get(g.account_id, 0) if g.account_id is not None else g.saved_amount
+
+
+def _to_out(g: SavingGoal, balances: dict[int, int]) -> GoalOut:
     target = g.target_amount
-    saved = g.saved_amount
+    saved = _saved(g, balances)
     return GoalOut(
         id=g.id,
         name=g.name,
@@ -54,7 +59,8 @@ def list_goals(
         .where(SavingGoal.user_id == user.id)
         .order_by(SavingGoal.created_at)
     ).all()
-    return [_to_out(g) for g in goals]
+    balances = account_balances(db, user.id)
+    return [_to_out(g, balances) for g in goals]
 
 
 @router.post("", response_model=GoalOut, status_code=status.HTTP_201_CREATED)
@@ -69,7 +75,7 @@ def create_goal(
     db.add(g)
     db.commit()
     db.refresh(g)
-    return _to_out(g)
+    return _to_out(g, account_balances(db, user.id))
 
 
 @router.patch("/{gid}", response_model=GoalOut)
@@ -86,7 +92,7 @@ def update_goal(
         setattr(g, field, value)
     db.commit()
     db.refresh(g)
-    return _to_out(g)
+    return _to_out(g, account_balances(db, user.id))
 
 
 @router.post("/{gid}/contribute", response_model=GoalOut)
@@ -98,23 +104,32 @@ def contribute(
 ) -> GoalOut:
     """Tambah/tarik tabungan.
 
-    Bila akun sumber diberikan dan target punya akun tabungan, uang benar-benar
-    dipindah (dicatat sebagai transfer sumber↔tabungan) sehingga saldo & riwayat
-    ikut ter-update. Tanpa akun → sekadar menaikkan/menurunkan counter.
+    - Target dengan akun tabungan: progres = saldo akun itu. Kontribusi WAJIB
+      menyebut `from_account_id`; yang dibuat hanya transfer sumber↔tabungan
+      (positif: sumber → tabungan; negatif/tarik: tabungan → sumber). Counter
+      `saved_amount` tidak disentuh.
+    - Target tanpa akun: sekadar menaikkan/menurunkan counter.
     """
     g = _get_owned_goal(db, gid, user.id)
-
-    saved = g.saved_amount
+    linked = g.account_id is not None
+    saved = _saved(g, account_balances(db, user.id))
     amount = payload.amount
     if amount < 0:  # tarik tak boleh melebihi yang sudah terkumpul
-        amount = -min(-amount, saved)
+        amount = -min(-amount, max(saved, 0))
 
-    if amount != 0 and payload.from_account_id is not None:
-        if g.account_id is None:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
-                "Target ini belum punya akun tabungan. Set dulu di 'Edit target'.",
-            )
+    if payload.from_account_id is not None and not linked:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Target ini belum punya akun tabungan. Set dulu di 'Edit target'.",
+        )
+    if linked and payload.amount != 0 and payload.from_account_id is None:
+        # without a source account there is no money to move, and the goal has no counter
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Pilih akun sumber untuk memindahkan uang ke tabungan ini.",
+        )
+
+    if linked and amount != 0:
         if payload.from_account_id == g.account_id:
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -123,30 +138,28 @@ def contribute(
         _assert_owned_account(db, payload.from_account_id, user.id)
         _assert_owned_account(db, g.account_id, user.id)
 
-        # positif: sumber → tabungan; negatif (tarik): tabungan → sumber
         src, dst = (
             (payload.from_account_id, g.account_id)
             if amount > 0
             else (g.account_id, payload.from_account_id)
         )
-        tx = Transaction(
-            user_id=user.id,
-            amount=abs(amount),
-            type="transfer",
-            account_id=src,
-            dest_account_id=dst,
-            description=f"Nabung: {g.name}",
-            occurred_at=now_local(),
-            source="web",
+        db.add(
+            Transaction(
+                user_id=user.id,
+                amount=abs(amount),
+                type="transfer",
+                account_id=src,
+                dest_account_id=dst,
+                description=f"Nabung: {g.name}",
+                occurred_at=now_local(),
+                source="web",
+            )
         )
-        db.add(tx)
-        db.flush()
-        apply_balance(db, tx, sign=1)
-
-    g.saved_amount = saved + amount
+    elif not linked:
+        g.saved_amount = saved + amount
     db.commit()
     db.refresh(g)
-    return _to_out(g)
+    return _to_out(g, account_balances(db, user.id))
 
 
 @router.delete("/{gid}", status_code=status.HTTP_204_NO_CONTENT)

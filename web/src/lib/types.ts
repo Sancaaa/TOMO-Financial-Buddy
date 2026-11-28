@@ -37,14 +37,11 @@ export interface Account {
   balance: number;
 }
 
+// The account inside a transaction: no balance (it is computed per account, D-26).
+export type AccountBrief = Pick<Account, "id" | "name" | "type">;
+
 export interface NetWorth {
   total: number;
-  accounts: Account[];
-}
-
-export interface ReconcileResult {
-  corrected: number;
-  changes: { id: number; name: string; before: number; after: number }[];
   accounts: Account[];
 }
 
@@ -60,8 +57,8 @@ export interface Transaction {
   source: string;
   created_at: string;
   category: Category | null;
-  account: Account | null;
-  dest_account: Account | null;
+  account: AccountBrief | null;
+  dest_account: AccountBrief | null;
 }
 
 export interface SavingGoal {

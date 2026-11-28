@@ -538,7 +538,8 @@ them).
 
 **Consequence.** Balance reads cost a query; one index on
 `(user_id, account_id)` keeps it fast. The balance of a deleted account's
-transactions is simply gone with the account. Replaces D-02.
+transactions is simply gone with the account. Replaces D-02. Built in M11:
+migration `0002_computed_balances.sql` and `services/ledger.py::account_balances`.
 
 ### D-27 — Keep the old value: a revisions table on edit and delete · accepted · 2026-11-28
 
@@ -796,3 +797,38 @@ that the CSV export shows UTC timestamps.
 and day boundaries are still computed in the local offset and converted to UTC
 when compared. A new migration that adds a datetime column must use the
 `DATETIME` type and the `UtcDateTime` model type together.
+
+### D-37 — Details of computed balances: migration, goal contributions, nested accounts · accepted · 2026-11-28
+
+Choices made while building D-26 that it does not spell out. Accepted by the
+owner on 2026-11-28.
+
+**What.**
+- **Migration `0002`** sets each account's new `opening_balance` to
+  `balance − (effect of its transactions)`, so every balance the app showed
+  before the migration is shown after it. (Where `opening_balance` was NULL and
+  nothing drifted, that equals 0 plus whatever was typed when the account was
+  made.) The column is replaced (rename, add, fill, drop) instead of rebuilding
+  the table.
+- **Contributing to a goal that has a savings account requires
+  `from_account_id`** (422 "Pilih akun sumber…" otherwise). The only effect is
+  the transfer; the goal's counter is not touched. A goal without an account
+  keeps the counter and rejects `from_account_id`, as before.
+- **The account inside a transaction response has no balance** (`AccountBrief`:
+  id, name, type); only `/accounts` and `/accounts/net-worth` return balances.
+
+**Why.**
+- Dropping a balance that was visible to the user is a silent loss of money
+  information; D-28 discards old *data*, not the owner's current numbers on a
+  database that already ran `0001` *(inferred)*.
+- With a computed balance, a goal without a source has no money to move, and
+  also no counter to bump; refusing is simpler than inventing a second state.
+- Computing a balance for every nested account of every transaction row would
+  add a query per page for a number the screens never show there.
+
+**Rejected.** Setting NULL → 0 literally (loses displayed balances); letting a
+linked goal's contribution without a source bump the counter (the counter would
+be ignored and the call would do nothing visible); balances in `TransactionOut`.
+
+**Consequence.** `AccountOut` and `AccountBrief` are two shapes. The web type
+`Transaction.account` is `AccountBrief`.

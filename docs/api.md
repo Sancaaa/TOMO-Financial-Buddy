@@ -59,19 +59,22 @@ exists in the code**. Change this file in the same commit as any API change
 {"id": 1, "amount": 15000, "type": "expense", "category_id": 3, "account_id": 1,
  "description": "makan", "occurred_at": "2026-07-23T12:00:00+08:00", "source": "web",
  "created_at": "…", "dest_account_id": null,
- "category": {CategoryOut} | null, "account": {AccountOut} | null, "dest_account": {AccountOut} | null}
+ "category": {CategoryOut} | null, "account": {AccountBrief} | null, "dest_account": {AccountBrief} | null}
+```
+`AccountBrief` is `{"id", "name", "type"}` (no balance).
+```json
 ```
 
 | Method | Path | Request | Response | Errors / notes |
 |---|---|---|---|---|
 | GET | `/transactions` | Query: `month`, `category_id`, `account_id` (source account only), `type`, `q` (description contains, case-insensitive), `limit` 1–200 (default 50), `offset` ≥0 | `{"items": [TransactionOut], "total", "limit", "offset"}`, newest first | 422 bad `month` |
-| POST | `/transactions` | `{"amount" (1…10^15), "type" (expense\|income\|transfer, default expense), "category_id"?, "account_id"?, "dest_account_id"?, "description"? (≤255), "occurred_at"? (default now), "source"? (default "web"), "raw_input"?, "receipt_id"?}` | 201 `TransactionOut`; account balances adjusted | 422 account / destination / category not yours · `receipt_id` is **not** checked (gap S4) · `source` >20 chars → 500 (gap M4) |
+| POST | `/transactions` | `{"amount" (1…10^15), "type" (expense\|income\|transfer, default expense), "category_id"?, "account_id"?, "dest_account_id"?, "description"? (≤255), "occurred_at"? (default now), "source"? (default "web"), "raw_input"?, "receipt_id"?}` | 201 `TransactionOut`; the account balances follow because they are computed (D-26) | 422 account / destination / category not yours · `receipt_id` is **not** checked (gap S4) · `source` >20 chars → 500 (gap M4) |
 | POST | `/transactions/quick` | `{"text": "makan 15k"}` | 201 `TransactionOut`; parsed by the same parser as the bot, category guessed, saved to the user's first account, `source` "web" | 422 "Nominal tidak terbaca…" |
 | POST | `/transactions/transfer` | `{"amount" (1…10^15), "account_id", "dest_account_id", "description"?, "occurred_at"?}` | 201 `TransactionOut` with `type` transfer | 422 same account, or an account not yours |
 | POST | `/transactions/ocr` | Multipart field `file` (image) | `{"receipt_id", "ocr_status" (done\|failed), "merchant"?, "confidence", "items": [{"name","qty" (number, may be fractional),"price" (integer rupiah or null)}], "draft"?: {"amount" (integer),"type","category_id","category_name","description","occurred_at"}}`. The OCR total is rounded half up to whole rupiah; a total that is missing or outside `1…10^15` counts as not readable (`failed`, no draft). **Nothing is saved as a transaction**; confirm with `POST /transactions` and `receipt_id`. The photo and a `receipts` row are saved either way | 413 larger than `OCR_MAX_IMAGE_MB`. A Gemini failure returns `ocr_status: "failed"` with no draft |
 | GET | `/transactions/{id}` | — | `TransactionOut` | 404 |
-| PATCH | `/transactions/{id}` | Any of `amount` (1…10^15), `type`, `category_id`, `account_id`, `description`, `occurred_at` | `TransactionOut`. The old balance effect is reversed and the new one applied. If the category changed and there is a description, the categorizer learns from it | 404 · 422 account/category not yours |
-| DELETE | `/transactions/{id}` | — | 204; balance effect reversed; row removed permanently | 404 |
+| PATCH | `/transactions/{id}` | Any of `amount` (1…10^15), `type`, `category_id`, `account_id`, `description`, `occurred_at` | `TransactionOut`. If the category changed and there is a description, the categorizer learns from it | 404 · 422 account/category not yours |
+| DELETE | `/transactions/{id}` | — | 204; row removed permanently (its effect on balances disappears with it) | 404 |
 
 ## Categories — `/categories`
 
@@ -86,15 +89,14 @@ exists in the code**. Change this file in the same commit as any API change
 
 ## Accounts — `/accounts`
 
-`AccountOut`: `{"id", "name", "type" (cash|bank|ewallet), "balance"}`
+`AccountOut`: `{"id", "name", "type" (cash|bank|ewallet), "balance"}`. `balance` is **computed** on every read as `opening_balance + Σ income − Σ expense − Σ transfers out + Σ transfers in` (D-26); it is never stored. `opening_balance` is not in the API.
 
 | Method | Path | Request | Response | Errors / notes |
 |---|---|---|---|---|
 | GET | `/accounts` | — | `[AccountOut]` by name | — |
-| GET | `/accounts/net-worth` | — | `{"total", "accounts": [AccountOut]}` — sum of balances | — |
-| POST | `/accounts/reconcile` | — | `{"corrected", "changes": [{"id","name","before","after"}], "accounts": [AccountOut]}`. Recomputes each balance as `opening_balance + Σ transactions`; an account without an opening balance is baselined from its current balance first | — |
-| POST | `/accounts` | `{"name" (1–60), "type"?, "balance"? (−10^15…10^15, default 0)}` | 201 `AccountOut` | — |
-| PATCH | `/accounts/{id}` | `name`?, `type`?, `balance`? | `AccountOut`. Setting `balance` clears `opening_balance` (the new value becomes the baseline at the next reconcile) | 404 |
+| GET | `/accounts/net-worth` | — | `{"total", "accounts": [AccountOut]}` — sum of the computed balances | — |
+| POST | `/accounts` | `{"name" (1–60), "type"?, "balance"? (−10^15…10^15, default 0)}` | 201 `AccountOut`; `balance` becomes the account's opening balance | — |
+| PATCH | `/accounts/{id}` | `name`?, `type`?, `balance`? | `AccountOut`. Setting `balance` changes the opening balance so that the computed balance equals the number sent; later transactions move it from there | 404 |
 | DELETE | `/accounts/{id}` | — | 204. Its transactions stay, with `account_id` empty | 404 |
 
 ## Receipts — `/receipts`
@@ -145,14 +147,16 @@ cycle. An invalid `period` string on the GET endpoints causes a 500 (gap M4).
 
 ## Saving goals — `/goals`
 
-`GoalOut`: `{"id","name","target_amount","saved_amount","target_date","account_id","pct","achieved"}`
+`GoalOut`: `{"id","name","target_amount","saved_amount","target_date","account_id","pct","achieved"}`.
+With an `account_id`, `saved_amount` is that account's computed balance and `pct` /
+`achieved` follow it; without one, `saved_amount` is the manual counter (D-26).
 
 | Method | Path | Request | Response | Errors / notes |
 |---|---|---|---|---|
 | GET | `/goals` | — | `[GoalOut]` oldest first | — |
 | POST | `/goals` | `{"name" (1–80), "target_amount" (1…10^15), "saved_amount"? (0…10^15), "target_date"?, "account_id"?}` | 201 `GoalOut` | 404 account not yours |
 | PATCH | `/goals/{id}` | `name`?, `target_amount`?, `target_date`?, `account_id`? | `GoalOut` | 404 |
-| POST | `/goals/{id}/contribute` | `{"amount" (−10^15…10^15; negative = withdraw, capped at what is saved), "from_account_id"?}` | `GoalOut`. With `from_account_id` and a goal account, a transfer "Nabung: <goal>" is created; without, only the counter changes | 422 goal has no savings account · 422 source = savings account · 404 |
+| POST | `/goals/{id}/contribute` | `{"amount" (−10^15…10^15; negative = withdraw, capped at what is saved), "from_account_id"?}` | `GoalOut`. **Goal with a savings account:** `from_account_id` is required, a transfer "Nabung: <goal>" is created (negative amount moves money back to the source) and nothing else changes; withdrawals are capped at the account's balance. **Goal without an account:** only the counter changes | 422 "Pilih akun sumber…" (goal has an account, no `from_account_id`) · 422 goal has no savings account (but `from_account_id` sent) · 422 source = savings account · 404 |
 | DELETE | `/goals/{id}` | — | 204; transfers already made stay | 404 |
 
 ## Export
@@ -198,7 +202,7 @@ gets its chat id and linking instructions, and only `/link` works.
 | `/budget` | Budget overview for the current cycle: total, safe-to-spend, exhaustion day, reserved recurring, per-category bars, projection when there is no budget *(the extra lines are uncommitted work)* | Multi-line overview |
 | `/budget <category> <amount>` · `/budget total <amount>` | Set a category default / the total default budget | "✅ Budget … di-set" or unknown category |
 | `/siklus` · `/siklus <1–28>` | Show / set the cycle start day; 1 = calendar *(uncommitted work)* | Current or new setting |
-| `/undo` | Delete the user's most recently created transaction (any source), reversing its balance effect | "↩️ Dihapus: …" |
+| `/undo` | Delete the user's most recently created transaction (any source) | "↩️ Dihapus: …" |
 | Other `/…` | — | "Perintah tidak dikenal" |
 
 Inline-button callbacks (`callback_data`):
@@ -207,7 +211,7 @@ Inline-button callbacks (`callback_data`):
 |---|---|
 | `pc:<tx_id>` | Show a keyboard of categories of the same type |
 | `sc:<tx_id>:<category_id>` | Change the category and teach the categorizer |
-| `del:<tx_id>` | Delete the transaction, reversing its balance effect |
+| `del:<tx_id>` | Delete the transaction |
 
 A callback from an unlinked chat, or for a transaction or category that is not
 the user's, is answered with "Tidak diizinkan" / "Data tidak ada".

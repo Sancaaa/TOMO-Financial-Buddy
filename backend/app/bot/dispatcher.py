@@ -22,7 +22,6 @@ from app.services.budget import (
     set_cycle_start_day,
 )
 from app.services.categorizer import learn_from_correction, suggest_category
-from app.services.ledger import apply_balance
 from app.services.money import month_label, percent, rupiah
 from app.services.parser import parse_amount, parse_quick_input
 from app.services.receipts import build_draft, process_receipt
@@ -156,7 +155,6 @@ def _handle_quick_add(text: str, chat_id, db: Session, tg, user: User) -> None:
     )
     db.add(tx)
     db.flush()
-    apply_balance(db, tx, sign=1)
     db.commit()
     db.refresh(tx)
 
@@ -314,7 +312,6 @@ def _handle_photo(msg: dict, chat_id, db: Session, tg, user: User) -> None:
     )
     db.add(tx)
     db.flush()
-    apply_balance(db, tx, sign=1)
     db.commit()
     db.refresh(tx)
 
@@ -374,7 +371,6 @@ def _handle_undo(chat_id, db: Session, tg, user: User) -> None:
         tg.send_message(chat_id, "Belum ada transaksi untuk dihapus.")
         return
     label = f"{rupiah(tx.amount)} — {fmt.esc(tx.description or '')}".strip(" —")
-    apply_balance(db, tx, sign=-1)
     db.delete(tx)
     db.commit()
     tg.send_message(chat_id, f"↩️ Dihapus: {label}")
@@ -437,7 +433,6 @@ def _handle_callback(cq: dict, db: Session, tg, user: User) -> None:
         if tx is None:
             tg.answer_callback_query(cq_id, "Sudah dihapus")
             return
-        apply_balance(db, tx, sign=-1)
         db.delete(tx)
         db.commit()
         tg.edit_message_text(chat_id, message_id, "🗑 Transaksi dihapus")
