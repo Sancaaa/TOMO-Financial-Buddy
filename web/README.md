@@ -1,42 +1,30 @@
-# Web — TOMO PWA (Fase 4)
+# Web
 
-React + Vite + TypeScript. Progressive Web App, mobile-first, mengikuti design system
-di [../docs/DESIGN.md](../docs/DESIGN.md). Disajikan langsung oleh FastAPI di produksi
-(satu origin), jadi tidak butuh server web terpisah.
+React 18 + TypeScript + Vite, installable as a PWA. In production it is built
+into the backend image and served by FastAPI from the same origin, so API
+calls use relative paths.
 
-## Halaman
-
-- **Beranda** — quick-add, safe-to-spend + progress budget total, ringkasan bulan, donut kategori, transaksi terbaru, progress target nabung
-- **Riwayat** — filter (bulan, kategori, cari) + edit/hapus, export CSV, muat lebih
-- **Tambah** — 4 mode: Cepat (`makan 15k`), Form lengkap, Struk 📸 (OCR), **Transfer** antar akun
-- **Analitik** — donut per kategori, budget per kategori (progress bar), tren 6 bulan, perbandingan
-- **Kelola** — CRUD kategori (+ budget + rollover), akun, budget total bulanan, transaksi berulang, target nabung
-
-## Dev
-
-```bash
-cd web
-npm install
-npm run dev        # http://localhost:5173, proxy API ke VITE_API_TARGET (default 127.0.0.1:8737)
+```
+src/
+  main.tsx, App.tsx   entry and routes (/login, /, /riwayat, /tambah, /analitik, /kelola, /admin)
+  pages/              one file per screen
+  components/         Layout, Sheet, TxList, SwipeRow, BudgetBar, Charts, Heatmap, Tomato, Icon, …
+  lib/api.ts          fetch wrapper, token, CSV download, login
+  lib/queries.ts      TanStack Query hooks for every endpoint
+  lib/format.ts       rupiah and date formatting (tested)
+  lib/swipe.ts        swipe gesture maths (tested)
+  styles.css          all design tokens and component styles
 ```
 
-Jalankan backend terpisah (mis. `uvicorn app.main:app --port 8737` atau `docker compose up`).
-Set `VITE_API_TARGET` bila backend di port lain.
-
-## Build
-
-```bash
-npm run build      # → web/dist
-npm run typecheck  # cek TypeScript
+```powershell
+npm install; npm run dev
 ```
 
-Di produksi, `dist/` di-build oleh Dockerfile multi-stage dan disalin ke `/app/web`;
-FastAPI menyajikannya lewat `STATIC_DIR` dengan fallback SPA ke `index.html`.
+```powershell
+npm run build; npm run typecheck; npm run test
+```
 
-## Catatan
-
-- Auth: token JWT disimpan di `localStorage`; request menyertakan `Authorization: Bearer`.
-  Response 401 otomatis menghapus token → kembali ke layar login.
-- Chart (donut & bar tren) digambar tangan pakai SVG + token warna TOMO — tanpa library chart.
-- PWA (manifest + service worker) via `vite-plugin-pwa`. Ikon: `public/tomo.svg` (maskable).
-- API dipanggil dengan path relatif (`/transactions`, dll.) → aman satu origin dengan backend.
+The dev server proxies API calls to `VITE_API_TARGET` (default
+`http://localhost:8737`); some paths are missing from the proxy (gap O4).
+More in [../docs/deploy.md](../docs/deploy.md); the look is described in
+[../docs/design.md](../docs/design.md).

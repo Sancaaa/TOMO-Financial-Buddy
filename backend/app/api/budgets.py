@@ -14,7 +14,12 @@ from app.schemas.budget import (
     SafeToSpendOut,
 )
 from app.services.alerts import preview_budget_alerts
-from app.services.budget import cycle_start_day, overview, set_budget
+from app.services.budget import (
+    cycle_start_day,
+    overview,
+    set_budget,
+    set_cycle_start_day,
+)
 
 router = APIRouter(
     prefix="/budgets", tags=["budgets"], dependencies=[Depends(get_current_user)]
@@ -102,11 +107,4 @@ def put_cycle(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> None:
-    u = db.get(User, user.id)
-    s = dict(u.settings or {})
-    if payload.cycle_start_day <= 1:
-        s.pop("cycle_start_day", None)  # 1 = default kalender → hapus setelan
-    else:
-        s["cycle_start_day"] = payload.cycle_start_day
-    u.settings = s
-    db.commit()
+    set_cycle_start_day(db, user.id, payload.cycle_start_day)

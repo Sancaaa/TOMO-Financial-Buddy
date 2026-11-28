@@ -55,6 +55,20 @@ def cycle_start_day(db: Session, user_id: int) -> int:
     return d if isinstance(d, int) and 1 <= d <= 28 else 1
 
 
+def set_cycle_start_day(db: Session, user_id: int, day: int | None) -> None:
+    """Set/hapus hari mulai siklus. day None atau <=1 → kembali ke bulan kalender."""
+    user = db.get(User, user_id)
+    if user is None:
+        return
+    s = dict(user.settings or {})
+    if day is None or day <= 1:
+        s.pop("cycle_start_day", None)
+    else:
+        s["cycle_start_day"] = min(day, 28)
+    user.settings = s
+    db.commit()
+
+
 def current_period(day: int = 1) -> str:
     """Label periode (YYYY-MM = bulan tempat siklus DIMULAI) yang memuat hari ini."""
     n = now_local()

@@ -23,4 +23,7 @@ web/dist/
 Thumbs.db
 .idea/
 .vscode/
-docs/
+
+# Stitch — dokumentasi UI (screenshot lokal, tak di-commit; .md tetap dilacak)
+stitch/*
+!stitch/*.md

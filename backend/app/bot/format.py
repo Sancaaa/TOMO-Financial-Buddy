@@ -2,7 +2,7 @@ import html
 from datetime import datetime
 from decimal import Decimal
 
-from app.services.summary import PeriodSummary
+from app.services.summary import PeriodSummary, SpendingComparison
 
 _MONTHS_ID = [
     "", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
@@ -72,6 +72,16 @@ def summary_text(title: str, s: PeriodSummary) -> str:
     return "\n".join(lines)
 
 
+def comparison_line(cmp: SpendingComparison) -> str | None:
+    """Baris perbandingan vs bulan lalu, sebut kategori pendorong. None bila tak ada pembanding."""
+    if cmp.pct is None:
+        return None
+    arah = "lebih boros" if cmp.up else "lebih hemat"
+    emoji = "📈" if cmp.up else "📉"
+    driver = f", terutama di {esc(cmp.driver_category)}" if cmp.driver_category else ""
+    return f"{emoji} {abs(cmp.pct)}% {arah} dari bulan lalu{driver}."
+
+
 HELP_TEXT = (
     "🍅 <b>TOMO</b> — teman catat keuanganmu\n"
     "Catat pengeluaran cukup dengan mengetik, misalnya:\n"
@@ -83,6 +93,7 @@ HELP_TEXT = (
     "Perintah:\n"
     "/hariini · /minggu · /bulan — ringkasan\n"
     "/budget — lihat/atur budget (mis. <code>/budget makan 900rb</code>)\n"
+    "/siklus — atur awal siklus budget (mis. <code>/siklus 5</code>)\n"
     "/undo — hapus catatan terakhir\n"
     "/help — bantuan ini"
 )

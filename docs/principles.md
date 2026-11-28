@@ -1,0 +1,120 @@
+# Principles
+
+How we build TOMO. The goal is software that is **used** (by the owner and
+family, every day) and **understood** (every part can be explained). When two
+rules conflict, the one higher in this file wins — except security, which is
+never traded away.
+
+## Building
+
+- **YAGNI — you aren't gonna need it.** Build for the problem in front of us,
+  not for a future that may not come. No setting, table, endpoint or
+  abstraction "for later".
+- **KISS — keep it simple.** The simplest thing that works and can be
+  explained in two sentences. Plain functions before classes, one module
+  before a package.
+- **Rule of three.** Duplicate once, duplicate twice; abstract on the third
+  copy, when the shape of the shared part is clear.
+- **Standard library first.** Python's `sqlite3`, `secrets`, `hashlib`,
+  `csv`, `datetime`, `decimal`, `dataclasses`; the browser's `fetch` and
+  Pointer Events. A new dependency needs the owner's approval and an entry in
+  [decisions.md](decisions.md).
+- **Boring technology.** Prefer tools that are old, documented and widely
+  understood over new and clever ones.
+- **Make it work → make it right → make it fast.** In that order. Measure
+  before optimising; at family scale almost nothing needs it.
+- **Security is not covered by YAGNI.** Authentication on every endpoint,
+  ownership checks, input bounds, secrets out of git, backups — these are
+  built now, even when "nobody would do that".
+- **One rule, one place.** Parsing, categorising, money maths and period
+  boundaries live in `backend/app/services/`; the bot and the web call them,
+  they do not re-implement them.
+
+## Things to avoid
+
+- Layers for their own sake (handler → service → repository → DAO), interfaces
+  or base classes with one implementation, dependency-injection containers,
+  event buses, plugin systems.
+- A `utils/` or `helpers/` package; put a function next to the code that uses
+  it, or in the service it belongs to.
+- Generic "manager" classes, metaclasses, decorators that hide control flow.
+- Building shell commands from strings. If a command is ever needed, pass the
+  arguments as a list (`subprocess.run([...], check=True)`), never `shell=True`.
+- Floats for money; rounding in more than one place (see D-01 / D-25).
+- Catching every exception except at a job or request boundary, and then
+  always `log.exception(...)`.
+- Logging amounts, descriptions, tokens or passwords.
+- Fixing unrelated things "while we're at it" — write them in the known gaps
+  instead.
+
+## Code style
+
+**Python (backend)**
+- PEP 8, type hints on every function signature, `X | None` instead of
+  `Optional[X]`.
+- Endpoints are plain `def` (synchronous); they stay thin: parse input, check
+  ownership, call a service, return a schema.
+- Request/response shapes are Pydantic models in `schemas/`; validate bounds
+  there (`Field(gt=0, le=…)`, `max_length`).
+- Database access with SQLAlchemy 2.0 `select()`; parameters only, never
+  string-built SQL.
+- Service results are `@dataclass`es; services take a `Session` and a
+  `user_id` explicitly.
+- Names say what a thing is (`spent_by_category`, not `data`). Small
+  functions; early returns.
+- Comments explain **why**, not what. New comments in English (D-23).
+
+**TypeScript (web)**
+- Function components and hooks; server state through TanStack Query hooks in
+  `src/lib/queries.ts`; no global state library.
+- All API calls go through `src/lib/api.ts` with relative paths.
+- Styling only through the tokens and classes in `src/styles.css`; no inline
+  colours, no CSS framework.
+- `npm run typecheck` must be clean.
+
+## Testing
+
+Test only logic that is **easy to get wrong and costly when wrong**. No
+coverage target. Tools: `pytest` with FastAPI's `TestClient` (backend), Vitest
+(web, pure logic only). Screens and gestures are checked by hand, end to end,
+following each milestone's "Done when".
+
+Calculations that must have tests, and where they stand today:
+
+| Calculation | Tested today? | Where |
+|---|---|---|
+| Period totals and trend (income / expense, transfers excluded) | Yes | `test_analytics.py`, `test_api.py::test_month_window_consistent_history_vs_analytics` |
+| Account balances (create / edit / delete, transfers, reconcile) | Yes | `test_api.py`, `test_phase6.py`, `test_ocr_account.py` |
+| Budgets: effective budget, derived total, status, rollover, overrides, safe-to-spend with reserved recurring, projections, custom cycle bounds | Yes | `test_budget.py`, `test_phase6.py` |
+| Budget alerts fire once per threshold | Yes | `test_budget.py` |
+| Quick-add amount parsing (suffixes, separators, `kg`, backdating) | Yes | `test_parser.py` |
+| Saving goal contributions and withdrawals | Yes | `test_phase6.py` |
+| Recurring catch-up | Yes | `test_recurring.py` |
+| User isolation | Yes | `test_multiuser.py` |
+| **Rounding** (display, percentages, fractional input) | **Web only** (`format.test.ts`); backend `rupiah()` and percentage rounding are untested |
+| **Currency conversion** | Not applicable — single currency, none exists |
+| **Import deduplication** | Not applicable — no import exists; required before any import is built |
+| **Schema changes on Postgres** (`schema_sync`) | **No** — tests run on SQLite only (gap M5) |
+| **Concurrent balance updates** | **No** (gap M1) |
+
+Run them:
+
+```powershell
+cd backend; .venv\Scripts\python -m pytest -q
+```
+
+```powershell
+cd web; npm run test; npm run typecheck
+```
+
+## Git
+
+- `main` always builds and its tests pass — every push to `main` deploys
+  (D-21).
+- One commit = one change: a feature slice, a fix, or a docs update — not a
+  mix.
+- Short, imperative English messages: `Add /siklus command to the bot`,
+  `Fix CSV formula escaping`. A body only when the why is not obvious.
+- An API change updates `docs/api.md` in the same commit; a design decision
+  adds a `docs/decisions.md` entry in the same commit.
+- Never commit `.env`, databases, receipt photos, build output.

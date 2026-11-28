@@ -15,13 +15,18 @@ from sqlalchemy.orm import Session
 from app.bot import format as fmt
 from app.core.clock import LOCAL_TZ, now_local
 from app.models import Account, Category, Transaction, User
-from app.services.budget import overview, set_budget
+from app.services.budget import (
+    cycle_start_day,
+    overview,
+    set_budget,
+    set_cycle_start_day,
+)
 from app.services.categorizer import learn_from_correction, suggest_category
 from app.services.ledger import apply_balance
 from app.services.money import month_label, rupiah
 from app.services.parser import parse_amount, parse_quick_input
 from app.services.receipts import build_draft, process_receipt
-from app.services.summary import period_summary
+from app.services.summary import period_summary, spending_comparison
 
 # Kode /link berlaku singkat; disimpan di User.settings oleh endpoint web.
 LINK_CODE_TTL = timedelta(minutes=15)
@@ -193,11 +198,26 @@ def _budget_text(db: Session, user_id: int) -> str:
         lines.append(f"Total: {rupiah(ov.total_spent)} / {rupiah(ov.total_budget)} ({pct}%)")
         if ov.safe_to_spend is not None and ov.days_left > 0:
             lines.append(f"Aman jajan <b>{rupiah(ov.safe_to_spend)}</b>/hari ({ov.days_left} hari lagi)")
+        if ov.exhaust_day is not None:
+            lines.append(f"⏳ Dengan laju ini, habis ~tgl {ov.exhaust_day}")
+        if ov.reserved_recurring > 0:
+            lines.append(f"💡 Disisihkan {rupiah(ov.reserved_recurring)} untuk tagihan rutin")
+    elif ov.projected_month_total and ov.projected_month_total > 0:
+        # tak ada budget total → beri insight proyeksi
+        lines.append(f"Proyeksi akhir bulan: <b>{rupiah(ov.projected_month_total)}</b>")
+        if ov.avg_daily_spend is not None:
+            lines.append(f"Rata-rata {rupiah(ov.avg_daily_spend)}/hari")
     budgeted = [c for c in ov.categories if c.budget > 0]
     if budgeted:
         lines.append("")
         for c in budgeted:
-            lines.append(f"{emoji.get(c.status, '🟢')} {c.name}: {rupiah(c.spent)}/{rupiah(c.budget)} ({c.pct}%)")
+            extra = f" · habis ~tgl {c.exhaust_day}" if c.exhaust_day else ""
+            lines.append(
+                f"{emoji.get(c.status, '🟢')} {c.name}: "
+                f"{rupiah(c.spent)}/{rupiah(c.budget)} ({c.pct}%){extra}"
+            )
+        if not ov.total_budget_explicit and ov.unbudgeted_spent > 0:
+            lines.append(f"+ {rupiah(ov.unbudgeted_spent)} di kategori tanpa budget")
     if ov.total_budget is None and not budgeted:
         lines.append("Belum ada budget. Set: <code>/budget makan 900rb</code> atau <code>/budget total 2jt</code>")
     return "\n".join(lines)
@@ -223,6 +243,39 @@ def _handle_budget(arg: str, chat_id, db: Session, tg, user: User) -> None:
         return
     set_budget(db, cat.id, amount, user.id, None)
     tg.send_message(chat_id, f"✅ Budget {cat.name} di-set <b>{rupiah(amount)}</b>/bulan.")
+
+
+def _handle_siklus(arg: str, chat_id, db: Session, tg, user: User) -> None:
+    """Lihat/atur hari mulai siklus budget. `/siklus` lihat, `/siklus 5` set, `/siklus 1` reset."""
+    arg = arg.strip()
+    if not arg:
+        day = cycle_start_day(db, user.id)
+        if day <= 1:
+            tg.send_message(
+                chat_id,
+                "Siklus budget: <b>ikut bulan kalender</b> (mulai tgl 1).\n"
+                "Ubah: <code>/siklus 5</code> → mulai tiap tanggal 5.",
+            )
+        else:
+            tg.send_message(
+                chat_id,
+                f"Siklus budget mulai tiap <b>tanggal {day}</b>.\n"
+                "Kembali ke bulan kalender: <code>/siklus 1</code>.",
+            )
+        return
+    m = re.search(r"\d+", arg)
+    if m is None:
+        tg.send_message(chat_id, "Format: <code>/siklus 5</code> (tanggal 1–28).")
+        return
+    day = int(m.group())
+    if day < 1 or day > 28:
+        tg.send_message(chat_id, "Tanggal siklus harus 1–28 (biar valid tiap bulan).")
+        return
+    set_cycle_start_day(db, user.id, day)
+    if day <= 1:
+        tg.send_message(chat_id, "✅ Siklus budget kembali <b>ikut bulan kalender</b>.")
+    else:
+        tg.send_message(chat_id, f"✅ Siklus budget mulai tiap <b>tanggal {day}</b>.")
 
 
 def _handle_photo(msg: dict, chat_id, db: Session, tg, user: User) -> None:
@@ -294,10 +347,17 @@ def _handle_command(text: str, chat_id, db: Session, tg, user: User) -> None:
     elif cmd == "bulan":
         start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         _, end = _day_bounds(now)
-        tg.send_message(chat_id, fmt.summary_text("Bulan ini", period_summary(db, start, end, user.id)))
+        text = fmt.summary_text("Bulan ini", period_summary(db, start, end, user.id))
+        line = fmt.comparison_line(spending_comparison(db, now.year, now.month, user.id))
+        if line:
+            text += "\n\n" + line
+        tg.send_message(chat_id, text)
     elif cmd == "budget":
         parts = text.split(maxsplit=1)
         _handle_budget(parts[1] if len(parts) > 1 else "", chat_id, db, tg, user)
+    elif cmd == "siklus":
+        parts = text.split(maxsplit=1)
+        _handle_siklus(parts[1] if len(parts) > 1 else "", chat_id, db, tg, user)
     elif cmd == "undo":
         _handle_undo(chat_id, db, tg, user)
     else:
