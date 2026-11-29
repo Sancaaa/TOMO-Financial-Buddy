@@ -37,6 +37,8 @@ export interface Account {
   name: string;
   type: "cash" | "bank" | "ewallet";
   balance: number;
+  // an archived account keeps its history but is left out of the default list and the pickers (D-48)
+  archived: boolean;
 }
 
 // The account inside a transaction: no balance (it is computed per account, D-26).
@@ -45,6 +47,69 @@ export type AccountBrief = Pick<Account, "id" | "name" | "type">;
 export interface NetWorth {
   total: number;
   accounts: Account[];
+}
+
+// One period of an account's spending (the same six cycles for every account).
+export interface AccountTrendEntry {
+  month: string;
+  label: string;
+  expense: number;
+}
+
+// One account in GET /accounts/overview. Every number is the server's (D-48): the web only draws.
+export interface AccountOverviewItem {
+  id: number;
+  name: string;
+  type: Account["type"];
+  archived: boolean;
+  balance: number;
+  income: number;
+  expense: number;
+  net: number;
+  share_pct: number;
+  burn_per_day: number;
+  net_burn_per_day: number;
+  days_left: number | null;
+  trend: AccountTrendEntry[];
+  saldo: number[]; // end-of-day balance per day of the cycle so far
+}
+
+export interface AccountsOverview {
+  month: string;
+  label: string;
+  start: string;
+  end: string;
+  days_elapsed: number;
+  total_balance: number;
+  total_in: number;
+  total_out: number;
+  net: number;
+  periods_with_data: number;
+  accounts: AccountOverviewItem[]; // sorted by spending, most first
+  unassigned: { income: number; expense: number } | null;
+}
+
+export interface PatternCategory {
+  category_id: number | null;
+  name: string;
+  expense: number;
+  share_pct: number;
+}
+
+export interface AccountPattern {
+  account: Account;
+  month: string;
+  label: string;
+  start: string;
+  end: string;
+  weekday: number[]; // Senin .. Minggu
+  cycle_day: number[];
+  top_categories: PatternCategory[];
+  other_categories: { count: number; expense: number };
+  small: { threshold: number; count: number; expense: number; share_pct: number; total_count: number };
+  weeks: { start: string; income: number; expense: number }[];
+  trend: AccountTrendEntry[];
+  saldo: number[];
 }
 
 export interface Transaction {

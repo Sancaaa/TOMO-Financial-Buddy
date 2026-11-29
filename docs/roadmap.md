@@ -1,6 +1,6 @@
 # Roadmap
 
-**Active milestone: M16 — Catat and Riwayat** (started 2026-11-29 on the owner's "lanjut"). M15 is written and waits for the owner's check; M14 is paused with its code written and its server steps open (below). The order is in [pages.md](pages.md), section 11.
+**Active milestone: M17 — Akun** (started 2026-11-30 on the owner's "aman, lanjut"). M15 and M16 are written and wait for the owner's check; M14 is paused with its code written and its server steps open (below). The order is in [pages.md](pages.md), section 11.
 
 Work only on the active milestone (see `CLAUDE.md`). Past milestones were
 reconstructed on 2026-11-28 from the git log, the code and the earlier
@@ -187,7 +187,30 @@ every remaining finding is written down as not applicable.
 
 ---
 
-## M16 — Catat and Riwayat (data quality) · active
+## M17 — Akun · active
+
+From [pages.md](pages.md) sections 3.5, 4 and 11 (A11: charts and numbers, no
+"paling boncos" label). Started 2026-11-30 on the owner's "aman, lanjut", with
+M16 written and waiting for its check. "Change against the usual" on the account
+cards waits for M19, where the usual (pages.md 5.1) is built once for all pages.
+
+- [ ] Archive an account instead of deleting it: history kept, gone from the pickers, still in the net worth; delete only for an account without rows (FR-6.6)
+- [ ] Visible balance adjustment: "Sesuaikan saldo" records an adjustment row that moves the balance but is neither income nor expense (FR-6.7)
+- [ ] `GET /accounts/overview`: per account for the period, in, out, net, share, burn, "habis dalam", 6-period trend, saldo per day; per-account spending adds up to the period total (FR-4.16)
+- [ ] `GET /accounts/{id}/pattern`: per weekday, per day of the cycle, top categories, small expenses, in / out per week (FR-4.16)
+- [ ] Akun page: totals, share-of-spending bars, stacked bars over 6 periods, one card per account sorted by spending (pages.md 3.5)
+- [ ] Account page (`/akun/:id`): saldo line, pattern charts, its rows, actions (adjust, archive, catat, transfer, set as default)
+- [ ] [api.md](api.md) updated; tests for the sums, archive and adjustment
+*All items above written on 2026-11-30 (D-48): `pytest -q` 354 pass and 1 fails (gap O14, before 07:00 WIB only), `npm run typecheck`, `npm run test` (92) and `npm run build` pass for the coordinator; checked by the coordinator in the browser at 1280, 1440 and 375 px on a scratch database (overview sums, account page charts, adjustment row read-only, Riwayat "Penyesuaian" filter). Fixed on the way: the number size `.stat-value.card` collided with the `.card` box and is now `.mid`. Waiting for the owner's check before ticking.*
+- [ ] `pytest -q`, `npm run typecheck`, `npm run test`, `npm run build` pass (owner)
+
+**Done when:** the per-account spending adds up to the period total (tested); an
+archived account leaves the pickers but keeps its history; an adjustment shows
+as its own row and changes the balance but not the period's spending.
+
+---
+
+## M16 — Catat and Riwayat (data quality) · written 2026-11-30, waiting for the owner's check
 
 From [pages.md](pages.md) sections 3.3, 3.4 and 11 (A12). It comes before the
 analysis because per-account numbers are only right when every row is on the

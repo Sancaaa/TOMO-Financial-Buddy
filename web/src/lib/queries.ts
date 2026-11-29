@@ -4,6 +4,8 @@ import { api } from "./api";
 import { txQueryString, type TxFilters } from "./txFilter";
 import type {
   Account,
+  AccountPattern,
+  AccountsOverview,
   AdminUser,
   BudgetOverview,
   Category,
@@ -36,6 +38,33 @@ export function useAccounts() {
   return useQuery({
     queryKey: ["accounts"],
     queryFn: () => api.get<Account[]>("/accounts"),
+  });
+}
+
+// Every account, archived ones last (Akun's "Arsip" section). The key starts with "accounts", so
+// every edit that refreshes the plain list refreshes this too. The pickers use useAccounts()
+// above, which is the active list only: an archived account leaves them without extra code.
+export function useAccountsAll() {
+  return useQuery({
+    queryKey: ["accounts", "all"],
+    queryFn: () => api.get<Account[]>("/accounts?include_archived=true"),
+  });
+}
+
+export function useAccountsOverview(month: string | undefined) {
+  return useQuery({
+    queryKey: ["accounts", "overview", month],
+    queryFn: () => api.get<AccountsOverview>(`/accounts/overview?month=${month}`),
+    enabled: month !== undefined,
+  });
+}
+
+export function useAccountPattern(id: number | null, month: string | undefined, small: number) {
+  return useQuery({
+    queryKey: ["accounts", "pattern", id, month, small],
+    queryFn: () => api.get<AccountPattern>(`/accounts/${id}/pattern?month=${month}&small=${small}`),
+    enabled: id !== null && month !== undefined,
+    placeholderData: keepPreviousData, // changing the threshold keeps the charts on screen
   });
 }
 
@@ -431,29 +460,37 @@ export function useDeleteCategory() {
   });
 }
 
+// Account changes touch the balance, the net worth, the overview and the pattern (all under the
+// "accounts" prefix), and an adjustment or a delete also touches the rows, so refresh it all.
 export function useSaveAccount() {
-  const qc = useQueryClient();
+  const invalidate = useInvalidateData();
   return useMutation({
     mutationFn: ({ id, body }: { id?: number; body: Record<string, unknown> }) =>
       id
         ? api.patch<Account>(`/accounts/${id}`, body)
         : api.post<Account>("/accounts", body),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["accounts"] });
-      qc.invalidateQueries({ queryKey: ["networth"] });
-      qc.invalidateQueries({ queryKey: ["goals"] });
-    },
+    onSuccess: invalidate,
   });
 }
 
 export function useDeleteAccount() {
-  const qc = useQueryClient();
+  const invalidate = useInvalidateData();
   return useMutation({
     mutationFn: (id: number) => api.del(`/accounts/${id}`),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["accounts"] });
-      qc.invalidateQueries({ queryKey: ["networth"] });
-      qc.invalidateQueries({ queryKey: ["goals"] });
-    },
+    onSuccess: invalidate,
+  });
+}
+
+// "Sesuaikan saldo": the balance the person sees on their bank app now. The server records the
+// adjustment row (D-48); the web never works out the difference.
+export function useAdjustAccount() {
+  const invalidate = useInvalidateData();
+  return useMutation({
+    mutationFn: ({ id, balance, note }: { id: number; balance: number; note?: string }) =>
+      api.post<{ account: Account; transaction: Transaction }>(`/accounts/${id}/adjust`, {
+        balance,
+        ...(note ? { note } : {}),
+      }),
+    onSuccess: invalidate,
   });
 }

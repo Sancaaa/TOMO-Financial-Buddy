@@ -35,6 +35,7 @@ from app.services.parser import parse_quick_input
 from app.services.receipts import build_draft, process_receipt
 from app.services.revisions import record_revision
 from app.services.transactions import (
+    ADJUSTMENT_LOCKED,
     TxFilter,
     bulk_change,
     default_account,
@@ -53,6 +54,14 @@ router = APIRouter(
 def _build_checked(db: Session, user: User, item: TransactionCreate) -> Transaction:
     """A Transaction from a create payload, after every id in it is proven to be the caller's."""
     data = item.model_dump()
+    if item.source == "adjustment" and not (
+        item.type == "transfer" and (item.account_id is None) != (item.dest_account_id is None)
+    ):
+        # only undo of a deleted adjustment sends this; anything else would fake one
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Penyesuaian saldo harus berupa transfer dengan satu akun saja",
+        )
     if data.get("occurred_at") is None:
         data["occurred_at"] = now_local()
     _assert_owned(db, Account, data.get("account_id"), user.id, "Akun")
@@ -374,6 +383,8 @@ def update_transaction(
     user: User = Depends(get_current_user),
 ) -> Transaction:
     tx = _get_owned_tx(db, tx_id, user.id)
+    if tx.source == "adjustment":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, ADJUSTMENT_LOCKED)
 
     changes = payload.model_dump(exclude_unset=True)
     _assert_owned(db, Account, changes.get("account_id"), user.id, "Akun")

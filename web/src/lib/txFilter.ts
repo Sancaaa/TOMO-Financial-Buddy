@@ -29,6 +29,7 @@ export const SOURCES = [
   { key: "web", api: "web", label: "Web" },
   { key: "struk", api: "ocr", label: "Struk" },
   { key: "berulang", api: "recurring", label: "Berulang" },
+  { key: "penyesuaian", api: "adjustment", label: "Penyesuaian" },
 ] as const;
 
 export const SORTS: TxSort[] = ["date_desc", "date_asc", "amount_desc", "amount_asc"];

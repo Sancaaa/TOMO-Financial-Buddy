@@ -1,5 +1,6 @@
 import { categoryIcon, Icon } from "./Icon";
 import { SwipeRow, type SwipeAction } from "./SwipeRow";
+import { adjustmentAccountName, adjustmentSign, isAdjustment } from "../lib/accounts";
 import { categoryTone } from "../lib/colors";
 import { dayHeading, dayKey, rupiah } from "../lib/format";
 import { useDeleteTx } from "../lib/useDeleteTx";
@@ -67,7 +68,25 @@ export function TxList({
             ];
 
             let content;
-            if (tx.type === "transfer") {
+            if (isAdjustment(tx)) {
+              // a transfer with one side empty (D-48): one account, a sign, not "A → B"
+              const tone = categoryTone("Lainnya");
+              content = (
+                <div className="tx">
+                  <span className="cat-badge" style={tile(tone.bg, tone.fg)}>
+                    <Icon name="wallet" size={20} />
+                  </span>
+                  <span className="body">
+                    <span className="desc">Penyesuaian saldo</span>
+                    <span className="meta">{adjustmentAccountName(tx)}</span>
+                  </span>
+                  <span className="amt tabular">
+                    {adjustmentSign(tx)}
+                    {rupiah(tx.amount)}
+                  </span>
+                </div>
+              );
+            } else if (tx.type === "transfer") {
               const tone = categoryTone("Lainnya");
               content = (
                 <div className="tx">

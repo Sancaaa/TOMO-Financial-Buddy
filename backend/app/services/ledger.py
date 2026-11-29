@@ -6,18 +6,34 @@ A deleted account's transactions have `account_id` set to NULL by the database, 
 they no longer count toward any balance.
 """
 
+from datetime import datetime
+
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.models import Account, Transaction
 
 
-def account_balances(db: Session, user_id: int, account_id: int | None = None) -> dict[int, int]:
+def account_balances(
+    db: Session, user_id: int, account_id: int | None = None, before: datetime | None = None
+) -> dict[int, int]:
     """Balance of every account of `user_id` (or just `account_id`), in one query.
+
+    With `before`, only rows that happened strictly before that moment count: the balance
+    at the start of a period, which the saldo-per-day line of the Akun pages starts from.
 
     Two correlated sums per account: money on the account's own side (income plus,
     minus expense and transfers out), and transfers that arrive at it.
     """
+    own_side_where = [Transaction.user_id == Account.user_id, Transaction.account_id == Account.id]
+    in_where = [
+        Transaction.user_id == Account.user_id,
+        Transaction.type == "transfer",
+        Transaction.dest_account_id == Account.id,
+    ]
+    if before is not None:
+        own_side_where.append(Transaction.occurred_at < before)
+        in_where.append(Transaction.occurred_at < before)
     own_side = (
         select(
             func.coalesce(
@@ -30,16 +46,12 @@ def account_balances(db: Session, user_id: int, account_id: int | None = None) -
                 0,
             )
         )
-        .where(Transaction.user_id == Account.user_id, Transaction.account_id == Account.id)
+        .where(*own_side_where)
         .scalar_subquery()
     )
     transfers_in = (
         select(func.coalesce(func.sum(Transaction.amount), 0))
-        .where(
-            Transaction.user_id == Account.user_id,
-            Transaction.type == "transfer",
-            Transaction.dest_account_id == Account.id,
-        )
+        .where(*in_where)
         .scalar_subquery()
     )
     stmt = select(Account.id, Account.opening_balance + own_side + transfers_in).where(

@@ -18,6 +18,7 @@ export function BulkBar({
   accounts,
   busy,
   error,
+  hasAdjustment = false,
   onCategory,
   onAccount,
   onDelete,
@@ -28,6 +29,8 @@ export function BulkBar({
   accounts: Account[];
   busy: boolean;
   error: string;
+  /** an adjustment row is selected: the API refuses to change it, so only "Hapus" stays on */
+  hasAdjustment?: boolean;
   onCategory: (id: number | null) => Promise<void>;
   onAccount: (id: number) => Promise<void>;
   onDelete: () => Promise<void>;
@@ -39,10 +42,13 @@ export function BulkBar({
   return (
     <div className="bulkbar" role="region" aria-label="Aksi untuk transaksi terpilih">
       <strong>{count} dipilih</strong>
-      <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setPicker("category")}>Ubah kategori</button>
-      <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setPicker("account")}>Ubah akun</button>
+      <button type="button" className="btn btn-sm" disabled={busy || hasAdjustment} onClick={() => setPicker("category")}>Ubah kategori</button>
+      <button type="button" className="btn btn-sm" disabled={busy || hasAdjustment} onClick={() => setPicker("account")}>Ubah akun</button>
       <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={() => setPicker("delete")}>Hapus</button>
       <button type="button" className="btn btn-sm btn-ghost" onClick={onCancel}>Batal</button>
+      {hasAdjustment && (
+        <span className="hint bulkbar-err">Penyesuaian saldo tidak bisa diubah. Lepas centangnya untuk mengubah kategori atau akun; menghapus tetap bisa.</span>
+      )}
       {error && <span className="err bulkbar-err" role="alert">{error}</span>}
 
       {picker === "category" && (

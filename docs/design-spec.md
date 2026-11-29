@@ -299,7 +299,7 @@ di bawah tidak perlu 4,5:1; yang dihitung adalah teks.
 
 **Teks angka (`.stat`)**
 - Setiap blok angka: label (13px, `--text-3`) di atas, nilai, lalu paling banyak SATU caption (13px, `--text-2`) hanya kalau menambah sesuatu. Angka tidak pernah tampil tanpa label.
-- Tiga ukuran nilai: `.stat-value.hero` (Fraunces, satu per area halaman, 32/38 mobile dan sampai 40/44 desktop), `.card` (22/28), `.row` (18/24). Satuan seperti "/hari" memakai `.stat-unit` di dalam nilai.
+- Tiga ukuran nilai: `.stat-value.hero` (Fraunces, satu per area halaman, 32/38 mobile dan sampai 40/44 desktop), `.mid` (22/28; bukan `.card`, itu kelas kotak), `.row` (18/24). Satuan seperti "/hari" memakai `.stat-unit` di dalam nilai.
 - Tidak ada teks kecil yang menggantung. Contoh: "Perkiraan total akhir periode" (label), `Rp1.020.000` (hero), "Dari rata-rata Rp34.000 per hari." (caption).
 
 **Grid kartu**
@@ -308,6 +308,11 @@ di bawah tidak perlu 4,5:1; yang dihitung adalah teks.
 
 **Low-data (`LowData`)**
 - Blok yang butuh lebih banyak periode daripada yang ada menampilkan bayangan bentuk aslinya (abu muda, dekoratif), satu kalimat ("Muncul setelah 2 periode data, kamu baru punya 1."), dan satu aksi kalau ada. Tidak pernah grafik kosong atau deretan nol. Lihat bagian 11.
+
+**Grafik halaman Akun (M17, `components/AccountCharts.tsx`)**
+- Semua digambar tangan (SVG/CSS), tanpa library. Warna hanya lewat token `--chart-1…8` dan `--chart-other`; satu akun = satu warna tetap menurut urutan id (bukan urutan pengeluaran, yang berubah tiap periode), dan nama akun selalu tertulis di samping tanda warnanya. Pengeluaran tanpa akun = `--chart-other`.
+- Batang porsi (`ShareBars`): nama, jumlah, persen dari server; panjang batang dibanding baris terbesar. Batang bertumpuk (`StackedBars`): satu batang per periode, satu segmen per akun; tidak ada total di atas batang (itu penjumlahan di browser), tooltip tiap segmen berisi akun, periode, jumlah. Garis saldo (`LineChart`) dan sparkline: titik per hari, garis nol putus-putus bila saldo melewati 0. Batang pola (`ValueBars`): satu seri netral `--series-expense`, bukan merah.
+- Geometri (skala terhadap nilai terbesar) ada di `lib/chartGeom.ts` dan diuji; tidak ada angka hasil hitungan yang ditampilkan.
 
 ## 9. Maskot dan cuteness
 

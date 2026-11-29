@@ -1322,3 +1322,43 @@ because a half-applied change to 30 rows cannot be explained or undone
 revisions stay under the old ids. The settings JSON can hold an id of an account
 that was deleted; the fallback hides it, nothing cleans it up. Gap U5 is closed:
 Riwayat can show all time again.
+
+### D-48 — M17: archive instead of delete, adjustments as one-sided transfers, per-account numbers on the server · accepted · 2026-11-30
+
+**What.**
+- An account is **archived** (`accounts.archived_at`, migration 0006) instead of
+  deleted: it leaves `GET /accounts` and the pickers, keeps its rows and history,
+  and still counts in the net worth. `DELETE` is allowed only for an account with
+  no transactions (409 otherwise). The default account skips archived accounts.
+- A **balance adjustment** is a transfer with one side empty and
+  `source = "adjustment"`: up = money arriving from outside, down = money leaving
+  to outside. `POST /accounts/{id}/adjust`, and `PATCH /accounts/{id}` with a
+  `balance`, both record such a row; the opening balance no longer moves silently.
+  Adjustment rows can be deleted but not edited.
+- `GET /accounts/overview` and `GET /accounts/{id}/pattern` return every number of
+  pages.md section 4 (in, out, net, share, burn, "habis dalam", trend, saldo per
+  day, weekday, day of cycle, top categories, small expenses) computed in
+  `services/`. Expenses without an account are returned as `unassigned`, so the
+  per-account spending adds up to the period total.
+- "Change against the usual" on the account cards waits for M19.
+
+**Why.** Deleting an account set its rows' `account_id` to NULL, which broke the
+per-account totals the owner asked for *(confirmed: pages.md 3.5, FR-6.6)*.
+Editing a balance moved the opening balance with no trace *(confirmed: FR-6.7)*.
+A one-sided transfer reuses the ledger as it is, and every income and expense sum
+already leaves transfers out, so an adjustment cannot leak into spending, budgets
+or analytics *(inferred)*. The usual (pages.md 5.1) is needed by Beranda, Akun and
+Analitik; building it once in M19 avoids two versions *(inferred)*.
+
+**Rejected.**
+- An income or expense row with category "Penyesuaian" (as pages.md 3.5 first
+  said): every sum in budgets, analytics, digests and alerts would need an
+  exception, and one forgotten place gives wrong numbers.
+- A new transaction type `adjustment`: a signed amount, or a direction column,
+  and a change to the ledger and to every `type` check.
+- Blocking new rows on an archived account in the API: undo of a bulk delete
+  (D-47) would fail for rows of an account archived in between.
+
+**Consequence.** A transfer with an empty side now means either an adjustment or
+a row of an account deleted before M17; `source` tells them apart. The web shows
+adjustment rows as "Penyesuaian saldo", not as a transfer between two accounts.

@@ -237,12 +237,18 @@ def test_net_worth_is_sum_of_computed_balances(auth_client):
     assert auth_client.get("/accounts/net-worth").json()["total"] == 550000
 
 
-def test_deleted_account_transactions_stop_counting(auth_client):
+def test_deleted_account_transactions_stop_counting(auth_client, db):
     bank = auth_client.post("/accounts", json={"name": "Bank", "type": "bank", "balance": 100000}).json()["id"]
     cash = _accounts_by_name(auth_client)["Cash"]["id"]
     auth_client.post("/transactions/transfer", json={"amount": 40000, "account_id": cash, "dest_account_id": bank})
     assert _balance(auth_client, "Cash") == -40000
-    assert auth_client.delete(f"/accounts/{bank}").status_code == 204
+    # The API refuses to delete an account that has rows (M17, 409), so the database rule
+    # (ON DELETE SET NULL) is exercised directly.
+    assert auth_client.delete(f"/accounts/{bank}").status_code == 409
+    from app.models import Account
+
+    db.delete(db.get(Account, bank))
+    db.commit()
     # the transfer's dest was nulled by the database; Cash still shows its own outflow
     assert _balance(auth_client, "Cash") == -40000
     assert auth_client.get("/accounts/net-worth").json()["total"] == -40000

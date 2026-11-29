@@ -2,7 +2,8 @@ import { useState } from "react";
 import { CategoryPicker } from "./CategoryPicker";
 import { ConfirmButton } from "./ConfirmSheet";
 import { receiptImageUrl } from "../lib/api";
-import { dateInput } from "../lib/format";
+import { adjustmentAccountName, adjustmentDirection, isAdjustment } from "../lib/accounts";
+import { dateInput, dateLabel, rupiah } from "../lib/format";
 import { describeRevision } from "../lib/revisions";
 import { useAccounts, useCategories, useRevisions, useUpdateTransaction } from "../lib/queries";
 import { useDeleteTx } from "../lib/useDeleteTx";
@@ -15,6 +16,53 @@ import type { Transaction } from "../lib/types";
  * transaction id so a new selection starts from that row's values.
  */
 export function TxEditForm({ tx, onDone }: { tx: Transaction; onDone: () => void }) {
+  // the API refuses to edit an adjustment (D-48), so it gets a read-only view with "Hapus" only
+  return isAdjustment(tx) ? <AdjustmentDetail tx={tx} onDone={onDone} /> : <RowEditor tx={tx} onDone={onDone} />;
+}
+
+function AdjustmentDetail({ tx, onDone }: { tx: Transaction; onDone: () => void }) {
+  const deleteTx = useDeleteTx();
+  const up = adjustmentDirection(tx) === "up";
+  return (
+    <>
+      <div className="stat">
+        <span className="stat-label">Penyesuaian saldo</span>
+        <span className="stat-value mid tabular">
+          {up ? "+" : "−"}
+          {rupiah(tx.amount)}
+        </span>
+        <span className="stat-caption">{up ? "Saldo naik" : "Saldo turun"} di {adjustmentAccountName(tx)}</span>
+      </div>
+      <div className="stat">
+        <span className="stat-label">Tanggal</span>
+        <span className="stat-value row">{dateLabel(tx.occurred_at)}</span>
+      </div>
+      {tx.note && (
+        <div className="stat">
+          <span className="stat-label">Catatan</span>
+          <span className="stat-caption">{tx.note}</span>
+        </div>
+      )}
+      <p className="hint">
+        Penyesuaian tidak bisa diubah, dan tidak dihitung sebagai pemasukan atau pengeluaran. Hapus lalu sesuaikan lagi kalau angkanya keliru.
+      </p>
+      <ConfirmButton
+        className="btn btn-danger btn-block"
+        title="Hapus penyesuaian?"
+        message="Saldo akun kembali seperti sebelum penyesuaian ini. Kamu masih bisa mengurungkannya selama 5 detik setelahnya."
+        confirmLabel="Hapus"
+        onConfirm={async () => {
+          await deleteTx(tx);
+          onDone();
+        }}
+      >
+        Hapus penyesuaian
+      </ConfirmButton>
+    </>
+  );
+}
+
+function RowEditor({ tx, onDone }: { tx: Transaction; onDone: () => void }) {
   const { data: categories } = useCategories();
   const { data: accounts } = useAccounts();
   const update = useUpdateTransaction();
@@ -104,6 +152,10 @@ export function TxEditForm({ tx, onDone }: { tx: Transaction; onDone: () => void
               {a.name}
             </option>
           ))}
+          {/* the row's own account may be archived: it is not in the picker list, but it must still show */}
+          {tx.account && !(accounts ?? []).some((a) => a.id === tx.account!.id) && (
+            <option value={tx.account.id}>{tx.account.name} (diarsipkan)</option>
+          )}
         </select>
         {transfer && tx.dest_account && <span className="hint">Tujuan: {tx.dest_account.name}</span>}
         <span className="hint">Kalau akunnya diubah, saldo akun lama dikembalikan dan saldo akun baru berkurang.</span>

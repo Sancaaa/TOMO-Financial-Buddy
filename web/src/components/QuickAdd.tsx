@@ -24,7 +24,14 @@ let chosenAccountId: number | null = null;
  * `preset` lets the page put text in the box and focus it (e.g. "gaji " for income); a new
  * `id` means "do it again".
  */
-export function QuickAdd({ preset }: { preset?: { id: number; text: string } }) {
+export function QuickAdd({
+  preset,
+  accountPreset = null,
+}: {
+  preset?: { id: number; text: string };
+  /** an account from the link (/catat?akun=…, "Catat di akun ini"): chosen like a tap on the chip */
+  accountPreset?: number | null;
+}) {
   const quick = useQuickAdd();
   const del = useDeleteTransaction();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -47,6 +54,12 @@ export function QuickAdd({ preset }: { preset?: { id: number; text: string } }) 
     setPicking(false);
     inputRef.current?.focus();
   }
+
+  useEffect(() => {
+    if (accountPreset === null) return;
+    chosenAccountId = accountPreset;
+    setChosenState(accountPreset);
+  }, [accountPreset]);
 
   useEffect(() => {
     if (!preset) return;

@@ -1,3 +1,4 @@
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -17,6 +18,16 @@ class AccountUpdate(BaseModel):
     type: Literal["cash", "bank", "ewallet"] | None = None
     # The balance the user wants to see now; the server derives the opening balance.
     balance: SignedAmount | None = None
+    # true archives (history kept, gone from the pickers), false brings it back (FR-6.6)
+    archived: bool | None = None
+
+
+class AccountAdjust(BaseModel):
+    """"Sesuaikan saldo": the balance the user wants to see now (FR-6.7)."""
+
+    balance: SignedAmount
+    note: str | None = Field(default=None, max_length=2000)
+    occurred_at: datetime | None = None
 
 
 class AccountBrief(BaseModel):
@@ -31,6 +42,7 @@ class AccountBrief(BaseModel):
 
 class AccountOut(AccountBrief):
     balance: int  # computed from transactions (services/ledger.py), never stored
+    archived: bool = False
 
 
 class NetWorthOut(BaseModel):
@@ -42,3 +54,90 @@ class NetWorthOut(BaseModel):
 
 class DefaultAccountIn(BaseModel):
     account_id: int
+
+
+class TrendEntry(BaseModel):
+    month: str
+    label: str
+    expense: int
+
+
+class AccountOverview(BaseModel):
+    id: int
+    name: str
+    type: str
+    archived: bool
+    balance: int
+    income: int
+    expense: int
+    net: int
+    share_pct: int
+    burn_per_day: int
+    net_burn_per_day: int
+    days_left: int | None
+    trend: list[TrendEntry]
+    saldo: list[int]
+
+
+class Unassigned(BaseModel):
+    """Rows with no account (a deleted account leaves them so), kept so the sums add up."""
+
+    income: int
+    expense: int
+
+
+class OverviewOut(BaseModel):
+    month: str
+    label: str
+    start: date
+    end: date
+    days_elapsed: int
+    total_balance: int
+    total_in: int
+    total_out: int
+    net: int
+    periods_with_data: int
+    accounts: list[AccountOverview]
+    unassigned: Unassigned | None
+
+
+class PatternCategory(BaseModel):
+    category_id: int | None
+    name: str
+    expense: int
+    share_pct: int
+
+
+class OtherCategories(BaseModel):
+    count: int
+    expense: int
+
+
+class SmallExpenses(BaseModel):
+    threshold: int
+    count: int
+    expense: int
+    share_pct: int
+    total_count: int
+
+
+class WeekTotal(BaseModel):
+    start: date
+    income: int
+    expense: int
+
+
+class PatternOut(BaseModel):
+    account: AccountOut
+    month: str
+    label: str
+    start: date
+    end: date
+    weekday: list[int]  # Senin..Minggu
+    cycle_day: list[int]
+    top_categories: list[PatternCategory]
+    other_categories: OtherCategories
+    small: SmallExpenses
+    weeks: list[WeekTotal]
+    trend: list[TrendEntry]
+    saldo: list[int]

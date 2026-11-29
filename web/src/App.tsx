@@ -7,6 +7,7 @@ import { History } from "./pages/History";
 import { Add } from "./pages/Add";
 import { Analytics } from "./pages/Analytics";
 import { Accounts } from "./pages/Accounts";
+import { AccountDetail } from "./pages/AccountDetail";
 import { Plan } from "./pages/Plan";
 import { Settings } from "./pages/Settings";
 import { Admin } from "./pages/Admin";
@@ -35,6 +36,7 @@ export function App() {
         <Route path="/riwayat" element={<History />} />
         <Route path="/catat" element={<Add />} />
         <Route path="/akun" element={<Accounts />} />
+        <Route path="/akun/:id" element={<AccountDetail />} />
         <Route path="/rencana" element={<Plan />} />
         <Route path="/analitik" element={<Analytics />} />
         <Route path="/pengaturan" element={<Settings />} />

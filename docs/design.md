@@ -123,7 +123,7 @@ states use the same strip.
 **Text system** (`.stat`, pages.md 8.1). Every number block is a label (13 px, `--text-3`),
 then the value, then at most one caption (13 px, `--text-2`) that only appears when it adds
 something. Classes: `.stat`, `.stat-label`, `.stat-value` with `.hero` (Fraunces, 32/38 on
-mobile, up to 40/44 on desktop), `.card` (22/28) or `.row` (18/24), `.income` for a
+mobile, up to 40/44 on desktop), `.mid` (22/28; not `.card`, the box class) or `.row` (18/24), `.income` for a
 positive amount, `.stat-unit` for "/hari", `.stat-caption`, and `.stat-row` for two stats
 side by side under a rule. They are used on the Beranda cards, the mobile `SummaryStrip`,
 the `ContextStrip`, the sidebar saldo, Akun and Rencana's budget card. The old

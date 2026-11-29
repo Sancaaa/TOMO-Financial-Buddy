@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { adjustmentAccountName, adjustmentSign, isAdjustment } from "../lib/accounts";
 import { dateLabel, rupiah, timeLabel } from "../lib/format";
 import { SOURCES, type TxSort } from "../lib/txFilter";
 import type { Transaction } from "../lib/types";
@@ -92,6 +93,7 @@ export function TxTable({
               </tr>
             ))}
           {items.map((tx) => {
+            const adjust = isAdjustment(tx);
             const transfer = tx.type === "transfer";
             const income = tx.type === "income";
             return (
@@ -120,16 +122,20 @@ export function TxTable({
                   {dateLabel(tx.occurred_at)} <span className="hint">{timeLabel(tx.occurred_at)}</span>
                 </td>
                 <td className="cell-title" title={tx.note ?? undefined}>
-                  {transfer ? "Transfer" : tx.description || tx.category?.name || (income ? "Pemasukan" : "Lainnya")}
+                  {adjust ? "Penyesuaian saldo" : transfer ? "Transfer" : tx.description || tx.category?.name || (income ? "Pemasukan" : "Lainnya")}
                   {tx.note && <span className="hint"> · ada catatan</span>}
                 </td>
                 <td>{transfer ? "—" : tx.category?.name ?? "—"}</td>
                 <td className="nowrap">
-                  {transfer ? `${tx.account?.name ?? "?"} → ${tx.dest_account?.name ?? "?"}` : tx.account?.name ?? "—"}
+                  {adjust
+                    ? adjustmentAccountName(tx)
+                    : transfer
+                      ? `${tx.account?.name ?? "?"} → ${tx.dest_account?.name ?? "?"}`
+                      : tx.account?.name ?? "—"}
                 </td>
                 <td>{SOURCE_LABEL[tx.source] ?? tx.source}</td>
                 <td className={"num tabular " + (income ? "inc" : "")}>
-                  {income ? "+" : ""}
+                  {income ? "+" : adjustmentSign(tx)}
                   {plain(tx.amount)}
                 </td>
               </tr>

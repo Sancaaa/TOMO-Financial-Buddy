@@ -94,6 +94,10 @@ describe("filterToApi", () => {
     const api = filterToApi({ ...EMPTY_FILTER, sources: ["bot", "struk"], categoryIds: [1, 4] }, "2026-11");
     expect(api).toMatchObject({ month: "2026-11", source: ["telegram", "ocr"], category_id: [1, 4], sort: "date_desc" });
   });
+  it("knows the adjustment source (M17): URL penyesuaian, API adjustment", () => {
+    expect(parseFilter(new URLSearchParams("sumber=penyesuaian")).sources).toEqual(["penyesuaian"]);
+    expect(filterToApi({ ...EMPTY_FILTER, sources: ["penyesuaian"] }, "2026-11").source).toEqual(["adjustment"]);
+  });
   it("sends a range or nothing, never month with from/to", () => {
     expect(filterToApi({ ...EMPTY_FILTER, scope: "range", from: "2026-08-01" }, "2026-11")).toEqual({
       from: "2026-08-01",

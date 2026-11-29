@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { BatchAdd } from "../components/BatchAdd";
 import { CategoryPicker } from "../components/CategoryPicker";
 import { Icon } from "../components/Icon";
@@ -7,6 +8,7 @@ import { QuickAdd } from "../components/QuickAdd";
 import { TxEditSheet } from "../components/TxEditSheet";
 import { TxList } from "../components/TxList";
 import { useToast } from "../components/Toast";
+import { parseCatatParams, type CatatParams } from "../lib/accounts";
 import { rupiah, todayInput } from "../lib/format";
 import {
   useAccounts,
@@ -31,7 +33,16 @@ function useSaved() {
 }
 
 export function Add() {
-  const [picked, setMode] = useState<Mode>("quick");
+  // Links from the account page (/catat?akun=2, /catat?tab=transfer&dari=2) say which tab and
+  // which account to start with; the values are read once here and checked in parseCatatParams.
+  const [search] = useSearchParams();
+  const link = parseCatatParams(search);
+  const [picked, setMode] = useState<Mode>(link.tab ?? "quick");
+  const linkKey = search.toString();
+  useEffect(() => {
+    if (link.tab) setMode(link.tab);
+    // only when the link itself changes, not on every render
+  }, [linkKey]);
   // Catat banyak is a table: it is offered where the table fits (pages.md 3.4), as a fifth tab.
   const wide = useMediaQuery("(min-width: 1280px)");
   const mode: Mode = picked === "batch" && !wide ? "quick" : picked;
@@ -52,10 +63,10 @@ export function Add() {
 
       <div className="cols">
         <div className="col">
-          {mode === "quick" && <QuickAdd />}
-          {mode === "form" && <FormMode />}
+          {mode === "quick" && <QuickAdd accountPreset={link.accountId} />}
+          {mode === "form" && <FormMode link={link} />}
           {mode === "ocr" && <OcrMode />}
-          {mode === "transfer" && <TransferMode />}
+          {mode === "transfer" && <TransferMode link={link} />}
           {mode === "batch" && <BatchAdd />}
         </div>
         <div className="col">
@@ -71,7 +82,7 @@ export function Add() {
   );
 }
 
-function FormMode() {
+function FormMode({ link }: { link: CatatParams }) {
   const { data: categories } = useCategories();
   const { data: accounts } = useAccounts();
   const create = useCreateTransaction();
@@ -80,7 +91,7 @@ function FormMode() {
   const [type, setType] = useState<"expense" | "income">("expense");
   const [amount, setAmount] = useState("");
   const [categoryId, setCategoryId] = useState<number | null>(null);
-  const [accountId, setAccountId] = useState("");
+  const [accountId, setAccountId] = useState(link.accountId ? String(link.accountId) : "");
   const [date, setDate] = useState(todayInput());
   const [description, setDescription] = useState("");
   const [note, setNote] = useState("");
@@ -262,12 +273,12 @@ function OcrMode() {
   );
 }
 
-function TransferMode() {
+function TransferMode({ link }: { link: CatatParams }) {
   const { data: accounts } = useAccounts();
   const transfer = useTransfer();
   const saved = useSaved();
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [from, setFrom] = useState(link.from ? String(link.from) : "");
+  const [to, setTo] = useState(link.to ? String(link.to) : "");
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
   const [note, setNote] = useState("");

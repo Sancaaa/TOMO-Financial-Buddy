@@ -88,7 +88,7 @@ export function Analytics() {
               // Sign and words, no colour: spending going up is not an alarm (pages.md 8.3)
               <div className="stat">
                 <div className="stat-label">Pengeluaran periode ini</div>
-                <div className="stat-value card">
+                <div className="stat-value mid">
                   {cmp.up ? "+" : "−"}{Math.abs(cmp.pct)}%
                 </div>
                 <div className="stat-caption">

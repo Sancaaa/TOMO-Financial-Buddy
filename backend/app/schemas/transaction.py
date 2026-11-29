@@ -3,13 +3,15 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.schemas.account import AccountBrief
+from app.schemas.account import AccountBrief, AccountOut
 from app.schemas.category import CategoryOut
 from app.services.money import Amount
 
 
 # Every value some code path writes: the web, the bot, OCR, the scheduler, CSV import.
-Source = Literal["web", "telegram", "ocr", "recurring", "import"]
+# "adjustment" is a one-sided transfer made by "Sesuaikan saldo" (M17): it moves a balance
+# but is neither income nor expense.
+Source = Literal["web", "telegram", "ocr", "recurring", "import", "adjustment"]
 SortKey = Literal["date_desc", "date_asc", "amount_desc", "amount_asc"]
 
 
@@ -67,6 +69,13 @@ class TransactionOut(BaseModel):
     dest_account: AccountBrief | None = None
 
     model_config = {"from_attributes": True}
+
+
+class AdjustOut(BaseModel):
+    """Result of POST /accounts/{id}/adjust: the account as it is now and the row made."""
+
+    account: AccountOut
+    transaction: TransactionOut
 
 
 class TransactionList(BaseModel):

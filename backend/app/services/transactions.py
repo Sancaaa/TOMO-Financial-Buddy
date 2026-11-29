@@ -23,16 +23,19 @@ from app.services.revisions import record_revision
 def default_account(db: Session, user: User) -> Account | None:
     """The account quick add, the bot and OCR use when none is named.
 
-    The chosen one if it still exists and is the user's; otherwise the first account
-    (what the app did before the choice existed); otherwise None.
+    The chosen one if it still exists, is the user's and is not archived; otherwise the
+    first active account (what the app did before the choice existed); otherwise None.
+    An archived account is out of the pickers (M17), so it can never be the default.
     """
     chosen = (user.settings or {}).get("default_account_id")
     if isinstance(chosen, int):
         account = db.get(Account, chosen)
-        if account is not None and account.user_id == user.id:
+        if account is not None and account.user_id == user.id and account.archived_at is None:
             return account
     return db.scalars(
-        select(Account).where(Account.user_id == user.id).order_by(Account.id)
+        select(Account)
+        .where(Account.user_id == user.id, Account.archived_at.is_(None))
+        .order_by(Account.id)
     ).first()
 
 
@@ -40,6 +43,8 @@ def set_default_account(db: Session, user: User, account_id: int) -> None:
     account = db.get(Account, account_id)
     if account is None or account.user_id != user.id:
         raise ValueError("Akun tidak ditemukan")
+    if account.archived_at is not None:
+        raise ValueError("Akun ini sudah diarsipkan")
     s = dict(user.settings or {})  # a copy, or SQLAlchemy does not see the JSON change
     s["default_account_id"] = account.id
     user.settings = s
@@ -178,6 +183,11 @@ def list_revisions(db: Session, user: User, tx_id: int) -> list[dict]:
     ]
 
 
+# An adjustment row is computed from the balance at the moment it was made, so editing
+# it would silently break that balance; delete it and adjust again (M17).
+ADJUSTMENT_LOCKED = "Penyesuaian saldo tidak bisa diubah. Hapus lalu sesuaikan lagi ya."
+
+
 # --- bulk change --------------------------------------------------------------
 
 def _owned(db: Session, model, obj_id: int, user: User, label: str):
@@ -203,6 +213,8 @@ def bulk_change(
     )
     if len(rows) != len(set(ids)):
         raise LookupError("Transaksi tidak ditemukan")  # one foreign id: nothing changes
+    if action != "delete" and any(tx.source == "adjustment" for tx in rows):
+        raise ValueError(ADJUSTMENT_LOCKED)  # deleting one stays allowed
 
     category = None
     if action == "set_category":

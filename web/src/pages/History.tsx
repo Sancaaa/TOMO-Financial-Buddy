@@ -11,6 +11,7 @@ import { TxEditSheet } from "../components/TxEditSheet";
 import { TxList } from "../components/TxList";
 import { MAX_SELECT, TxTable } from "../components/TxTable";
 import { downloadCsv } from "../lib/api";
+import { isAdjustment } from "../lib/accounts";
 import { rangeLabel, rupiah, rupiahSigned } from "../lib/format";
 import { usePeriod } from "../lib/period";
 import { useAccounts, useCategories, useTransactionPages } from "../lib/queries";
@@ -153,6 +154,7 @@ export function History() {
           accounts={accounts ?? []}
           busy={busy}
           error={bulkErr}
+          hasAdjustment={rowsChecked.some(isAdjustment)}
           onCategory={(id) => run(() => bulk.setCategory(rowsChecked, id))}
           onAccount={(id) => run(() => bulk.setAccount(rowsChecked, id))}
           onDelete={() => run(() => bulk.remove(rowsChecked))}

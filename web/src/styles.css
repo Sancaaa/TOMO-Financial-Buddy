@@ -366,7 +366,7 @@ a { color: var(--tomato-700); text-decoration: none; }
 }
 /* 40px where the card is wide; smaller in a narrow card so "−Rp5.000.000" stays on one line */
 @media (min-width: 768px) { .stat-value.hero { font-size: clamp(30px, 2.7vw, 40px); line-height: 44px; } }
-.stat-value.card { font-size: 22px; line-height: 28px; }
+.stat-value.mid { font-size: 22px; line-height: 28px; } /* not "card": that is the box class */
 .stat-value.row { font-size: 18px; line-height: 24px; }
 .stat-value.income { color: var(--income); }
 .stat-unit { font-family: var(--ff-sans); font-size: 15px; font-weight: 500; color: var(--text-2); margin-left: var(--s-1); }
@@ -842,3 +842,32 @@ a { color: var(--tomato-700); text-decoration: none; }
 .cell-input.num { text-align: right; font-variant-numeric: lining-nums tabular-nums; min-width: 96px; }
 .cell-input:focus { outline: 2px solid var(--tomato-500); outline-offset: 1px; }
 .batch-table .btn { min-height: 36px; }
+
+/* --- Akun and the account page (M17): share bars, account cards, actions --- */
+.sharebars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+.sharebar { display: flex; flex-direction: column; gap: 6px; color: inherit; text-decoration: none; border-radius: var(--r-sm); }
+a.sharebar:hover .sharebar-name { color: var(--tomato-700); }
+.sharebar-line { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-3); font-size: 14px; line-height: 20px; }
+.sharebar-name { color: var(--text); font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.sharebar-val { color: var(--text); white-space: nowrap; }
+.sharebar-pct { color: var(--text-2); }
+.sharebar-track { display: block; height: 10px; border-radius: var(--r-pill); background: var(--surface-sunken); overflow: hidden; }
+.sharebar-fill { display: block; height: 100%; border-radius: var(--r-pill); }
+.legend-wrap { flex-wrap: wrap; row-gap: var(--s-1); }
+
+.acc-card { color: inherit; text-decoration: none; gap: var(--s-3); }
+a.acc-card:hover { box-shadow: var(--shadow-2); }
+.acc-card .between { align-items: flex-start; }
+.acc-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--border); }
+.acc-compact .acc-right { text-align: right; }
+.sparkline { flex: none; max-width: 40%; height: auto; }
+
+.backlink { font-size: 14px; margin: 0 0 var(--s-3); }
+.acc-head { display: flex; flex-direction: column; gap: var(--s-4); margin-bottom: var(--s-4); }
+.acc-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.acc-actions .btn { min-height: 44px; }
+.arsip { margin-top: var(--s-4); }
+.arsip summary, .pola summary { cursor: pointer; margin-bottom: 0; }
+.arsip[open] summary, .pola[open] summary { margin-bottom: var(--s-3); }
+.pola .card-grid { margin-top: var(--s-2); }
+.tx.static a.body { color: inherit; text-decoration: none; }
