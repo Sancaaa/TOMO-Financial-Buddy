@@ -14,7 +14,7 @@ export type IconName =
   | "wallet" | "award" | "briefcase"
   // aksi / status
   | "camera" | "check" | "target" | "trophy" | "close" | "trash"
-  | "arrow-up" | "arrow-down" | "chevron-left" | "chevron-right" | "swap" | "refresh" | "tag" | "spark" | "alert";
+  | "arrow-up" | "arrow-down" | "chevron-left" | "chevron-right" | "swap" | "refresh" | "tag" | "spark" | "alert" | "bell";
 
 const P: Record<IconName, ReactNode> = {
   home: <><path d="M4 11.5 12 4l8 7.5" /><path d="M6 10v9h12v-9" /></>,
@@ -55,6 +55,7 @@ const P: Record<IconName, ReactNode> = {
   refresh: <><path d="M20 11a8 8 0 0 0-13.7-5.2L4 8M4 4v4h4" /><path d="M4 13a8 8 0 0 0 13.7 5.2L20 16M20 20v-4h-4" /></>,
   tag: <><path d="M4 12.5V5.5A1.5 1.5 0 0 1 5.5 4h7l7.5 7.5-8 8L4 12.5Z" /><circle cx="8.2" cy="8.2" r="1.3" fill="currentColor" stroke="none" /></>,
   spark: <path d="M12 3.5c.6 4.4 1.6 5.4 6 6-4.4.6-5.4 1.6-6 6-.6-4.4-1.6-5.4-6-6 4.4-.6 5.4-1.6 6-6Z" />,
+  bell: <><path d="M6 10a6 6 0 0 1 12 0c0 4 1.5 5.5 2 6H4c.5-.5 2-2 2-6Z" /><path d="M9.5 19a2.5 2.5 0 0 0 5 0" /></>,
 };
 
 export function Icon({

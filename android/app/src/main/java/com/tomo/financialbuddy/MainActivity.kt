@@ -144,17 +144,16 @@ class MainActivity : AppCompatActivity() {
                 view: WebView?,
                 request: WebResourceRequest?
             ): Boolean {
-                val url = request?.url?.toString() ?: return false
-                
-                // Keep navigation within the app for the main domain
-                return if (url.contains("tomo.sanca.site")) {
+                val uri = request?.url ?: return false
+                // Exact host + https check (S11): rejects https://evil.example/?tomo.sanca.site
+                return if (uri.scheme == "https" && uri.host.equals("tomo.sanca.site", ignoreCase = true)) {
                     false // Let WebView handle it
                 } else {
                     // Open external links in browser
                     try {
                         val intent = android.content.Intent(
                             android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse(url)
+                            uri
                         )
                         startActivity(intent)
                     } catch (e: Exception) {

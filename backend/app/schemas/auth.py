@@ -1,14 +1,24 @@
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 
 class LoginRequest(BaseModel):
-    username: str
-    password: str
+    username: str = Field(max_length=50)
+    password: str = Field(max_length=200)
 
 
 class PasswordChange(BaseModel):
-    old_password: str
-    new_password: str = Field(min_length=8)
+    old_password: str = Field(max_length=200)
+    new_password: str = Field(min_length=8, max_length=200)
+
+
+class SessionOut(BaseModel):
+    id: str
+    created_at: datetime
+    expires_at: datetime
+    user_agent: str | None = None
+    current: bool
 
 
 class UserOut(BaseModel):

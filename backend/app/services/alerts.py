@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.models import BudgetAlert
 from app.services.budget import overview, resolve_period
 from app.services.money import percent, rupiah
+from app.services.notifications import notify
 
 _THRESHOLDS = (80, 100)
 
@@ -72,6 +73,13 @@ def check_budget_alerts(db: Session, user_id: int, period: str | None = None) ->
                         period=period, threshold=threshold,
                     )
                 )
-                messages.append(_message(name, pct, spent, budget, threshold))
+                msg = _message(name, pct, spent, budget, threshold)
+                target = (
+                    f"/riwayat?periode={period}&kategori={category_id}"
+                    if category_id is not None
+                    else f"/rencana/budget?periode={period}"
+                )
+                notify(db, user_id, "budget", msg, target)
+                messages.append(msg)
     db.commit()
     return messages

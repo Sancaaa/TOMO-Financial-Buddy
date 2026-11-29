@@ -17,6 +17,8 @@ from sqlalchemy.orm import Session
 
 from app.core.clock import LOCAL_TZ
 from app.models import RecurringTx, Transaction
+from app.services.money import rupiah
+from app.services.notifications import notify
 
 # Safety net for the schedule walk; a weekly item over the longest window (180 days) needs 26.
 _MAX_STEPS = 5000
@@ -142,8 +144,12 @@ def run_due_recurring(db: Session, today: date) -> int:
             r.last_run = r.next_run
             r.runs_done += 1
             r.next_run = next_after(r, r.next_run)
+            label = r.description or "Tagihan rutin"
             if _ended(r, r.runs_done + 1, r.next_run):
                 r.active = False
+                notify(db, r.user_id, "recurring", f"Cicilan {label} selesai ({rupiah(r.amount)}).", "/rencana/tagihan")
+            else:
+                notify(db, r.user_id, "recurring", f"Tagihan rutin tercatat: {label} ({rupiah(r.amount)}).", "/riwayat")
             created += 1
             guard += 1
     db.commit()

@@ -9,9 +9,10 @@ from app.models.recurring import RecurringTx
 from app.models.goal import GoalDeposit, SavingGoal
 from app.models.revision import TransactionRevision
 from app.models.session import UserSession
+from app.models.notification import Notification
 
 __all__ = [
     "User", "Category", "Account", "Transaction", "KeywordRule", "Receipt",
     "Budget", "BudgetAlert", "RecurringTx", "SavingGoal", "GoalDeposit", "TransactionRevision",
-    "UserSession",
+    "UserSession", "Notification",
 ]

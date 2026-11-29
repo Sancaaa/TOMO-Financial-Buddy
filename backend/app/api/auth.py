@@ -12,11 +12,12 @@ from app.core.clock import now_local
 from app.core.database import get_db
 from app.core.security import hash_password, verify_password
 from app.models import User
-from app.schemas.auth import LinkCodeOut, PasswordChange, UserOut
+from app.schemas.auth import LinkCodeOut, PasswordChange, SessionOut, UserOut
 from app.services.transactions import default_account
 from app.services.sessions import (
     SESSION_LIFETIME,
     create_session,
+    list_sessions,
     revoke_session,
     revoke_user_sessions,
 )
@@ -91,7 +92,7 @@ def login(
         )
 
     _login_fails.pop(form.username, None)  # reset saat sukses (the IP's count stays)
-    token = create_session(db, user.id)
+    token = create_session(db, user.id, request.headers.get("user-agent"))
     response.set_cookie(
         SESSION_COOKIE,
         token,
@@ -110,6 +111,28 @@ def logout(
     # get_current_user already proved the cookie holds a valid session.
     revoke_session(db, request.cookies[SESSION_COOKIE])
     response.delete_cookie(SESSION_COOKIE, **_COOKIE_ATTRS)
+
+
+@router.get("/sessions", response_model=list[SessionOut])
+def get_sessions(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[SessionOut]:
+    return [
+        SessionOut(**s)
+        for s in list_sessions(db, current_user.id, request.cookies[SESSION_COOKIE])
+    ]
+
+
+@router.post("/logout-all", status_code=status.HTTP_204_NO_CONTENT)
+def logout_all_other_devices(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """End every other session of the caller, keeping this device signed in (pages.md 3.8)."""
+    revoke_user_sessions(db, current_user.id, keep_token=request.cookies[SESSION_COOKIE])
 
 
 @router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)

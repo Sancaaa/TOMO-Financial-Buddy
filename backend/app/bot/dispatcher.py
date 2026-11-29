@@ -26,6 +26,7 @@ from app.services.budget import (
 )
 from app.services.categorizer import learn_from_correction, suggest_category
 from app.services.money import month_label, percent, range_label, rupiah
+from app.services.notifications import notify
 from app.services.parser import parse_amount, parse_quick_input
 from app.services.period import period_bounds
 from app.services.receipts import build_draft, process_receipt
@@ -97,7 +98,7 @@ def handle_update(update: dict, db: Session, tg) -> None:
             chat_id,
             "Kamu belum terhubung ke akun TOMO.\n"
             f"chat_id kamu: <code>{chat_id}</code>\n"
-            "Buka aplikasi web → <b>Kelola → Tautkan Telegram</b>, lalu kirim "
+            "Buka aplikasi web → <b>Pengaturan → Tautkan Telegram</b>, lalu kirim "
             "<code>/link KODE</code> ke sini.",
         )
         return
@@ -153,6 +154,7 @@ def _handle_link(text: str, chat_id, db: Session, tg) -> None:
         s.pop("link_code", None)
         s.pop("link_expires", None)
         user.settings = s
+        notify(db, user.id, "telegram", "Telegram tertaut ke akunmu.", "/pengaturan")
         db.commit()
         _link_fails.pop(chat_key, None)
         tg.send_message(
@@ -273,7 +275,7 @@ def _handle_budget(arg: str, chat_id, db: Session, tg, user: User) -> None:
         return
     cat = _find_expense_category(db, name, user.id)
     if cat is None:
-        tg.send_message(chat_id, f'Kategori "{name}" tak ketemu. Cek daftar di menu Kelola.')
+        tg.send_message(chat_id, f'Kategori "{name}" tak ketemu. Cek daftar di menu Pengaturan.')
         return
     set_budget(db, cat.id, amount, user.id, None)
     tg.send_message(chat_id, f"✅ Budget {cat.name} di-set <b>{rupiah(amount)}</b>/bulan.")

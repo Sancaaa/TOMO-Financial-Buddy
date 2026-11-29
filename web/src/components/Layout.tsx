@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useOutletContext, useSearchParams } from 
 import { Tomato } from "./Tomato";
 import { ToastProvider } from "./Toast";
 import { Icon, type IconName } from "./Icon";
+import { NotificationBell } from "./NotificationBell";
 import { useAuth } from "../lib/auth";
 import { parsePeriod } from "../lib/period";
 import { rupiahSigned } from "../lib/format";
@@ -91,6 +92,7 @@ export function Layout() {
           >
             <Icon name={PLAN.icon} size={22} />
           </NavLink>
+          <NotificationBell className="iconlink" />
           <NavLink
             to={SETTINGS.to}
             className={"iconlink" + (settingsActive ? " active" : "")}

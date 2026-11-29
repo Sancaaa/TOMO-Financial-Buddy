@@ -630,9 +630,9 @@ milestone ends in something that runs end to end; the "Done when" lines are roug
 sharpened when the milestone becomes active in [roadmap.md](roadmap.md).
 
 **Status (2026-11-30).** M14 is paused (code written, the server steps open); M15–M19 are
-written and wait for the owner's check; M20 is next. Where the build differs
+committed and M20 is written, waiting for the owner's check. Where the build differs
 from this proposal, the decision says so: D-46 (M15), D-47 (M16), D-48 (M17: adjustment
-as a transfer, archive), D-49 (M18: the usual built here, D7), D-50 (M19: same-day cutoff, D6, shared insights).
+as a transfer, archive), D-49 (M18: the usual built here, D7), D-50 (M19: same-day cutoff, D6, shared insights), D-51 (M20: notifications, hardening).
 
 **Components arrive with their first page**, not in a milestone of their own (YAGNI, rule of
 three): the data table with Riwayat, tabs and the toolbar with Rencana, the matrix and range

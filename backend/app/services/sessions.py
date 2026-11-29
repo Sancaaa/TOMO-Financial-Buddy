@@ -4,7 +4,7 @@ import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.models import User, UserSession
@@ -19,7 +19,7 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def create_session(db: Session, user_id: int) -> str:
+def create_session(db: Session, user_id: int, user_agent: str | None = None) -> str:
     """Start a session and return the raw token (the only time it exists in full)."""
     now = datetime.now(timezone.utc)
     # Cheap housekeeping: expired rows are useless, and login is a rare event.
@@ -35,10 +35,32 @@ def create_session(db: Session, user_id: int) -> str:
             user_id=user_id,
             created_at=now,
             expires_at=now + SESSION_LIFETIME,
+            user_agent=(user_agent or "").strip()[:200] or None,
         )
     )
     db.commit()
     return token
+
+
+def list_sessions(db: Session, user_id: int, current_token: str) -> list[dict]:
+    """Active sessions of `user_id`, newest first; never exposes the token hash."""
+    now = datetime.now(timezone.utc)
+    cur_hash = _hash(current_token)
+    rows = db.scalars(
+        select(UserSession)
+        .where(UserSession.user_id == user_id, UserSession.expires_at > now)
+        .order_by(UserSession.created_at.desc())
+    ).all()
+    return [
+        {
+            "id": r.token_hash[:12],
+            "created_at": r.created_at,
+            "expires_at": r.expires_at,
+            "user_agent": r.user_agent,
+            "current": r.token_hash == cur_hash,
+        }
+        for r in rows
+    ]
 
 
 def user_for_token(db: Session, token: str) -> User | None:

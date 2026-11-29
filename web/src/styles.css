@@ -1028,3 +1028,22 @@ a.acc-card:hover { box-shadow: var(--shadow-2); }
 .mcell-link:hover { text-decoration: underline; }
 
 .season-notes { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+
+/* --- Notifications & Pengaturan (M20) --- */
+@media (max-width: 767px) { .hide-mobile { display: none; } }
+.bell-btn { position: relative; }
+.bell-badge {
+  position: absolute; top: 4px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: var(--r-pill); background: var(--tomato-600); color: var(--on-brand);
+  font-size: 11px; line-height: 16px; font-weight: 600; text-align: center;
+}
+.notif-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.notif-row, .notif-static {
+  width: 100%; text-align: left; border: none; background: none; font: inherit; color: inherit;
+  display: flex; flex-direction: column; gap: 2px; padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+.notif-row { cursor: pointer; }
+.notif-row:hover { background: var(--surface-sunken); }
+.notif-row.unread .notif-title { font-weight: 600; }
+.notif-title { font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }

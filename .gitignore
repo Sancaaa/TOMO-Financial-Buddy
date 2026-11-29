@@ -36,3 +36,9 @@ refWeb/*
 redesignUI/*
 # Browser-test logs from the Playwright MCP
 .playwright-mcp/
+
+# Android & graphify build outputs (O2)
+android/.gradle/
+android/app/build/
+android/local.properties
+graphify-out/

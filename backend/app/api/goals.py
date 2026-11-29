@@ -17,6 +17,7 @@ from app.services.budget import cycle_start_day
 from app.services.goals import goal_numbers, record_deposit, saved_amount
 from app.services.ledger import account_balances
 from app.services.money import percent
+from app.services.notifications import notify
 
 router = APIRouter(
     prefix="/goals", tags=["goals"], dependencies=[Depends(get_current_user)]
@@ -200,6 +201,8 @@ def contribute(
         g.saved_amount = saved + amount
         if amount != 0:
             record_deposit(db, user.id, g.id, amount, None, now_local())
+    if saved < g.target_amount <= saved + amount:
+        notify(db, user.id, "goal", f"Target {g.name} sudah tercapai!", "/rencana/target")
     db.commit()
     db.refresh(g)
     return _to_out(db, g)

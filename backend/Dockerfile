@@ -23,6 +23,12 @@ COPY backend/migrations ./migrations
 COPY backend/scripts ./scripts
 COPY --from=web /web/dist ./web
 
+# Run as a non-root user (S7); /data holds tomo.db, receipts and backups.
+RUN adduser --disabled-password --gecos "" tomo \
+    && mkdir -p /data/receipts /data/backups \
+    && chown -R tomo:tomo /app /data
+USER tomo
+
 EXPOSE 8000
 
 # One worker only (the scheduler and SQLite writes assume it). --proxy-headers makes

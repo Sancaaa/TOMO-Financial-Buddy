@@ -1,6 +1,6 @@
 # Roadmap
 
-**Active milestone: M19 — Analitik and Insight** (started 2026-11-30 on the owner's confirmation; D6 answered with default thresholds). M15, M16, M17, M18 and M19 are written and wait for the owner's check; M14 is paused with its code written and its server steps open (below). The order is in [pages.md](pages.md), section 11.
+**Active milestone: M20 — Notifications, Pengaturan and the rest of hardening** (started 2026-11-30 on the owner's "oke, lanjut"). M15–M19 are written and committed; M20 is written and waits for the owner's check; M14 is paused with its code written and its server steps open (below). The order is in [pages.md](pages.md), section 11.
 
 Work only on the active milestone (see `CLAUDE.md`). Past milestones were
 reconstructed on 2026-11-28 from the git log, the code and the earlier
@@ -187,7 +187,29 @@ every remaining finding is written down as not applicable.
 
 ---
 
-## M19 — Analitik and Insight · active
+## M20 — Notifications, Pengaturan and the rest of hardening · active
+
+From [pages.md](pages.md) sections 3.8, 3.9, 9 and 11. Started 2026-11-30 on the owner's "oke, lanjut".
+
+- [ ] Notifications (`0009_notifications_sessions.sql`, `services/notifications.py`, `GET /notifications`, `POST /notifications/read`): written on 80%/100% budget alerts, recurring runs/installment end, weekly insight, period close, Telegram link and goal achieved; bell with unread badge + sheet in the web UI (3.9)
+- [ ] Pengaturan: Profil & keamanan (username, role, change password, signed-in devices via `GET /auth/sessions`, "Keluar dari semua perangkat" via `POST /auth/logout-all`), Data & versi (CSV + full JSON export `GET /export/all`) (3.8)
+- [ ] CSP & security headers (`Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) (S5) and `/docs` / `/openapi.json` disabled when `PUBLIC_ORIGIN` is set (S10)
+- [ ] Non-root container user (`tomo`) in `backend/Dockerfile` and receipt photo cleanup on user delete (S7)
+- [ ] CSV formula escaping (`=`, `+`, `-`, `@`, `\t`, `\r` prefixed with `'`) (S8)
+- [ ] Streaming upload size limit (64 KB chunks) + image magic-byte validation on `POST /transactions/ocr` (S9)
+- [ ] Missing string bounds on `TransactionCreate.raw_input`, `TransactionQuick.text`, password schemas (M4)
+- [ ] Android WebView exact `https` + host check (`tomo.sanca.site`) (S11)
+- [ ] `httpx` declared in `backend/requirements.txt` (O3), complete Vite dev proxy in `web/vite.config.ts` (O4), `.gitignore` updated for `android/.gradle/`, `android/app/build/`, `android/local.properties`, `graphify-out/` (O2)
+- [ ] Bot copy updated from "Kelola" to "Pengaturan" (U1)
+- [ ] [api.md](api.md) and [decisions.md](decisions.md) (D-51) updated; tests in `backend/tests/test_m20_hardening.py`
+*All items above written on 2026-11-30 (D-51); `test_m20_hardening.py`, `test_migrations.py`, `npm run typecheck`, `npm run test` (139) and `npm run build` pass. Waiting for the owner's check before ticking.*
+- [ ] `pytest -q`, `npm run typecheck`, `npm run test`, `npm run build` pass (owner)
+
+**Done when:** a budget alert at 80% appears under the bell and in Telegram (tested); "Keluar dari semua perangkat" ends the other sessions (tested); responses carry a CSP header (tested); an exported description starting with `=` opens as text (tested).
+
+---
+
+## M19 — Analitik and Insight · committed (`5bf345a`), waiting for the owner's check
 
 From [pages.md](pages.md) sections 3.2, 3.5, 3.7, 5, 6.7, 8.4 and 11. Started 2026-11-30 on the owner's confirmation (working tree also carries M18 uncommitted). D6 answered by the owner on 2026-11-30: **unusual ≥ 3× category median & ≥ Rp100 rb; rising ≥ +30% & ≥ +Rp100 rb** (D-50).
 

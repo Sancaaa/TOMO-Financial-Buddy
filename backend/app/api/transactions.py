@@ -34,6 +34,7 @@ from app.services.money import MAX_AMOUNT
 from app.services.parser import parse_quick_input
 from app.services.receipts import build_draft, process_receipt
 from app.services.revisions import record_revision
+from app.services.storage import detect_image_media_type
 from app.services.transactions import (
     ADJUSTMENT_LOCKED,
     TxFilter,
@@ -296,13 +297,23 @@ def ocr_transaction(
     Draft belum tersimpan sebagai transaksi; client mengirim POST /transactions
     dengan receipt_id untuk mempersisten.
     """
-    image_bytes = file.file.read()
-    if len(image_bytes) > settings.ocr_max_image_mb * 1024 * 1024:
+    # Stream in chunks so an oversized upload is refused without buffering it all in RAM (S9).
+    max_bytes = settings.ocr_max_image_mb * 1024 * 1024
+    buf = bytearray()
+    while chunk := file.file.read(65536):
+        buf.extend(chunk)
+        if len(buf) > max_bytes:
+            raise HTTPException(
+                status.HTTP_413_CONTENT_TOO_LARGE,
+                f"Gambar melebihi {settings.ocr_max_image_mb} MB",
+            )
+    image_bytes = bytes(buf)
+    media_type = detect_image_media_type(image_bytes)
+    if media_type is None:
         raise HTTPException(
-            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            f"Gambar melebihi {settings.ocr_max_image_mb} MB",
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "File harus berupa gambar JPG, PNG, atau WebP",
         )
-    media_type = file.content_type or "image/jpeg"
     receipt, extraction = process_receipt(db, image_bytes, user.id, media_type)
 
     if extraction is None:

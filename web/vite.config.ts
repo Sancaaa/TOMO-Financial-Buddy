@@ -13,6 +13,14 @@ const apiPrefixes = [
   "/accounts",
   "/receipts",
   "/analytics",
+  "/budgets",
+  "/goals",
+  "/recurring",
+  "/plan",
+  "/notifications",
+  "/export",
+  "/admin",
+  "/telegram",
   "/health",
 ];
 

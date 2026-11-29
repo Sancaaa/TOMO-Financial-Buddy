@@ -56,7 +56,7 @@ def test_ocr_endpoint_failed_extraction(auth_client, monkeypatch):
     monkeypatch.setattr(ocr, "_call_vision", boom)
     resp = auth_client.post(
         "/transactions/ocr",
-        files={"file": ("x.jpg", b"data", "image/jpeg")},
+        files={"file": ("x.jpg", b"\xff\xd8\xff-fake", "image/jpeg")},
     )
     assert resp.status_code == 200
     body = resp.json()
@@ -68,7 +68,7 @@ def _ocr(auth_client, monkeypatch, total):
     monkeypatch.setattr(ocr, "_call_vision", lambda b, m: {**FAKE, "total": total})
     return auth_client.post(
         "/transactions/ocr",
-        files={"file": ("struk.jpg", b"fake-jpeg", "image/jpeg")},
+        files={"file": ("struk.jpg", b"\xff\xd8\xff-fake-jpeg", "image/jpeg")},
     ).json()
 
 

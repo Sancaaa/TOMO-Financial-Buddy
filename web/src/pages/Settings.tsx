@@ -5,15 +5,18 @@ import { Sheet } from "../components/Sheet";
 import { PageHead } from "../components/PageHead";
 import { Icon, categoryIcon } from "../components/Icon";
 import { categoryTone } from "../lib/colors";
-import { rupiah } from "../lib/format";
+import { dateTimeLabel, rupiah } from "../lib/format";
 import { useAuth } from "../lib/auth";
 import { useToast } from "../components/Toast";
 import {
   useAccounts,
   useCategories,
+  useChangePassword,
   useDeleteCategory,
   useLinkCode,
+  useLogoutAll,
   useSaveCategory,
+  useSessions,
   useSetDefaultAccount,
   useUnlinkTelegram,
 } from "../lib/queries";
@@ -130,6 +133,108 @@ function DefaultAccountCard() {
   );
 }
 
+function SecurityCard() {
+  const { user } = useAuth();
+  const { data: sessions } = useSessions();
+  const logoutAll = useLogoutAll();
+  const changePw = useChangePassword();
+  const toast = useToast();
+  const [oldPw, setOldPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [err, setErr] = useState("");
+
+  async function savePw(e: React.FormEvent) {
+    e.preventDefault();
+    setErr("");
+    try {
+      await changePw.mutateAsync({ old_password: oldPw, new_password: newPw });
+      setOldPw("");
+      setNewPw("");
+      toast({ message: "Password diperbarui. Perangkat lain otomatis keluar." });
+    } catch (ex) {
+      setErr(ex instanceof Error ? ex.message : "Belum berhasil mengganti password.");
+    }
+  }
+
+  async function endOthers() {
+    await logoutAll.mutateAsync();
+    toast({ message: "Semua perangkat lain sudah dikeluarkan" });
+  }
+
+  const otherCount = (sessions ?? []).filter((s) => !s.current).length;
+
+  return (
+    <div className="card stack">
+      <div className="card-head">
+        <h2 className="card-title">Profil &amp; keamanan</h2>
+        <span className="pill">{user?.is_admin ? "Admin" : "Anggota"}</span>
+      </div>
+      <p className="muted">Masuk sebagai <strong>{user?.username}</strong>.</p>
+
+      <form className="stack-xs" onSubmit={savePw}>
+        <div className="field">
+          <label htmlFor="pw-old">Password lama</label>
+          <input id="pw-old" type="password" value={oldPw} onChange={(e) => setOldPw(e.target.value)} required />
+        </div>
+        <div className="field">
+          <label htmlFor="pw-new">Password baru (min. 8 karakter)</label>
+          <input id="pw-new" type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} minLength={8} required />
+        </div>
+        {err && <div className="err">{err}</div>}
+        <button className="btn btn-sm self-start" disabled={changePw.isPending || newPw.length < 8}>
+          {changePw.isPending ? "Menyimpan…" : "Ganti password"}
+        </button>
+      </form>
+
+      {sessions && sessions.length > 0 && (
+        <div className="stack-xs mt-2">
+          <span className="stat-label">Perangkat yang sedang masuk ({sessions.length})</span>
+          <ul className="notif-list">
+            {sessions.map((s) => (
+              <li key={s.id} className="notif-static">
+                <span className="notif-title">
+                  {s.user_agent ? s.user_agent.slice(0, 64) : "Perangkat tidak dikenal"}
+                  {s.current && <span className="pill ml">Perangkat ini</span>}
+                </span>
+                <span className="hint">Masuk {dateTimeLabel(s.created_at)}</span>
+              </li>
+            ))}
+          </ul>
+          {otherCount > 0 && (
+            <ConfirmButton
+              className="btn btn-danger btn-sm self-start"
+              title="Keluar dari semua perangkat lain?"
+              message={`${otherCount} perangkat lain harus masuk ulang. Perangkat ini tetap masuk.`}
+              confirmLabel="Keluar semua"
+              onConfirm={endOthers}
+              disabled={logoutAll.isPending}
+            >
+              Keluar dari semua perangkat
+            </ConfirmButton>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DataCard() {
+  const { data: accounts } = useAccounts();
+  const { data: categories } = useCategories();
+  return (
+    <div className="card stack">
+      <h2 className="card-title">Data &amp; versi</h2>
+      <div className="row wrap gap-2">
+        <a className="btn btn-sm" href="/export" download>Ekspor transaksi (CSV)</a>
+        <a className="btn btn-sm" href="/export/all" download>Ekspor semua data (JSON)</a>
+      </div>
+      <p className="hint">
+        TOMO v0.6.0 · {accounts?.length ?? 0} akun aktif · {categories?.length ?? 0} kategori.
+      </p>
+    </div>
+  );
+}
+
 function AdminLinkCard() {
   const { user } = useAuth();
   if (!user?.is_admin) return null;
@@ -155,8 +260,10 @@ export function Settings() {
       <div className="cols">
         <div className="col">
           <AdminLinkCard />
+          <SecurityCard />
           <DefaultAccountCard />
           <TelegramLinkCard />
+          <DataCard />
         </div>
         <div className="col">
           <div className="card">

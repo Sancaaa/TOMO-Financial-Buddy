@@ -18,6 +18,7 @@ from app.api import (
     categories,
     export,
     goals,
+    notifications,
     plan,
     receipts,
     recurring,
@@ -85,34 +86,55 @@ async def lifespan(app: FastAPI):
             scheduler.shutdown(wait=False)
 
 
+# Close /docs, /redoc and /openapi.json in production (when PUBLIC_ORIGIN is set, S10).
+_IN_PROD = bool(settings.public_origin)
 app = FastAPI(
     title="TOMO API",
     version="0.6.0",
     description="Backend TOMO (友) — finance tracker: auth, transaksi, transfer, kategori, akun, analitik, budgeting (+rollover), saving goals, otomasi, bot Telegram, OCR struk, web PWA.",
     lifespan=lifespan,
+    docs_url=None if _IN_PROD else "/docs",
+    redoc_url=None if _IN_PROD else "/redoc",
+    openapi_url=None if _IN_PROD else "/openapi.json",
 )
 
 _STATE_CHANGING = {"POST", "PUT", "PATCH", "DELETE"}
+_CSP = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src 'self' https://fonts.gstatic.com; "
+    "img-src 'self' data: blob:; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'"
+)
 
 
 @app.middleware("http")
-async def check_origin(request: Request, call_next):
-    """Origin check (D-30). The session lives in a cookie, which a browser sends
-    along with requests started by other sites (CSRF). A browser always sends
-    Origin on POST/PUT/PATCH/DELETE, so a missing or foreign one is refused here,
-    before any endpoint runs. The Telegram webhook is not sent by a browser; it is
-    authenticated by its secret header instead.
-    """
+async def security_middleware(request: Request, call_next):
+    """Origin check (D-30) + security headers including CSP (S5)."""
     if (
         request.method in _STATE_CHANGING
         and request.url.path != "/telegram/webhook"
         and not origin_allowed(request.headers.get("origin"), settings.public_origin)
     ):
-        return JSONResponse(
+        response = JSONResponse(
             status_code=403,
             content={"detail": "Permintaan ditolak: asal permintaan tidak dikenal."},
         )
-    return await call_next(request)
+    else:
+        response = await call_next(request)
+
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "same-origin"
+    # Keep Swagger UI working in local dev; enforce strict CSP everywhere else.
+    if _IN_PROD or request.url.path not in ("/docs", "/redoc", "/openapi.json"):
+        response.headers["Content-Security-Policy"] = _CSP
+    return response
 
 app.include_router(auth.router)
 app.include_router(transactions.router)
@@ -124,6 +146,7 @@ app.include_router(budgets.router)
 app.include_router(plan.router)
 app.include_router(recurring.router)
 app.include_router(goals.router)
+app.include_router(notifications.router)
 app.include_router(export.router)
 app.include_router(telegram.router)
 app.include_router(admin.router)

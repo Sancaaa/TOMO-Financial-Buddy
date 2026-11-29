@@ -24,6 +24,8 @@ from app.services.digest import (
     build_period_review,
     build_weekly_insight,
 )
+from app.services.money import month_label
+from app.services.notifications import notify
 from app.services.period import prev_period
 from app.services.recurring import run_due_recurring
 
@@ -63,32 +65,43 @@ def daily_job() -> None:
         except Exception:
             log.exception("recurring gagal")
 
-        # digest + alert + review per user yang menautkan Telegram
-        users = db.scalars(
-            select(User).where(User.telegram_chat_id.is_not(None))
-        ).all()
-        for user in users:
+        # Alerts, weekly insight and period close run for all users (recorded under the
+        # in-app bell); Telegram messages are sent only to users with a linked chat.
+        for user in db.scalars(select(User)).all():
             outbox: list[str] = []
-            try:
-                outbox.append(build_daily_digest(db, now, user.id))
-            except Exception:
-                log.exception("digest gagal untuk user %s", user.id)
+            if user.telegram_chat_id:
+                try:
+                    outbox.append(build_daily_digest(db, now, user.id))
+                except Exception:
+                    log.exception("digest gagal untuk user %s", user.id)
             try:
                 outbox.extend(check_budget_alerts(db, user.id))
             except Exception:
                 log.exception("alert budget gagal untuk user %s", user.id)
             if now.weekday() == 0:  # Senin: rekap mingguan
                 try:
-                    outbox.append(build_weekly_insight(db, now, user.id))
+                    msg = build_weekly_insight(db, now, user.id)
+                    outbox.append(msg)
+                    notify(db, user.id, "insight", "Ringkasan mingguan siap dilihat.", "/analitik/ringkasan")
+                    db.commit()
                 except Exception:
                     log.exception("insight mingguan gagal untuk user %s", user.id)
             review_period = due_period_review(now.date(), cycle_start_day(db, user.id))
             if review_period:
                 try:
                     outbox.append(build_period_review(db, review_period, user.id))
+                    notify(
+                        db,
+                        user.id,
+                        "close",
+                        f"Periode {month_label(review_period)} selesai, yuk tutup buku.",
+                        f"/rencana/tutup-buku?tutup={review_period}",
+                    )
+                    db.commit()
                 except Exception:
                     log.exception("review periode gagal untuk user %s", user.id)
-            _send(user.telegram_chat_id, outbox)
+            if user.telegram_chat_id:
+                _send(user.telegram_chat_id, outbox)
 
 
 def build_scheduler() -> BackgroundScheduler:

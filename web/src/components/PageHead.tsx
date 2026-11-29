@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ContextStrip } from "./ContextStrip";
+import { NotificationBell } from "./NotificationBell";
 import { PeriodNav } from "./PeriodNav";
 
 // Page title (DESIGN.md: H1 28/34) with controls on the right. No eyebrow line above it:
@@ -27,7 +28,10 @@ export function PageHead({
       <header className="pagehead">
         {title && <h1>{title}</h1>}
         {period && <PeriodNav heading={!title} range={range} />}
-        {right && <div className="pagehead-right">{right}</div>}
+        <div className="pagehead-right">
+          {right}
+          <span className="hide-mobile"><NotificationBell /></span>
+        </div>
       </header>
       {strip && <ContextStrip />}
     </>

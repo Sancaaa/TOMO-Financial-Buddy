@@ -586,3 +586,25 @@ export interface Emergency {
   periods_used: number;
   months_tenths: number | null; // 23 = "2,3 bulan"
 }
+
+export interface NotificationItem {
+  id: number;
+  kind: string;
+  title: string;
+  target: string | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface NotificationList {
+  unread: number;
+  items: NotificationItem[];
+}
+
+export interface SessionInfo {
+  id: string;
+  created_at: string;
+  expires_at: string;
+  user_agent: string | null;
+  current: boolean;
+}

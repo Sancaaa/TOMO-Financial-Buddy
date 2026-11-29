@@ -11,10 +11,11 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_admin_user
 from app.core.database import get_db
 from app.core.security import hash_password
-from app.models import Transaction, User
+from app.models import Receipt, Transaction, User
 from app.schemas.auth import AdminUserOut, AdminUserUpdate, UserCreate
 from app.seed import seed_user_defaults
 from app.services.sessions import revoke_user_sessions
+from app.services.storage import delete_receipt_file
 
 router = APIRouter(
     prefix="/admin/users", tags=["admin"], dependencies=[Depends(get_admin_user)]
@@ -102,9 +103,14 @@ def delete_user(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Tak bisa menghapus diri sendiri")
     if user.is_admin and _admin_count(db) <= 1:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Harus ada minimal satu admin")
-    # data user ikut terhapus lewat FK ON DELETE CASCADE
+    # Collect receipt photo paths before CASCADE deletes the rows, then clean disk (S7).
+    photo_paths = list(
+        db.scalars(select(Receipt.file_path).where(Receipt.user_id == user.id)).all()
+    )
     db.delete(user)
     db.commit()
+    for path in photo_paths:
+        delete_receipt_file(path)
 
 
 def _admin_count(db: Session) -> int:

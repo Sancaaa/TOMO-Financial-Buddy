@@ -58,7 +58,7 @@ exists in the code**. Change this file in the same commit as any API change
 | Method | Path | Auth | Response |
 |---|---|---|---|
 | GET | `/health` | public | `{"status": "ok"}` |
-| GET | `/docs`, `/redoc`, `/openapi.json` | public | FastAPI's generated docs |
+| GET | `/docs`, `/redoc`, `/openapi.json` | public (dev only) | FastAPI's generated docs; disabled when `PUBLIC_ORIGIN` is set (M20, S10) |
 | GET | any other path | public | The PWA (`index.html` fallback) when `STATIC_DIR` is set; otherwise 404 |
 
 ## Auth — `/auth`
@@ -67,6 +67,8 @@ exists in the code**. Change this file in the same commit as any API change
 |---|---|---|---|---|
 | POST | `/auth/login` (**public**) | Form fields `username`, `password` (`application/x-www-form-urlencoded`) | 204, no body; `Set-Cookie: tomo_session=…` (30 days, fixed, not extended by use) | 401 wrong credentials · 429 "Terlalu banyak percobaan gagal. Coba lagi beberapa menit." after 5 failures for that username, or 20 from that client IP, within 5 min — even with the right password (M14, S6; in memory, at most 10,000 usernames and 10,000 IPs, cleared by a restart; behind Caddy the IP comes from `X-Forwarded-For`, trusted only from `FORWARDED_ALLOW_IPS`) · 422 missing field · 403 Origin |
 | POST | `/auth/logout` | — | 204; this session is deleted and the cookie cleared | 401 no valid session |
+| GET | `/auth/sessions` | — | `[{"id" (12-char hash prefix),"created_at","expires_at","user_agent","current" (bool)}]` newest first, active sessions only (M20, pages.md 3.8) | 401 |
+| POST | `/auth/logout-all` | — | 204; deletes every **other** session of the caller, keeping this device signed in (M20) | 401 |
 | POST | `/auth/change-password` | `{"old_password", "new_password" (≥8)}` | 204; every **other** session of this user is deleted, this one stays | 400 old password wrong · 422 too short |
 | GET | `/auth/me` | — | `{"id", "username", "is_admin", "telegram_chat_id", "default_account_id"}` — the web calls it on start to learn whether a session exists. `default_account_id` is the **resolved** default account (what quick add would use: the chosen one, else the first account, else `null`) (M16) | — |
 | POST | `/auth/telegram/link-code` | — | `{"code": "K7MPQ2XRTA", "expires_at": ISO}` — 10 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no 0/O/1/I/L), valid 15 min, replaces any previous code (M14, S2) | — |
@@ -224,11 +226,19 @@ Server-side numbers (M18, pages.md 6.4), all whole rupiah, divisions rounded dow
 | POST | `/goals/{id}/contribute` | `{"amount" (−10^15…10^15; negative = withdraw, capped at what is saved), "from_account_id"?}` | `GoalOut`. **Goal with a savings account:** `from_account_id` is required, a transfer "Nabung: <goal>" is created (negative amount moves money back to the source) and nothing else changes; withdrawals are capped at the account's balance. **Goal without an account:** only the counter changes. Either way a history row is recorded with the amount actually applied (after the cap; nothing is recorded for 0) | 422 "Pilih akun sumber…" (goal has an account, no `from_account_id`) · 422 goal has no savings account (but `from_account_id` sent) · 422 source = savings account · 404 |
 | DELETE | `/goals/{id}` | — | 204; transfers already made stay, the history goes with the goal | 404 |
 
+## Notifications — `/notifications`
+
+| Method | Path | Request | Response | Notes |
+|---|---|---|---|---|
+| GET | `/notifications` | Query `limit` 1–100 (default 50) | `{"unread": int, "items": [{"id","kind","title","target","read_at","created_at"}]}` newest first | M20, pages.md 3.9. Written where budget alerts, recurring runs, weekly insight, period close, Telegram link and goal completion already run |
+| POST | `/notifications/read` | `{"ids"? (≤200; omitted = mark all unread read)}` | 204 | Scoped to the caller's own notifications |
+
 ## Export
 
 | Method | Path | Request | Response |
 |---|---|---|---|
-| GET | `/export` | The same filters as `GET /transactions` (`month`, `from`, `to`, `category_id`, `account_id`, `type`, `source`, `amount_min`, `amount_max`, `q`) except `limit`, `offset` and `sort`; omit all for everything | `text/csv`, oldest first, attachment `tomo-<month>.csv`, `tomo-<from>_<to>.csv` (a missing end stays empty) or `tomo-semua.csv`. Columns: `tanggal, tipe, kategori, akun, deskripsi, catatan, jumlah, sumber`; `jumlah` is a plain integer. Values are not escaped against formulas (gap S8). 422 same as the list |
+| GET | `/export` | The same filters as `GET /transactions` (`month`, `from`, `to`, `category_id`, `account_id`, `type`, `source`, `amount_min`, `amount_max`, `q`) except `limit`, `offset` and `sort`; omit all for everything | `text/csv`, oldest first, attachment `tomo-<month>.csv`, `tomo-<from>_<to>.csv` (a missing end stays empty) or `tomo-semua.csv`. Columns: `tanggal, tipe, kategori, akun, deskripsi, catatan, jumlah, sumber`; `jumlah` is a plain integer. Text cells starting with `=`, `+`, `-`, `@`, `\t` or `\r` are prefixed with `'` against spreadsheet formula injection (M20, S8). 422 same as the list |
+| GET | `/export/all` | — | `application/json`, attachment `tomo-data.json`: caller's own accounts, categories, budgets, recurring items, goals and transactions (M20, pages.md 3.8) |
 
 ## Admin — `/admin/users` (admin only; others get 403)
 

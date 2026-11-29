@@ -22,6 +22,7 @@ import type {
   Insights,
   LinkCode,
   NetWorth,
+  NotificationList,
   OCRResult,
   Patterns,
   PeriodClose,
@@ -29,6 +30,7 @@ import type {
   Recurring,
   Revision,
   SavingGoal,
+  SessionInfo,
   TrendGranularity,
   UpcomingBill,
   Workspace,
@@ -598,6 +600,47 @@ export function useLinkCode() {
 export function useUnlinkTelegram() {
   return useMutation({
     mutationFn: () => api.post<void>("/auth/telegram/unlink"),
+  });
+}
+
+// --- Notifications (M20, pages.md 3.9) ---
+export function useNotifications() {
+  return useQuery({
+    queryKey: ["notifications"],
+    queryFn: () => api.get<NotificationList>("/notifications"),
+  });
+}
+
+export function useMarkNotificationsRead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids?: number[]) => api.post<void>("/notifications/read", ids ? { ids } : {}),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
+  });
+}
+
+// --- Sessions & security (M20, pages.md 3.8) ---
+export function useSessions() {
+  return useQuery({
+    queryKey: ["sessions"],
+    queryFn: () => api.get<SessionInfo[]>("/auth/sessions"),
+  });
+}
+
+export function useLogoutAll() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<void>("/auth/logout-all"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }),
+  });
+}
+
+export function useChangePassword() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { old_password: string; new_password: string }) =>
+      api.post<void>("/auth/change-password", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }),
   });
 }
 

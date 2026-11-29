@@ -27,7 +27,7 @@ class TransactionBase(BaseModel):
 
 class TransactionCreate(TransactionBase):
     source: Source = "web"
-    raw_input: str | None = None
+    raw_input: str | None = Field(default=None, max_length=500)
     receipt_id: int | None = None
     dest_account_id: int | None = None
 
@@ -90,7 +90,7 @@ class TransactionList(BaseModel):
 
 
 class TransactionQuick(BaseModel):
-    text: str = Field(min_length=1)
+    text: str = Field(min_length=1, max_length=255)
     account_id: int | None = None
 
 

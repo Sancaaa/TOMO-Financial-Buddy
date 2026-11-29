@@ -1445,3 +1445,37 @@ close and Telegram bot never disagree *(confirmed: pages.md 5.6)*.
 Tahunan chart (Lebaran 2024–2030, Tahun ajaran baru in Jul, Libur akhir tahun in
 Des) live in a small static map in `services/analytics.py` and need one line per
 year after 2030.
+
+### D-51 — M20: notifications in SQLite, CSP + hardening defaults · accepted · 2026-11-30
+
+**What.**
+- **Notifications** (`notifications` table, migration `0009`): written synchronously in the
+  existing event paths (`services/alerts.py`, `services/recurring.py`, `scheduler.py`,
+  `bot/dispatcher.py`, `api/goals.py`), served by `GET /notifications` and `POST /notifications/read`,
+  rendered in the existing `Sheet` component from a bell icon with an unread badge.
+- **Sessions & devices**: `sessions.user_agent` (migration `0009`) records the browser string on
+  login; `GET /auth/sessions` lists active sessions without exposing token hashes; `POST /auth/logout-all`
+  revokes all other sessions while keeping the current device signed in.
+- **Hardening (S5, S7–S11, M4, O2–O4, U1)**:
+  - CSP (`default-src 'self'`, `script-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`,
+    Google Fonts allowed) + `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` in
+    `main.py` middleware; `/docs`, `/redoc`, `/openapi.json` disabled whenever `PUBLIC_ORIGIN` is set.
+  - Non-root `tomo` user in `backend/Dockerfile`; receipt photos deleted from disk when a user is deleted.
+  - CSV cells starting with `=`, `+`, `-`, `@`, `\t`, `\r` prefixed with `'` (`api/export.py`);
+    `GET /export/all` downloads the caller's full JSON data.
+  - OCR uploads streamed in 64 KB chunks up to `ocr_max_image_mb` and validated by image magic bytes.
+  - Android WebView checks exact `https` + `host == "tomo.sanca.site"`.
+
+**Why.** Closes the remaining production hardening gaps (S5, S7–S11, M4, O2–O4, U1) and finishes
+the final planned milestone (pages.md section 11) with minimal new surface area and zero new
+dependencies *(confirmed: pages.md 3.8, 3.9, 9, 11)*.
+
+**Rejected.**
+- WebSockets or SSE push for notifications: overkill for a family finance app whose events are
+  mostly daily/periodic; standard React Query polling/refetch is enough *(inferred)*.
+- Separate popover library for the desktop bell: reusing `Sheet` keeps code small and consistent.
+
+**Consequence.** In local development with `PUBLIC_ORIGIN` unset, `/docs` stays open; setting
+`PUBLIC_ORIGIN` in production closes `/docs` automatically. Build outputs already tracked in git
+(`android/.gradle/`, `graphify-out/`, etc.) are ignored in `.gitignore` and need one `git rm -r --cached`
+run by the owner.
