@@ -30,4 +30,5 @@ Thumbs.db
 
 # Stitch — dokumentasi UI (screenshot lokal, tak di-commit; .md tetap dilacak)
 stitch/*
-!stitch/*.md
+refWeb/*
+redesignUI/*
