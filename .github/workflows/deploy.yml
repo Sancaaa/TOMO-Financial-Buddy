@@ -1,25 +1,37 @@
-name: Deploy to Local Server
-
+name: Test and deploy
 on:
   push:
-    branches:
-      - main
+    branches: [main]
+concurrency: deploy
 
 jobs:
-  deploy:
-    runs-on: self-hosted
-
+  test:
+    runs-on: ubuntu-latest
     steps:
-      - name: Run Unit Tests
-        run: |
-          cd $HOME/project/TOMO-Financial-Buddy/backend
-          python3 -m venv venv
-          source venv/bin/activate
-          pip install -r requirements.txt
-          pip install pytest
-          pytest
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r backend/requirements.txt pytest httpx
+      - run: python -m pytest -q
+        working-directory: backend
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - run: npm ci && npm run typecheck && npm run test
+        working-directory: web
 
-      - name: Run Deploy Script
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          U: ${{ secrets.SSH_USER }}
+          VPS: ${{ secrets.VPS_HOST }}
+          SERVER: ${{ secrets.SERVER_HOST }}
         run: |
-          cd $HOME/project/TOMO-Financial-Buddy
-          bash deploy.sh
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/id_ci && chmod 600 ~/.ssh/id_ci
+          ssh -i ~/.ssh/id_ci -o StrictHostKeyChecking=accept-new \
+              -J "$U@$VPS" "$U@$SERVER" \
+              "cd ~/TOMO-Financial-Buddy && bash deploy.sh $GITHUB_SHA"

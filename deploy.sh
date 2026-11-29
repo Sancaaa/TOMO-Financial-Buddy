@@ -1,24 +1,15 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
+SHA="${1:?usage: deploy.sh <commit-sha>}"
 
-set -e
+git fetch --quiet origin
+git checkout --quiet --detach "$SHA"     # exactly the commit that passed the tests
 
-APP_DIR="$HOME/project/TOMO-Financial-Buddy"
+docker compose up -d --build --remove-orphans
 
-echo "==> Masuk ke project"
-cd "$APP_DIR"
-
-echo "==> Git pull"
-git pull
-
-echo "==> Stop containers"
-docker compose down
-
-echo "==> Build & Start containers"
-docker compose up -d --build
-
-echo ""
-echo "=================================="
-echo "Deploy selesai!"
-echo "=================================="
-
-docker compose ps
+for _ in $(seq 1 30); do
+  if curl -fsS http://127.0.0.1:8737/health >/dev/null; then echo "Deployed $SHA"; exit 0; fi
+  sleep 2
+done
+docker compose logs --tail 100 api
+exit 1
