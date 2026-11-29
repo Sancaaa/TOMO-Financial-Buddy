@@ -65,11 +65,11 @@ exists in the code**. Change this file in the same commit as any API change
 
 | Method | Path | Request | Response | Errors |
 |---|---|---|---|---|
-| POST | `/auth/login` (**public**) | Form fields `username`, `password` (`application/x-www-form-urlencoded`) | 204, no body; `Set-Cookie: tomo_session=…` (30 days, fixed, not extended by use) | 401 wrong credentials · 429 after 5 failures for that username within 5 min · 422 missing field · 403 Origin |
+| POST | `/auth/login` (**public**) | Form fields `username`, `password` (`application/x-www-form-urlencoded`) | 204, no body; `Set-Cookie: tomo_session=…` (30 days, fixed, not extended by use) | 401 wrong credentials · 429 "Terlalu banyak percobaan gagal. Coba lagi beberapa menit." after 5 failures for that username, or 20 from that client IP, within 5 min — even with the right password (M14, S6; in memory, at most 10,000 usernames and 10,000 IPs, cleared by a restart; behind Caddy the IP comes from `X-Forwarded-For`, trusted only from `FORWARDED_ALLOW_IPS`) · 422 missing field · 403 Origin |
 | POST | `/auth/logout` | — | 204; this session is deleted and the cookie cleared | 401 no valid session |
 | POST | `/auth/change-password` | `{"old_password", "new_password" (≥8)}` | 204; every **other** session of this user is deleted, this one stays | 400 old password wrong · 422 too short |
 | GET | `/auth/me` | — | `{"id", "username", "is_admin", "telegram_chat_id"}` — the web calls it on start to learn whether a session exists | — |
-| POST | `/auth/telegram/link-code` | — | `{"code": "A1B2C3", "expires_at": ISO}` — 6 hex chars, valid 15 min, replaces any previous code | — |
+| POST | `/auth/telegram/link-code` | — | `{"code": "K7MPQ2XRTA", "expires_at": ISO}` — 10 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no 0/O/1/I/L), valid 15 min, replaces any previous code (M14, S2) | — |
 | POST | `/auth/telegram/unlink` | — | 204; clears this user's chat | — |
 
 ## Transactions — `/transactions`
@@ -88,7 +88,7 @@ exists in the code**. Change this file in the same commit as any API change
 | Method | Path | Request | Response | Errors / notes |
 |---|---|---|---|---|
 | GET | `/transactions` | Query: `month`, `category_id`, `account_id` (source account only), `type`, `q` (description contains, case-insensitive), `limit` 1–200 (default 50), `offset` ≥0 | `{"items": [TransactionOut], "total", "limit", "offset"}`, newest first | 422 bad `month`; the window is the cycle `month` names (see Period above) |
-| POST | `/transactions` | `{"amount" (1…10^15), "type" (expense\|income\|transfer, default expense), "category_id"?, "account_id"?, "dest_account_id"?, "description"? (≤255), "occurred_at"? (default now), "source"? (default "web"), "raw_input"?, "receipt_id"?}` | 201 `TransactionOut`; the account balances follow because they are computed (D-26) | 422 account / destination / category not yours · `receipt_id` is **not** checked (gap S4) · `source` >20 chars → 500 (gap M4) |
+| POST | `/transactions` | `{"amount" (1…10^15), "type" (expense\|income\|transfer, default expense), "category_id"?, "account_id"?, "dest_account_id"?, "description"? (≤255), "occurred_at"? (default now), "source"? (default "web"), "raw_input"?, "receipt_id"?}` | 201 `TransactionOut`; the account balances follow because they are computed (D-26) | 422 account / destination / category not yours · 422 "Struk tidak ditemukan" when `receipt_id` is not yours (M14, S4) · `source` >20 chars → 500 (gap M4) |
 | POST | `/transactions/quick` | `{"text": "makan 15k"}` | 201 `TransactionOut`; parsed by the same parser as the bot, category guessed, saved to the user's first account, `source` "web" | 422 "Nominal tidak terbaca…" |
 | POST | `/transactions/quick/preview` | `{"text"}` (0–255 characters) | 200 `{"readable": true, "amount", "type" (expense\|income), "description", "occurred_at", "category": CategoryOut\|null, "account": AccountBrief\|null}`, or `{"readable": false, …all other fields null}` when no amount can be read | **Saves nothing and teaches the categorizer nothing.** Same parser, categorizer and account choice as `POST /transactions/quick` (one shared function), so the web's Catat Cepat chips equal what Enter saves. Unreadable text is 200, not 422, because it is the normal state while typing. POST so the text stays out of URLs and access logs (D-42) · 422 text over 255 characters · 401 |
 | POST | `/transactions/transfer` | `{"amount" (1…10^15), "account_id", "dest_account_id", "description"?, "occurred_at"?}` | 201 `TransactionOut` with `type` transfer | 422 same account, or an account not yours |
@@ -104,8 +104,8 @@ exists in the code**. Change this file in the same commit as any API change
 | Method | Path | Request | Response | Errors / notes |
 |---|---|---|---|---|
 | GET | `/categories` | Query `type`? | `[CategoryOut]` ordered by type, name | — |
-| POST | `/categories` | `{"name" (1–60), "icon"?, "type"?, "monthly_budget"?, "budget_rollover"?, "parent_id"?}` | 201 `CategoryOut` | `parent_id` not checked (gap S4) |
-| PATCH | `/categories/{id}` | Same fields, all optional | `CategoryOut` | 404 |
+| POST | `/categories` | `{"name" (1–60), "icon"?, "type"?, "monthly_budget"?, "budget_rollover"?, "parent_id"?}` | 201 `CategoryOut` | 422 "Kategori induk tidak ditemukan" when `parent_id` is not yours (M14, S4) |
+| PATCH | `/categories/{id}` | Same fields, all optional | `CategoryOut` | 404 · 422 "Kategori induk tidak ditemukan" (`parent_id` not yours) · 422 "Kategori tidak bisa jadi induk dirinya sendiri". Longer cycles (A → B → A) are not checked |
 | DELETE | `/categories/{id}` | — | 204. Transactions keep existing without a category; its keyword rules and budget overrides are deleted | 404 |
 
 ## Accounts — `/accounts`
@@ -153,7 +153,7 @@ cycle. An invalid `period` string (query or `PUT /budgets` body) is a 422.
 | GET | `/budgets` | Query `period`? | `BudgetOverview`: `{"period","total_budget","total_budget_explicit","total_spent","total_remaining","safe_to_spend","days_left","day_today","days_in_month" (cycle length),"exhaust_day","unbudgeted_spent","reserved_recurring","avg_daily_spend","projected_month_total","categories": [{"category_id","name","budget","spent","remaining","pct","status" (ok\|warn\|over),"exhaust_day"}]}` | Status from exact integer comparisons: `spent >= budget` over; `spent * 100 >= budget * 70` warn; else ok. `pct`, `safe_to_spend`, `avg_daily_spend` and `projected_month_total` are rounded down |
 | GET | `/budgets/safe-to-spend` | Query `period`? | `{"period","total_budget","total_spent","safe_to_spend","days_left","exhaust_day","reserved_recurring","projected_month_total"}` | — |
 | GET | `/budgets/alerts` | Query `period`? | `{"alerts": ["🍅 Budget Makan sudah 85% …"]}` | Read-only: does not mark alerts as sent |
-| PUT | `/budgets` | `{"category_id"? (null = total), "amount"? (1…10^15; null = remove), "period"? (`YYYY-MM`, null = recurring default)}` | 204 | Category + no period → sets the category's `monthly_budget` (a category that is not yours is silently ignored). Otherwise inserts, updates or deletes the `budgets` row |
+| PUT | `/budgets` | `{"category_id"? (null = total), "amount"? (1…10^15; null = remove), "period"? (`YYYY-MM`, null = recurring default)}` | 204 · 422 "Kategori tidak ditemukan" when `category_id` is not yours, with or without `period` (M14, S4; it used to be silently ignored) | Category + no period → sets the category's `monthly_budget`. Otherwise inserts, updates or deletes the `budgets` row |
 | GET | `/budgets/cycle` | — | `{"cycle_start_day" (1 = calendar month),"current_period" (label of the cycle that holds today),"start","end" (local dates of that cycle)}` | The web takes "this month" from here |
 | PUT | `/budgets/cycle` | `{"cycle_start_day": 1–28}` | 204 | 1 removes the setting |
 
@@ -203,7 +203,7 @@ With an `account_id`, `saved_amount` is that account's computed balance and `pct
 
 | Method | Path | Auth | Request | Response |
 |---|---|---|---|---|
-| POST | `/telegram/webhook` | **public**; header `X-Telegram-Bot-Api-Secret-Token` must equal `TELEGRAM_WEBHOOK_SECRET` **if that is set** (gap S1) | A Telegram `Update` object | `{"ok": true}` (200) always, even if handling failed (logged); 403 on a wrong secret |
+| POST | `/telegram/webhook` | **public**; header `X-Telegram-Bot-Api-Secret-Token` must equal `TELEGRAM_WEBHOOK_SECRET` (constant-time compare). **With no secret configured every request is refused** (M14, S1); startup logs a warning when a bot token is set without a secret | A Telegram `Update` object | `{"ok": true}` (200) always, even if handling failed (logged); 403 (empty body) on a missing or wrong header, or when no secret is configured |
 
 Register it with `python -m scripts.telegram_admin set https://<domain>/telegram/webhook`
 (also `info`, `delete`).
@@ -219,7 +219,7 @@ gets its chat id and linking instructions, and only `/link` works.
 | Photo | Download the largest size, OCR; on success save a transaction (`source` ocr) linked to the receipt. A total that is unreadable or outside `1…10^15` saves nothing | Confirmation with buttons, or "Struk belum terbaca jelas…" |
 | File (document) | — | Asks to send it as a photo |
 | `/start`, `/help` | — | Help text |
-| `/start <code>`, `/link <code>` | Link this chat to the user who created the code (unlinks it from anyone else) | "✅ Terhubung sebagai …", or expired / invalid |
+| `/start <code>`, `/link <code>` | Link this chat to the user who created the code (unlinks it from anyone else) | "✅ Terhubung sebagai …", or expired / invalid. Case-insensitive; spaces and hyphens ignored. After 5 invalid or expired codes from one chat within 15 min: "Terlalu banyak percobaan. Coba lagi 15 menit lagi ya." without checking the code (M14, S2; in memory, at most 10,000 chats) |
 | `/hariini`, `/minggu` | Summary for today / the last 7 days (calendar days) | Totals and top categories |
 | `/bulan` | Summary for the current budget cycle (D-32; the title shows its dates when the cycle day is not 1), plus a comparison with the previous cycle naming the category that drove it *(uncommitted work)* | Totals, top categories, "📈 15% lebih boros …" |
 | `/budget` | Budget overview for the current cycle: total, safe-to-spend, exhaustion day, reserved recurring, per-category bars, projection when there is no budget *(the extra lines are uncommitted work)* | Multi-line overview |

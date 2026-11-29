@@ -7,6 +7,8 @@ belum terikat hanya bisa memakai `/link <kode>` (kode dibuat dari web).
 """
 
 import re
+import secrets
+import time
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
@@ -32,6 +34,32 @@ from app.services.summary import period_summary, spending_comparison
 
 # Kode /link berlaku singkat; disimpan di User.settings oleh endpoint web.
 LINK_CODE_TTL = timedelta(minutes=15)
+
+# Failed /link attempts per chat (S2). In memory and per process, like the login
+# limiter: a restart forgets them, which is acceptable for a single-process app.
+_LINK_MAX_FAILS = 5
+_LINK_WINDOW_SECONDS = 15 * 60
+_LINK_MAX_CHATS = 10_000
+_link_fails: dict[str, list[float]] = {}
+
+
+def _link_recent_fails(chat_key: str, now: float) -> list[float]:
+    fails = [t for t in _link_fails.get(chat_key, []) if now - t < _LINK_WINDOW_SECONDS]
+    if fails:
+        _link_fails[chat_key] = fails
+    else:
+        _link_fails.pop(chat_key, None)
+    return fails
+
+
+def _link_record_fail(chat_key: str, now: float) -> None:
+    if chat_key not in _link_fails and len(_link_fails) >= _LINK_MAX_CHATS:
+        del _link_fails[next(iter(_link_fails))]  # oldest chat first
+    _link_fails.setdefault(chat_key, []).append(now)
+
+
+def _codes_match(stored: str, typed: str) -> bool:
+    return secrets.compare_digest(stored.encode(), typed.encode())
 
 
 def _resolve_user(db: Session, chat_id) -> User | None:
@@ -96,33 +124,43 @@ def _handle_link(text: str, chat_id, db: Session, tg) -> None:
     if len(parts) < 2:
         tg.send_message(chat_id, "Format: <code>/link KODE</code> (ambil kode di web).")
         return
-    code = parts[1].strip()
+    chat_key = str(chat_id)
+    mono = time.monotonic()
+    # Over the limit: refuse without even looking at the code.
+    if len(_link_recent_fails(chat_key, mono)) >= _LINK_MAX_FAILS:
+        tg.send_message(chat_id, "Terlalu banyak percobaan. Coba lagi 15 menit lagi ya.")
+        return
+    # People type "ab12-cd34" or add spaces; the stored code is upper-case, no separators.
+    code = "".join(parts[1:]).replace("-", "").upper()
     now = now_local()
     # cari user yang punya kode ini & belum kedaluwarsa
     for user in db.scalars(select(User)).all():
         stored = (user.settings or {}).get("link_code")
-        if not stored or stored != code:
+        if not stored or not _codes_match(stored, code):
             continue
         expires = (user.settings or {}).get("link_expires")
         if expires and datetime.fromisoformat(expires) < now:
+            _link_record_fail(chat_key, mono)
             tg.send_message(chat_id, "Kode sudah kedaluwarsa. Buat kode baru di web.")
             return
         # lepas ikatan lama chat ini (bila ada) agar unik
         prev = _resolve_user(db, chat_id)
         if prev is not None and prev.id != user.id:
             prev.telegram_chat_id = None
-        user.telegram_chat_id = str(chat_id)
+        user.telegram_chat_id = chat_key
         s = dict(user.settings or {})
         s.pop("link_code", None)
         s.pop("link_expires", None)
         user.settings = s
         db.commit()
+        _link_fails.pop(chat_key, None)
         tg.send_message(
             chat_id,
             f"✅ Terhubung sebagai <b>{fmt.esc(user.username)}</b>. "
             "Sekarang kamu bisa catat transaksi lewat chat ini.",
         )
         return
+    _link_record_fail(chat_key, mono)
     tg.send_message(chat_id, "Kode tidak valid. Cek lagi di web ya.")
 
 

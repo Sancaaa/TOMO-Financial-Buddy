@@ -1,0 +1,6 @@
+# Template for the VPS (D-33). Replace HOME-SERVER-MAGICDNS with the home server's
+# MagicDNS name (e.g. homeserver.tailnet-name.ts.net) or its Tailscale IP 100.x.y.z.
+# Caddy gets and renews the HTTPS certificate for the domain by itself.
+tomo.sanca.site {
+	reverse_proxy HOME-SERVER-MAGICDNS:8737
+}

@@ -8,7 +8,7 @@ from app.api.deps import PeriodQuery, get_current_user
 from app.core.clock import now_local
 from app.core.config import settings
 from app.core.database import get_db
-from app.models import Account, Category, Transaction, User
+from app.models import Account, Category, Receipt, Transaction, User
 from app.schemas.receipt import OCRDraft, OCRItem, OCRResult
 from app.schemas.transaction import (
     QuickPreview,
@@ -40,7 +40,7 @@ def _assert_owned(db: Session, model, obj_id: int | None, user_id: int, label: s
         return
     obj = db.get(model, obj_id)
     if obj is None or obj.user_id != user_id:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{label} tidak ditemukan")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{label} tidak ditemukan")
 
 
 @router.get("", response_model=TransactionList)
@@ -95,6 +95,8 @@ def create_transaction(
     _assert_owned(db, Account, data.get("account_id"), user.id, "Akun")
     _assert_owned(db, Account, data.get("dest_account_id"), user.id, "Akun tujuan")
     _assert_owned(db, Category, data.get("category_id"), user.id, "Kategori")
+    # a receipt of another user would leak its merchant into this user's top merchants
+    _assert_owned(db, Receipt, data.get("receipt_id"), user.id, "Struk")
     tx = Transaction(user_id=user.id, **data)
     db.add(tx)
     db.flush()
@@ -154,7 +156,7 @@ def quick_add(
     parsed, category, account = _resolve_quick(db, user, payload.text)
     if parsed is None:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Nominal tidak terbaca. Contoh: makan 15k / gojek 24rb",
         )
     tx = Transaction(
@@ -184,7 +186,7 @@ def create_transfer(
     """Pindah saldo antar akun (bukan pengeluaran/pemasukan)."""
     if payload.account_id == payload.dest_account_id:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "Akun asal dan tujuan harus beda"
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Akun asal dan tujuan harus beda"
         )
     _assert_owned(db, Account, payload.account_id, user.id, "Akun asal")
     _assert_owned(db, Account, payload.dest_account_id, user.id, "Akun tujuan")

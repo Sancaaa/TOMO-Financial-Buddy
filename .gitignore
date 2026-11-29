@@ -13,6 +13,8 @@ venv/
 receipts/
 *.sqlite3
 dev.db
+# Local backups (python -m scripts.backup)
+backend/backups/
 # SQLite files, including the WAL side files (D-28)
 *.db
 *.db-wal

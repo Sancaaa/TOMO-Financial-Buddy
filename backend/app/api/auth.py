@@ -21,22 +21,39 @@ from app.services.sessions import (
 )
 
 _LINK_CODE_TTL = timedelta(minutes=15)
+# No 0/O/1/I/L: the code is read off a screen and typed by hand.
+# 31 symbols ^ 10 is about 50 bits, enough with the per-chat attempt limit (S2).
+LINK_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+LINK_CODE_LENGTH = 10
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 # Rate-limit login sederhana (in-memory, per-proses): tahan brute force.
 _LOGIN_MAX_FAILS = 5
 _LOGIN_WINDOW_SECONDS = 300
+# A second limit per client IP stops one address from trying many usernames (S6).
+_LOGIN_MAX_FAILS_PER_IP = 20
+_LOGIN_MAX_KEYS = 10_000  # bounds memory: a flood of random names cannot grow the dicts
 _login_fails: dict[str, list[float]] = {}
+_login_fails_ip: dict[str, list[float]] = {}
 
 
-def _recent_fails(username: str, now: float) -> list[float]:
-    fails = [t for t in _login_fails.get(username, []) if now - t < _LOGIN_WINDOW_SECONDS]
+def _recent_fails(
+    key: str, now: float, table: dict[str, list[float]] | None = None
+) -> list[float]:
+    table = _login_fails if table is None else table
+    fails = [t for t in table.get(key, []) if now - t < _LOGIN_WINDOW_SECONDS]
     if fails:
-        _login_fails[username] = fails
+        table[key] = fails
     else:
-        _login_fails.pop(username, None)
+        table.pop(key, None)
     return fails
+
+
+def _record_fail(table: dict[str, list[float]], key: str, now: float) -> None:
+    if key not in table and len(table) >= _LOGIN_MAX_KEYS:
+        del table[next(iter(table))]  # dicts keep insertion order: first = oldest key
+    table.setdefault(key, []).append(now)
 
 
 # Same attributes on set and delete, or the browser would treat them as two cookies.
@@ -46,12 +63,18 @@ _COOKIE_ATTRS = {"path": "/", "httponly": True, "secure": True, "samesite": "lax
 
 @router.post("/login", status_code=status.HTTP_204_NO_CONTENT)
 def login(
+    request: Request,
     response: Response,
     form: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ) -> None:
     now = time.monotonic()
-    if len(_recent_fails(form.username, now)) >= _LOGIN_MAX_FAILS:
+    # Behind the proxy uvicorn (--proxy-headers) already puts the real client here.
+    ip = request.client.host if request.client else "unknown"
+    if (
+        len(_recent_fails(form.username, now)) >= _LOGIN_MAX_FAILS
+        or len(_recent_fails(ip, now, _login_fails_ip)) >= _LOGIN_MAX_FAILS_PER_IP
+    ):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Terlalu banyak percobaan gagal. Coba lagi beberapa menit.",
@@ -59,13 +82,14 @@ def login(
 
     user = db.scalar(select(User).where(User.username == form.username))
     if user is None or not verify_password(form.password, user.password_hash):
-        _login_fails.setdefault(form.username, []).append(now)
+        _record_fail(_login_fails, form.username, now)
+        _record_fail(_login_fails_ip, ip, now)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Username atau password salah",
         )
 
-    _login_fails.pop(form.username, None)  # reset saat sukses
+    _login_fails.pop(form.username, None)  # reset saat sukses (the IP's count stays)
     token = create_session(db, user.id)
     response.set_cookie(
         SESSION_COOKIE,
@@ -117,7 +141,7 @@ def create_link_code(
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> LinkCodeOut:
     """Buat kode sekali-pakai; user kirim `/link <kode>` ke bot untuk menautkan chat."""
-    code = secrets.token_hex(3).upper()  # 6 karakter, mudah diketik
+    code = "".join(secrets.choice(LINK_CODE_ALPHABET) for _ in range(LINK_CODE_LENGTH))
     expires = now_local() + _LINK_CODE_TTL
     s = dict(current_user.settings or {})
     s["link_code"] = code

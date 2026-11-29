@@ -19,7 +19,7 @@ def _assert_owned(db: Session, model, obj_id: int | None, user_id: int, label: s
         return
     obj = db.get(model, obj_id)
     if obj is None or obj.user_id != user_id:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{label} tidak ditemukan")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{label} tidak ditemukan")
 
 
 @router.get("", response_model=list[RecurringOut])

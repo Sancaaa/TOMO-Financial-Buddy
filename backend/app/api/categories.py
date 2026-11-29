@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
+from app.api.transactions import _assert_owned
 from app.core.database import get_db
 from app.models import Category, User
 from app.schemas.category import CategoryCreate, CategoryOut, CategoryUpdate
@@ -34,6 +35,7 @@ def create_category(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> Category:
+    _assert_owned(db, Category, payload.parent_id, user.id, "Kategori induk")
     category = Category(user_id=user.id, **payload.model_dump())
     db.add(category)
     db.commit()
@@ -51,7 +53,13 @@ def update_category(
     category = db.get(Category, category_id)
     if category is None or category.user_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Kategori tidak ditemukan")
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    if changes.get("parent_id") == category.id:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Kategori tidak bisa jadi induk dirinya sendiri"
+        )
+    _assert_owned(db, Category, changes.get("parent_id"), user.id, "Kategori induk")
+    for field, value in changes.items():
         setattr(category, field, value)
     db.commit()
     db.refresh(category)

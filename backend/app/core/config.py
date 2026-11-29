@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     receipts_dir: str = "/data/receipts"
     ocr_max_image_mb: int = 10
 
+    # Where scripts.backup writes database copies and receipt archives (D-35).
+    backup_dir: str = "/data/backups"
+
     # Folder build web PWA yang disajikan FastAPI (kosong = tidak disajikan)
     static_dir: str = ""
 

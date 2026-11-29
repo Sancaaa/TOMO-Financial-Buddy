@@ -298,16 +298,16 @@ former milestone M12 was closed unbuilt, see "Planned and not done" below).
 
 ### Security
 
-1. **S1 — Webhook fails open.** If `TELEGRAM_WEBHOOK_SECRET` is empty (the
+1. **S1 — Webhook fails open.** *(Fixed in M14, not yet checked by the owner: no secret → 403 for every request, constant-time compare, startup warning.)* If `TELEGRAM_WEBHOOK_SECRET` is empty (the
    `.env.example` default), anyone who knows or guesses a linked chat id can
    post forged updates and add, change or delete that user's transactions and
    budgets. `api/telegram.py`. It is set locally; it should be required.
-2. **S2 — `/link` code can be brute-forced.** Six hex characters (16.7 M
+2. **S2 — `/link` code can be brute-forced.** *(Fixed in M14, not yet checked by the owner: 10 characters from a 31-symbol alphabet, 5 failures per chat per 15 min.)* Six hex characters (16.7 M
    values), valid 15 minutes, unlimited attempts from any chat; success binds
    the attacker's chat to the victim's account. `bot/dispatcher.py::_handle_link`.
-3. **S3 — No backups, no restore ever tested.** A deploy runs `compose down`
+3. **S3 — No backups, no restore ever tested.** *(Partly fixed in M14: `scripts.backup`, rotation, a backup before every deploy, an off-site script; the restore drill has not been done and the off-site copy is not encrypted at rest.)* A deploy runs `compose down`
    and then the startup migrations with no backup first.
-4. **S4 — Unchecked references.** `POST /transactions` accepts any
+4. **S4 — Unchecked references.** *(Fixed in M14, not yet checked by the owner: 422 for a foreign `receipt_id`, `parent_id` or budget `category_id`; see S15 for what is left.)* `POST /transactions` accepts any
    `receipt_id`; linking another user's receipt shows its merchant in your
    `/analytics/top-merchants`. `categories.parent_id` is not checked either.
    `PUT /budgets` with a `period` stores a row for any `category_id` (harmless,
@@ -320,11 +320,32 @@ former milestone M12 was closed unbuilt, see "Planned and not done" below).
    |---|---|---|---|
    | `python-jose` | 3.3.0 | PYSEC-2024-232, -233 (fixed in 3.4.0); PYSEC-2025-185, PYSEC-2026-4298 (no fix) | Removed from `requirements.txt` in M11 (D-30) |
    | `ecdsa` (via python-jose) | 0.19.2 | PYSEC-2026-1325 (no fix) | Gone with python-jose (an old venv may still hold it) |
-   | `python-multipart` (direct, pinned) | 0.0.20 | PYSEC-2026-1852, -3036, -3037, -3038, -3039, -3040 | 0.0.31 fixes all |
-   | `starlette` (pinned by `fastapi` 0.115.6) | 0.41.3 | PYSEC-2026-1941, -1942, -161, -2280, -2281, -248, -249 | starlette ≥ 1.3.1, so a FastAPI upgrade |
-   | `react-router` / `react-router-dom` | 6.x | GHSA-wrjc-x8rr-h8h6 (open redirect via a backslash in `<Link>` / `useNavigate`); GHSA-337j-9hxr-rhxg (SSR hydration; TOMO has no SSR, likely not applicable) | `npm audit fix` available |
+   | `python-multipart` (direct, pinned) | 0.0.20 | PYSEC-2026-1852, -3036, -3037, -3038, -3039, -3040 | **Upgraded to 0.0.31 in M14** (owner approved 2026-11-29; 303 tests pass) |
+   | `starlette` (pinned by `fastapi` 0.115.6) | 0.41.3 | PYSEC-2026-1941, -1942, -161, -2280, -2281, -248, -249 | **Fixed in M14: FastAPI 0.165.0, starlette 1.10.0** (owner approved 2026-11-29, D-45); `pip-audit` clean |
+   | `react-router` / `react-router-dom` | 6.x | GHSA-wrjc-x8rr-h8h6 (open redirect via a backslash in `<Link>` / `useNavigate`); GHSA-337j-9hxr-rhxg (SSR hydration; TOMO has no SSR, likely not applicable) | **Not fixed in M14.** The advisory range is 6.0.0 – 7.17.0, so the latest 6.x (6.30.6) is still flagged and `npm audit fix` cannot clear it; only a react-router 7 migration does (owner's decision). Likely not reachable today *(inferred, 2026-11-29)*: every `navigate()` / `<Navigate>` / `<Link>` target in `web/src` is a hard-coded internal path, none comes from the URL or user input; and there is no SSR. Re-check when a "back to where you came from" redirect is added (pages.md 3.1) |
 
-   The audits list versions; whether each advisory is reachable in TOMO was not
+   **starlette, checked against the code on 2026-11-29** (pip-audit descriptions; *inferred*,
+   not exploited):
+
+   | Advisory | What it is | In TOMO |
+   |---|---|---|
+   | PYSEC-2026-1941 (CVE-2025-54121) | A large multipart upload is rolled to disk on the event loop, which blocks it | **Reachable without login**: FastAPI parses the body of `POST /transactions/ocr` before `get_current_user` runs, and a non-browser client can send any `Origin`. Denial of service only |
+   | PYSEC-2026-1942 (CVE-2025-62727) | Quadratic `Range` header parsing in `FileResponse` | **Reachable without login** through the static web files (`SPAStaticFiles`); receipt images need a login. Denial of service only |
+   | PYSEC-2026-249 (CVE-2026-54283) | Form-field limits ignored for `application/x-www-form-urlencoded` | **Reachable without login**: `POST /auth/login` is a urlencoded form. Denial of service only (memory) |
+   | PYSEC-2026-161 (CVE-2026-48710) | `request.url` rebuilt from an unvalidated `Host` header | `check_origin` exempts the webhook by `request.url.path`, so a forged Host could skip the Origin check. **Not exploitable today**: the Origin check only stops CSRF from a browser, which cannot set Host, and Caddy only serves `Host: tomo.sanca.site`. Fragile; reading the path from `request.scope` would remove it |
+   | PYSEC-2026-248 (CVE-2026-54282) | `request.url.hostname` controllable by the path | Not applicable: nothing reads `request.url.hostname` or `netloc` |
+   | PYSEC-2026-2280 (CVE-2026-48817) | `HTTPEndpoint` dispatches unknown methods by `getattr` | Not applicable: no `HTTPEndpoint` classes |
+   | PYSEC-2026-2281 (CVE-2026-48818) | `StaticFiles` on Windows follows UNC paths (SMB, leaks NTLM) | Not applicable in production (Linux container). Local Windows runs listen on 127.0.0.1 only |
+
+   **All fixed by the upgrade to starlette 1.10.0 (D-45).** No advisory gave access to data;
+   three allowed an unauthenticated denial of service. The fix was starlette ≥ 1.3.1, which today resolves to **FastAPI 0.115.6 → 0.165.0** and
+   starlette 1.10.0, plus two new transitive packages (`annotated-doc`,
+   `opentelemetry-api`) (pip dry run, 2026-11-29). Without the upgrade, the three can be
+   narrowed at the proxy: a request body limit in Caddy (`request_body max_size`, just above
+   `OCR_MAX_IMAGE_MB`) and dropping the `Range` header (nothing in TOMO needs partial
+   responses).
+
+   The audits list versions; whether each other advisory is reachable in TOMO was not
    checked. Upgrading is the owner's call. The 230 `DeprecationWarning`s in
    the test run came from python-jose's `datetime.utcnow()` and are gone with it.
 6. **S5 — Token handling.** *(Mostly fixed in M11: the session is an
@@ -332,7 +353,7 @@ former milestone M12 was closed unbuilt, see "Planned and not done" below).
    CORS, Origin check, D-30.)* Still open: no Content-Security-Policy and no
    other security headers, so an injected script can still make requests as the
    logged-in user (not scheduled).
-7. **S6 — Weak login rate limit.** In memory, per username only, unbounded
+7. **S6 — Weak login rate limit.** *(Fixed in M14, not yet checked by the owner: per username and per client IP, bounded memory; still in memory, so a restart clears it.)* In memory, per username only, unbounded
    dictionary (random usernames grow it), reset by every restart.
 8. **S7 — Container as root; orphaned photos.** The image has no `USER`;
    deleting a receipt or a user leaves photo files on disk.
@@ -436,6 +457,21 @@ former milestone M12 was closed unbuilt, see "Planned and not done" below).
     (`redesignUI/*`) excludes the whole folder, so the file has no history and is not in
     a fresh clone. Found on 2026-11-29 while revising pages.md; not changed. Either move
     DESIGN.md into `docs/` or un-ignore that one file.
+39. **S15 — Category parent cycles.** M14 rejects a category as its own parent, but not
+    a longer cycle (A → B → A). Nothing reads `parent_id` today, so it is harmless until
+    sub-categories are used. Found while building S4; not fixed.
+40. **O9 — Backups fail silently.** Neither `scripts.backup` in cron nor
+    `backup-offsite.sh` tells anyone when it fails; the owner has to read the log or look
+    at the newest file on the VPS (deploy.md). Found while building D-35.
+41. **O10 — Off-site backups are not encrypted at rest** on the VPS, although D-35 asks
+    for it; only the transfer is (Tailscale). Found while building D-35; not decided.
+42. **O11 — Tests cannot run in parallel.** Every test uses the same file
+    `backend/tests/_test.db`, so two `pytest` runs at once fail with a PermissionError
+    on Windows. Found during M14; not fixed.
+43. **O12 — `_assert_owned` is shared across API modules by a private import.**
+    `api/categories.py` and `api/budgets.py` import it from `api/transactions.py`, and
+    `api/recurring.py` has its own copy. By the rule of three it now belongs in one
+    place; left as is in M14 to keep the change small.
 
 ### Planned and not done (formerly milestone M12)
 

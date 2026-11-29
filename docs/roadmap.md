@@ -1,6 +1,6 @@
 # Roadmap
 
-**Active milestone: none.** M13 (UI redesign) was completed on 2026-11-29; the next one is the owner's to choose (see "Known gaps" in [architecture.md](architecture.md)).
+**Active milestone: M14 — Safe to go online (minimal)** (activated by the owner on 2026-11-29). The order after it is in [pages.md](pages.md), section 11.
 
 Work only on the active milestone (see `CLAUDE.md`). Past milestones were
 reconstructed on 2026-11-28 from the git log, the code and the earlier
@@ -154,6 +154,31 @@ One API addition: the Catat Cepat preview endpoint (D-42, Stage 2); nothing else
 **Done when:** every item of the DESIGN.md section 15 checklist is ticked after
 looking at the app in a browser at the four widths, and no hex colour is left
 outside `tokens.css`.
+
+---
+
+## M14 — Safe to go online (minimal) · active
+
+The first milestone of the "online first" order (pages.md section 11, A12):
+what must hold before real data goes back online. The other hardening items
+(S5, S7–S11, M4, O2–O4) wait for M20. Ids point to "Known gaps" in
+[architecture.md](architecture.md).
+
+- [ ] Webhook refuses every request when no secret is configured (S1) *Written 2026-11-29; waiting for the owner's check.*
+- [ ] `/link`: longer code and an attempt limit (S2) *Written 2026-11-29: 10 characters, 5 failures per chat per 15 min; waiting for the owner's check.*
+- [ ] Ownership checks for `receipt_id`, `parent_id`, budget `category_id` (S4) *Written 2026-11-29 (422 for a foreign id); waiting for the owner's check.*
+- [ ] Login limit per IP and username, bounded memory; the client IP is taken from Caddy's header only when the request comes from the proxy (S6) *Written 2026-11-29 (5 per username, 20 per IP, `--proxy-headers` + `FORWARDED_ALLOW_IPS`); waiting for the owner's check.*
+- [ ] Nightly backup of the database and photos, rotation 14 daily + 6 monthly, a backup before every deploy, copied off the machine (D-35, S3) *Written 2026-11-29 (`scripts.backup`, `deploy.sh`, `backup-offsite.sh`); the off-site part needs the server, not run yet.*
+- [ ] Restore drill done once and written in [deploy.md](deploy.md) (D-35)
+- [ ] Caddy on the VPS + Tailscale to the home server; the app bound to the Tailscale address only (D-33) *Config written 2026-11-29 (`Caddyfile`, `TOMO_BIND`, deploy.md); setting up the machines is the owner's.*
+- [ ] Vulnerable dependencies upgraded, **each approved by the owner first** (S12) *2026-11-29: python-multipart → 0.0.31 done (approved). react-router approved, but no 6.x release clears its advisories; only a v7 migration does (owner to decide). FastAPI 0.115.6 → 0.165.0 / starlette 1.10.0 done (approved, D-45); `pip-audit` clean. See architecture.md, S12.*
+- [ ] `pytest -q`, `npm run typecheck`, `npm run test`, `npm run build` pass (owner)
+
+**Done when:** last night's backup restored into an empty data directory
+gives the same dashboard totals and balances as the live app; a `curl` to the
+webhook without the secret header gets 403; `https://tomo.sanca.site` works on
+a phone through the VPS; `pip-audit` and `npm audit --omit=dev` are clean or
+every remaining finding is written down as not applicable.
 
 ---
 

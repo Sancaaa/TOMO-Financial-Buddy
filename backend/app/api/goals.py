@@ -119,20 +119,20 @@ def contribute(
 
     if payload.from_account_id is not None and not linked:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Target ini belum punya akun tabungan. Set dulu di 'Edit target'.",
         )
     if linked and payload.amount != 0 and payload.from_account_id is None:
         # without a source account there is no money to move, and the goal has no counter
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Pilih akun sumber untuk memindahkan uang ke tabungan ini.",
         )
 
     if linked and amount != 0:
         if payload.from_account_id == g.account_id:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
                 "Akun sumber dan akun tabungan harus beda.",
             )
         _assert_owned_account(db, payload.from_account_id, user.id)

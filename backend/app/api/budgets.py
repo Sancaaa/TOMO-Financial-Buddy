@@ -2,8 +2,9 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import PeriodQuery, get_current_user
+from app.api.transactions import _assert_owned
 from app.core.database import get_db
-from app.models import User
+from app.models import Category, User
 from app.schemas.budget import (
     AlertsOut,
     BudgetOverviewOut,
@@ -91,6 +92,8 @@ def put_budget(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> None:
+    # rejected in both branches: with `period` a foreign id would be stored as a row
+    _assert_owned(db, Category, payload.category_id, user.id, "Kategori")
     set_budget(db, payload.category_id, payload.amount, user.id, payload.period)
 
 

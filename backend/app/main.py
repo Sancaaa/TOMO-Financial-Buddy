@@ -64,6 +64,12 @@ async def lifespan(app: FastAPI):
     with SessionLocal() as db:
         seed(db)
         _check_security(db)
+    if settings.telegram_bot_token and not settings.telegram_webhook_secret:
+        # The webhook refuses every request in this state (S1); say why, once.
+        log.warning(
+            "TELEGRAM_BOT_TOKEN diisi tapi TELEGRAM_WEBHOOK_SECRET kosong: "
+            "webhook Telegram menolak semua request (403)."
+        )
 
     scheduler = None
     if settings.scheduler_enabled:

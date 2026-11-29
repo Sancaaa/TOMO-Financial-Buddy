@@ -104,3 +104,17 @@ def auth_client(client):
     )
     assert resp.status_code == 204, resp.text  # the cookie jar keeps the session
     return client
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limits():
+    """The limiters are in-memory globals; every test starts with empty ones.
+
+    Without this the per-IP login limit (all tests share one client IP) would
+    trip on failures left behind by earlier tests.
+    """
+    from app.api import auth
+    from app.bot import dispatcher
+
+    for table in (auth._login_fails, auth._login_fails_ip, dispatcher._link_fails):
+        table.clear()

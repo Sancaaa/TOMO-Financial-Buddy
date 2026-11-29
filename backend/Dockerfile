@@ -25,4 +25,7 @@ COPY --from=web /web/dist ./web
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# One worker only (the scheduler and SQLite writes assume it). --proxy-headers makes
+# request.client.host the real client from X-Forwarded-For, but only when the sender
+# is in FORWARDED_ALLOW_IPS (set in docker-compose.yml, default 127.0.0.1).
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]

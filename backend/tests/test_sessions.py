@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.security import origin_allowed
 from app.models import UserSession
@@ -171,9 +172,16 @@ def test_login_itself_is_origin_checked(client):
     assert _sessions() == []
 
 
-def test_telegram_webhook_is_not_blocked_by_the_origin_check(client):
-    r = client.post("/telegram/webhook", json={}, headers={"Origin": ""})
-    assert r.status_code != 403
+def test_telegram_webhook_is_not_blocked_by_the_origin_check(client, monkeypatch):
+    # The secret is what authenticates the webhook; with it set, only the
+    # (absent) Origin must not matter.
+    monkeypatch.setattr(settings, "telegram_webhook_secret", "s3cret")
+    r = client.post(
+        "/telegram/webhook",
+        json={},
+        headers={"Origin": "", "X-Telegram-Bot-Api-Secret-Token": "s3cret"},
+    )
+    assert r.status_code == 200
 
 
 def test_no_cors_headers_for_a_foreign_origin(client):

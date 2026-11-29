@@ -1,4 +1,5 @@
 import logging
+import secrets
 
 from fastapi import APIRouter, Body, Depends, Header, Response, status
 from sqlalchemy.orm import Session
@@ -18,8 +19,12 @@ def webhook(
     db: Session = Depends(get_db),
     secret: str | None = Header(None, alias="X-Telegram-Bot-Api-Secret-Token"),
 ):
-    # Verifikasi secret_token yang dikirim Telegram (jika dikonfigurasi).
-    if settings.telegram_webhook_secret and secret != settings.telegram_webhook_secret:
+    # Fails closed: with no secret configured nobody can prove they are Telegram,
+    # so every request is refused (S1). compare_digest avoids a timing leak.
+    expected = settings.telegram_webhook_secret
+    if not expected or secret is None or not secrets.compare_digest(
+        secret.encode(), expected.encode()
+    ):
         return Response(status_code=status.HTTP_403_FORBIDDEN)
 
     try:

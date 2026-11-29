@@ -3,9 +3,7 @@
 ## Where it runs today
 
 **Production is down** (as of 2026-11-28) and holds no real data. Everything
-runs **locally** on the development machine until the work listed under "Planned and not done" in
-[architecture.md](architecture.md#planned-and-not-done-formerly-milestone-m12)
-brings it back online. The domain `tomo.sanca.site` and the Android app (which has that URL
+runs **locally** on the development machine until the hosting below (D-33) is set up. The domain `tomo.sanca.site` and the Android app (which has that URL
 hard-coded) do not work meanwhile.
 
 ## Run it locally
@@ -63,7 +61,7 @@ docker compose up -d --build
 ```
 
 Builds the web app into the image, starts the API, and publishes it on
-`127.0.0.1:8737` only. There is no database container: the SQLite file
+`127.0.0.1:8737` only (`TOMO_BIND` changes that, see Hosting). There is no database container: the SQLite file
 `/data/tomo.db` and the receipt photos (`/data/receipts`) live together in the
 named volume `data`. `compose` sets `DATABASE_URL` itself, so the `.env` value
 (if any) does not apply inside the container. After M11 the old `pgdata` and
@@ -100,14 +98,24 @@ cd web; npm run test; npm run typecheck
 
 ```
 GitHub push to main
-   └─► self-hosted runner on the home server (~/project/TOMO-Financial-Buddy)
-         1. python3 -m venv venv; pip install -r requirements.txt pytest; pytest
-         2. deploy.sh: git pull → docker compose down → docker compose up -d --build
+   └─► .github/workflows/deploy.yml (GitHub-hosted runner, no self-hosted runner)
+         job test:   pip install; pytest (backend); npm ci, typecheck, test (web)
+         job deploy: (only if test passed) ssh via the VPS (jump host, secrets
+                     VPS_HOST/VPS_USER/VPS_SSH_KEY) to the home server
+                     (SERVER_HOST/SSH_USER/SSH_KEY) and run
+                     `cd ~/TOMO-Financial-Buddy && bash deploy.sh <sha>`
+         deploy.sh:  git fetch; checkout <sha>; backup if `api` is running (stops
+                     the deploy if it fails); docker compose up -d --build;
+                     wait up to 60 s for GET /health on 127.0.0.1:8737
 
-Home server: docker compose (api only, SQLite in the `data` volume), API on 127.0.0.1:8737
+Home server: docker compose (api only, SQLite in the `data` volume)
    └─► cloudflared (Cloudflare Tunnel) ──► Cloudflare edge: HTTPS for tomo.sanca.site
          (both the web app and /telegram/webhook)
 ```
+
+The workflow file is already written for the D-33 layout (it needs the VPS as
+jump host), but nothing has run it since production went down. The tunnel line
+above is the old way in; D-33 replaces it (see below).
 
 - Webhook registered once with
   `docker compose exec api python -m scripts.telegram_admin set https://tomo.sanca.site/telegram/webhook`.
@@ -119,31 +127,68 @@ Home server: docker compose (api only, SQLite in the `data` volume), API on 127.
   answered 403 "Permintaan ditolak" — the app fails closed, not open. Leave it
   unset locally. The old `JWT_SECRET` and `CORS_ORIGINS` lines in an existing
   `.env` are ignored; delete them.
-- No backups, no monitoring, no log retention beyond Docker's defaults. Disk
+- No monitoring, no log retention beyond Docker's defaults. Disk
   encryption on the host: unknown.
 
-## Planned (D-33, accepted; not built, not scheduled)
+## Hosting (D-33): Caddy on the VPS, Tailscale to the home server
 
 ```
 Phone / browser / Telegram ──HTTPS──► VPS: Caddy (auto TLS for tomo.sanca.site)
-                                         │  reverse_proxy <home-server>:8737   (Tailscale address)
-                                         ▼  Tailscale (both machines in one tailnet, no port forwarding)
-                                      Home server: app bound to its Tailscale address only, data on disk
+                                         │  reverse_proxy <home-server>:8737
+                                         ▼  Tailscale (one tailnet, no port forwarding)
+                                      Home server: API published on its Tailscale IP only
 ```
 
-A Caddyfile for this is three lines (`<home-server>` is the server's
-Tailscale IP `100.x.y.z` or its MagicDNS name):
+The files are in the repo; the machines are **not set up yet** (nothing here has
+been run end to end).
 
-```
-tomo.sanca.site {
-    reverse_proxy <home-server>:8737
-}
-```
+| What | Where |
+|---|---|
+| Caddy template | `Caddyfile` at the repo root |
+| Bind address | `TOMO_BIND` in the home server's `.env`; `docker-compose.yml` publishes `${TOMO_BIND}:8737:8000` (default `127.0.0.1`) |
+| Real client IP | uvicorn runs with `--proxy-headers`; `FORWARDED_ALLOW_IPS` (default `127.0.0.1`) lists who may set `X-Forwarded-For` |
+| One worker | the Dockerfile has no `--workers`; keep it that way |
 
-Nothing is set up yet. Open points: the exact Tailscale names, the ACL that
-lets the VPS reach only port 8737, and whether the GitHub runner stays on the
-home server. If the home server proves unreliable, the fallback is to run the
-app on the VPS itself (see D-33).
+Setup, in this order:
+
+1. **Tailscale account**: turn on 2FA (the tailnet is the only way to the
+   data). Install Tailscale on the VPS and on the home server and log both in.
+   Note the home server's Tailscale IP (`tailscale ip -4`) and MagicDNS name,
+   and the VPS's Tailscale IP.
+2. **ACL** (Tailscale admin console, Access controls): the VPS may reach only
+   port 8737 on the home server; the home server may reach the VPS only on
+   SSH (for the off-site backup). Tag the machines (`tag:vps`, `tag:home`; add
+   both under `tagOwners`), then:
+
+   ```json
+   "acls": [
+     {"action": "accept", "src": ["tag:vps"],  "dst": ["tag:home:8737"]},
+     {"action": "accept", "src": ["tag:home"], "dst": ["tag:vps:22"]},
+     {"action": "accept", "src": ["autogroup:member"], "dst": ["tag:home:22"]}
+   ]
+   ```
+
+   The last line keeps your own SSH access to the home server working; adjust
+   it to how you reach the machines.
+3. **Home server `.env`**: add
+
+   ```
+   TOMO_BIND=100.x.y.z
+   FORWARDED_ALLOW_IPS=100.a.b.c
+   PUBLIC_ORIGIN=https://tomo.sanca.site
+   ```
+
+   (`100.x.y.z` = home server's Tailscale IP, `100.a.b.c` = the VPS's.) Then
+   `docker compose up -d`. Check from the VPS: `curl http://<home-server>:8737/health`.
+   From any other machine, even on the home LAN, the port must not answer.
+4. **VPS Caddy**: install Caddy, copy `Caddyfile` to `/etc/caddy/Caddyfile`,
+   replace `HOME-SERVER-MAGICDNS` with the MagicDNS name,
+   `sudo systemctl reload caddy`. DNS for `tomo.sanca.site` must point at the
+   VPS; ports 80 and 443 open.
+5. Register the Telegram webhook again (see above) and test login from a phone.
+
+If the home server proves unreliable, the fallback is to run the app on the VPS
+itself (see D-33).
 
 ## Restore a transaction
 
@@ -216,18 +261,109 @@ Account balances need no extra step: they are computed from the transactions
 revision rows stay; they are history, not a to-do list. (Keeping a record of
 the restore itself is not done.)
 
-## Backups and restore
+## Backups and restore (D-35)
 
-**There are none today**, and no restore has ever been tested (gap S3).
-Proposal D-35 (not built, not scheduled): nightly consistent copy of the database plus a
-tar of the photos, copied off the machine and encrypted, 14 daily + 6 monthly,
-a backup before every deploy, and a monthly restore drill:
+`python -m scripts.backup` (run from `backend/`) writes, into `BACKUP_DIR`
+(default `/data/backups`, in the `data` volume):
 
-1. Copy last night's backup and photos into an empty scratch directory.
-2. Start the app against it (option A, with `DATABASE_URL` and
-   `RECEIPTS_DIR` pointing there, on another port).
-3. Compare the dashboard totals and account balances with the live app.
-4. Write the date and result in this file.
+- `tomo-YYYYMMDD-HHMMSS.db`: a consistent copy of the database
+  (`sqlite3` online backup, safe while the app runs), checked with
+  `PRAGMA integrity_check`;
+- `receipts-YYYYMMDD-HHMMSS.tar.gz`: the receipt photos (an empty archive if
+  there are none).
+
+Times are UTC. Files get their final name only when complete. Rotation keeps
+the newest backup of each of the last 14 days that have a backup, plus the
+newest of each of the last 6 months, and deletes the rest (database and photo
+archive go together). Each file written or deleted is one log line (name and
+size). Any failure gives exit code 1.
+
+**Run it locally on Windows**, from the repo root (it reads the dev database
+and writes next to it; `backend/backups/` is ignored by git):
+
+```powershell
+cd backend; $env:DATABASE_URL = "sqlite:///./dev.db"; $env:RECEIPTS_DIR = "receipts"; $env:BACKUP_DIR = "backups"; .venv\Scripts\python -m scripts.backup; $LASTEXITCODE
+```
+
+Expect two "wrote ..." lines and `0`. The source is only read, so the app may
+be running.
+
+**Before every deploy**: `deploy.sh` runs the backup inside the running `api`
+container before `docker compose up`. If the backup fails the deploy stops
+(exit 1) and nothing is restarted. On a first deploy there is no running
+service and the step is skipped with a message.
+
+### Copy off the machine (nightly)
+
+`backup-offsite.sh` (repo root) runs on the **home server's host**: it runs
+the backup in the container, copies `/data/backups` out with
+`docker compose cp` into `~/tomo-backups`, and `rsync --delete`s that folder
+to the VPS over Tailscale, so the VPS keeps the same 14 + 6 set. Tailscale
+encrypts the transfer; at rest the copy is only as protected as the VPS disk.
+D-35 asks for encryption at rest: not done (use a VPS with disk encryption, or
+add it later).
+
+One-time setup:
+
+1. On the VPS, make a user that may write a folder (e.g. user `tomo`, folder
+   `/home/tomo/tomo-backups`). Install `rsync` on both machines.
+2. On the home server, make a key only for this job and install it on the VPS:
+
+   ```
+   ssh-keygen -t ed25519 -f ~/.ssh/tomo-backup -N ""
+   ssh-copy-id -i ~/.ssh/tomo-backup.pub tomo@<vps-magicdns>
+   ```
+
+   Add to `~/.ssh/config` on the home server so rsync uses that key:
+
+   ```
+   Host <vps-magicdns>
+       IdentityFile ~/.ssh/tomo-backup
+       IdentitiesOnly yes
+   ```
+
+3. Try it once by hand:
+
+   ```
+   OFFSITE_HOST=<vps-magicdns> OFFSITE_USER=tomo OFFSITE_DIR=/home/tomo/tomo-backups ~/TOMO-Financial-Buddy/backup-offsite.sh
+   ```
+
+4. Add it to the crontab of the user that runs Docker (`crontab -e`), every
+   night at 03:10:
+
+   ```
+   10 3 * * * OFFSITE_HOST=<vps-magicdns> OFFSITE_USER=tomo OFFSITE_DIR=/home/tomo/tomo-backups /home/<user>/TOMO-Financial-Buddy/backup-offsite.sh >> /home/<user>/tomo-backup.log 2>&1
+   ```
+
+   Nothing tells you when it fails: look at `tomo-backup.log` and at the newest
+   file on the VPS now and then (gap: no alert).
+
+### Restore drill (monthly)
+
+Restore into an **empty scratch folder**, never over the live data.
+
+1. Copy the newest `tomo-*.db` and `receipts-*.tar.gz` (from the VPS or from
+   `/data/backups`) into the scratch folder.
+2. In the scratch folder, unpack the photos and name the database
+   `tomo.db`:
+
+   ```
+   tar -xzf receipts-YYYYMMDD-HHMMSS.tar.gz
+   ```
+
+   This creates `receipts/`. Rename the `.db` file to `tomo.db`.
+3. Start the app against it on another port (local PowerShell example;
+   `C:\scratch` is the scratch folder; `SCHEDULER_ENABLED=false` so nothing is
+   sent to Telegram):
+
+   ```powershell
+   $env:DATABASE_URL = "sqlite:///C:/scratch/tomo.db"; $env:RECEIPTS_DIR = "C:/scratch/receipts"; $env:STATIC_DIR = "web/dist"; $env:SCHEDULER_ENABLED = "false"; backend\.venv\Scripts\python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8738
+   ```
+
+4. Open `http://127.0.0.1:8738`, log in, and compare with the live app
+   (`:8737`, or production): dashboard totals, account balances, the number of
+   transactions this month, and open one receipt photo.
+5. Write the date and result in the table below, then delete the scratch folder.
 
 | Date | Backup restored | Result |
 |---|---|---|
@@ -235,14 +371,15 @@ a backup before every deploy, and a monthly restore drill:
 
 ## Deployment gaps
 
-- No backups or restore drill (S3).
+- Backups exist but no restore has ever been tried (S3); the off-site copy is
+  not encrypted at rest and nothing alerts when a backup fails.
 - Every push to `main` deploys with downtime (`compose down` first), and the
   startup schema changes run without a backup (O6, D-21).
 - Tests run on the host's Python, not inside the image that ships.
 - The container runs as root (S7).
 - `PUBLIC_ORIGIN` must be set in the production `.env` (see above); forgetting it breaks every write from the site until it is set.
 - The webhook accepts unsigned updates if the secret is missing (S1).
-- Single worker is required but not enforced or written in the Dockerfile
-  (O5).
+- Single worker is required but not enforced (the Dockerfile simply has no
+  `--workers`; O5).
 - No monitoring or alerting; nobody is told when production goes down.
 - Disk encryption of the server unknown.

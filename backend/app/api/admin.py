@@ -78,7 +78,7 @@ def update_user(
         # jangan sampai admin terakhir kehilangan status admin
         if user.is_admin and not payload.is_admin and _admin_count(db) <= 1:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY, "Harus ada minimal satu admin"
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "Harus ada minimal satu admin"
             )
         user.is_admin = payload.is_admin
     db.commit()
@@ -99,9 +99,9 @@ def delete_user(
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User tidak ditemukan")
     if user.id == admin.id:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Tak bisa menghapus diri sendiri")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Tak bisa menghapus diri sendiri")
     if user.is_admin and _admin_count(db) <= 1:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Harus ada minimal satu admin")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Harus ada minimal satu admin")
     # data user ikut terhapus lewat FK ON DELETE CASCADE
     db.delete(user)
     db.commit()

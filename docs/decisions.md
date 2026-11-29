@@ -1206,3 +1206,33 @@ gets two page types (*ringkas* and *kerja*, pages.md 8.5) and new components
 sections 4, 5, 8, 11 and 15 must be updated when the first rebuild milestone
 starts (D-41). Nothing is built yet; [roadmap.md](roadmap.md) has no active
 milestone.
+
+### D-45 — Upgrade FastAPI 0.115.6 → 0.165.0 (starlette 1.10.0) · accepted · 2026-11-29
+
+**What.** `backend/requirements.txt` pins `fastapi==0.165.0`; pip resolves
+starlette 1.10.0 with it and installs two new transitive packages,
+`annotated-doc` 0.0.7 and `opentelemetry-api` 1.45.2. The only code change is
+the renamed status constant `HTTP_422_UNPROCESSABLE_ENTITY` →
+`HTTP_422_UNPROCESSABLE_CONTENT` (starlette 1.x deprecates the old name; the
+code is still 422). No API behaviour changed.
+
+**Why.** Seven starlette advisories (gap S12) were checked against the code on
+2026-11-29: none exposed data, but three allowed a denial of service without
+logging in (multipart rollover on `POST /transactions/ocr`, `Range` parsing on
+the static files, unbounded urlencoded forms on `POST /auth/login`), and one
+made the Origin check's webhook exemption fragile. All are fixed from
+starlette 1.3.1, which needs this FastAPI. The owner chose the upgrade over
+narrowing them at the proxy *(confirmed: the owner, 2026-11-29)*.
+
+**Rejected.**
+- Mitigate only in Caddy (body size limit, drop the `Range` header) and read
+  the path from `request.scope` in `check_origin`: smaller, but the advisories
+  stay and every later upgrade gets bigger.
+- Pin starlette alone: FastAPI 0.115 does not allow starlette 1.x.
+
+**Consequence.** `pip-audit -r backend/requirements.txt` reports no known
+vulnerabilities (2026-11-29). 303 tests pass. The test run shows one
+deprecation from starlette's `TestClient` ("install httpx2 instead"); moving to
+`httpx2` would be a new test dependency and needs its own approval (gap O3:
+`httpx` is not pinned). `opentelemetry-api` is only installed, nothing in TOMO
+uses it. Next upgrades start from this baseline.

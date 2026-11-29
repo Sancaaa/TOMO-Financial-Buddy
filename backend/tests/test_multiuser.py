@@ -114,4 +114,4 @@ def test_link_code_endpoint(auth_client):
     r = auth_client.post("/auth/telegram/link-code")
     assert r.status_code == 200
     body = r.json()
-    assert len(body["code"]) == 6 and body["expires_at"]
+    assert len(body["code"]) == 10 and body["expires_at"]
