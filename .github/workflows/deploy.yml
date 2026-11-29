@@ -23,12 +23,12 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: webfactory/ssh-agent@v0.9.0
+      - uses: appleboy/ssh-action@v1.2.0
         with:
-          ssh-private-key: ${{ secrets.SSH_KEY }}
-      - name: Deploy
-        run: |
-          echo "${{ secrets.KNOWN_HOSTS }}" >> ~/.ssh/known_hosts
-          ssh -J "${{ secrets.SSH_USER }}@${{ secrets.VPS_HOST }}" \
-              "${{ secrets.SSH_USER }}@${{ secrets.SERVER_HOST }}" \
-              "cd ~/TOMO-Financial-Buddy && bash deploy.sh $GITHUB_SHA"
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          proxy_host: ${{ secrets.VPS_HOST }}
+          proxy_username: ${{ secrets.SSH_USER }}
+          proxy_key: ${{ secrets.SSH_KEY }}
+          script: cd ~/TOMO-Financial-Buddy && bash deploy.sh ${{ github.sha }}
