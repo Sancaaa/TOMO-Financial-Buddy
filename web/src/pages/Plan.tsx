@@ -6,6 +6,7 @@ import { BudgetBar } from "../components/BudgetBar";
 import { Tomato } from "../components/Tomato";
 import { Icon } from "../components/Icon";
 import { periodLabel, rupiah, shortDate } from "../lib/format";
+import { usePeriod } from "../lib/period";
 import {
   useAccounts,
   useBudgets,
@@ -28,7 +29,7 @@ import type { SavingGoal } from "../lib/types";
 export function Plan() {
   return (
     <>
-      <PageHead title="Rencana" />
+      <PageHead title="Rencana" period strip />
 
       <div className="cols">
         <div className="col">
@@ -47,8 +48,8 @@ export function Plan() {
 
 function BudgetTotalCard() {
   const { data: cycle } = useCycle();
-  const month = cycle?.current_period; // the cycle that holds today, from the server
-  const { data } = useBudgets();
+  const { period: month } = usePeriod(); // the shared period; "Hanya periode ini" is that one
+  const { data } = useBudgets(month);
   const set = useSetBudget();
   const [amount, setAmount] = useState("");
   const [scope, setScope] = useState<"default" | "month">("default");
@@ -67,12 +68,13 @@ function BudgetTotalCard() {
     <div className="card stack">
       <h2 className="card-title">Budget total bulanan</h2>
       {data?.safe_to_spend != null && data.total_budget != null && (
-        <div>
-          <div className="display-num tabular">
+        <div className="stat">
+          <div className="stat-label">Sisa aman per hari</div>
+          <div className="stat-value hero">
             {rupiah(data.safe_to_spend)}
-            <span className="per-day">/hari</span>
+            <span className="stat-unit">/hari</span>
           </div>
-          <p className="hint">Sisa aman per hari, dari budget total {rupiah(data.total_budget)}.</p>
+          <div className="stat-caption">Dari budget total {rupiah(data.total_budget)}.</div>
         </div>
       )}
       {data?.safe_to_spend == null && (
@@ -85,7 +87,7 @@ function BudgetTotalCard() {
         <select id="plan-fld1" value={scope} onChange={(e) => setScope(e.target.value as "default" | "month")}>
           <option value="default">Seterusnya (tiap bulan)</option>
           <option value="month" disabled={!cycle}>
-            Hanya {cycle ? periodLabel(cycle.current_period, cycle.cycle_start_day, cycle) : "bulan ini"}
+            Hanya {cycle && month ? periodLabel(month, cycle.cycle_start_day, month === cycle.current_period ? cycle : null) : "periode ini"}
           </option>
         </select>
       </div>

@@ -1,12 +1,32 @@
 import type { ReactNode } from "react";
+import { ContextStrip } from "./ContextStrip";
+import { PeriodNav } from "./PeriodNav";
 
-// Page title (DESIGN.md: H1 28/34) with controls on the right. No eyebrow line above the
-// title: DESIGN.md section 13 forbids all-caps letter-spaced eyebrows.
-export function PageHead({ title, right }: { title: string; right?: ReactNode }) {
+// Page title (DESIGN.md: H1 28/34) with controls on the right. No eyebrow line above it:
+// DESIGN.md section 13 forbids all-caps letter-spaced eyebrows.
+//   period: the shared period control (pages.md 2.5). Without a `title` the period's name is
+//           the h1 itself (Beranda); with one it sits beside the title.
+//   strip:  the compact context strip under the title (every page except Beranda, Pengaturan
+//           and Kelola user).
+export function PageHead({
+  title,
+  right,
+  period = false,
+  strip = false,
+}: {
+  title?: string;
+  right?: ReactNode;
+  period?: boolean;
+  strip?: boolean;
+}) {
   return (
-    <header className="pagehead">
-      <h1>{title}</h1>
-      {right && <div className="pagehead-right">{right}</div>}
-    </header>
+    <>
+      <header className="pagehead">
+        {title && <h1>{title}</h1>}
+        {period && <PeriodNav heading={!title} />}
+        {right && <div className="pagehead-right">{right}</div>}
+      </header>
+      {strip && <ContextStrip />}
+    </>
   );
 }

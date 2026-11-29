@@ -1,4 +1,5 @@
 import type { BudgetOverview } from "./types";
+import { rupiah } from "./format";
 
 // A friendly sentence for the budget status (DESIGN.md section 2: never judgemental).
 export const STATUS_LINE = {
@@ -20,4 +21,16 @@ export function totalBudgetView(b: BudgetOverview) {
   const pct = total > 0 ? Math.round((spent / total) * 100) : 0;
   const status: BudgetStatus = pct >= 100 ? "over" : pct >= 70 ? "warn" : "ok";
   return { spent, total, pct, status, line: STATUS_LINE[status] };
+}
+
+/**
+ * The one friendly sentence under the saldo and spending figures (Beranda's mobile strip and
+ * the compact strip on the other pages). It lives here so both say the same thing.
+ */
+export function summarySentence(total: number, b: BudgetOverview | undefined): string {
+  const view = b && b.total_budget != null ? totalBudgetView(b) : null;
+  if (total < 0) return "Saldo di bawah nol. Sudah catat pemasukan bulan ini?";
+  if (view && b)
+    return view.line + (b.safe_to_spend != null ? ` Sisa aman ${rupiah(b.safe_to_spend)} per hari.` : "");
+  return "Atur budget supaya kamu tahu sisa aman untuk dibelanjakan tiap hari.";
 }

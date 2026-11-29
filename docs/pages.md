@@ -478,11 +478,10 @@ deposits vs need, and three highlights (5.6). The bell reminds once when a perio
 
 ## 8. Design-system changes
 
-The intended design is `redesignUI/DESIGN.md` (D-41). The changes below need to go into it
+The intended design is [`docs/design-spec.md`](design-spec.md) (D-41; the former `redesignUI/DESIGN.md`, moved on 2026-11-29). The changes below need to go into it
 when the first milestone of this rebuild starts: section 4 (navigation: Akun in the sidebar,
 the new pill), section 5 (fixed sidebar, page types), section 8 (the new components), section
-11 (charts, low data, deltas) and section 15 (checklist). Note: DESIGN.md is ignored by git
-(architecture.md, gap U4).
+11 (charts, low data, deltas) and section 15 (checklist). It is now in git (gap U4 fixed).
 
 ### 8.1 Text system (F1)
 
@@ -648,7 +647,7 @@ picker with Analitik.
    Insight in the pill (2.4), context strip and shared period, text system (8.1), card grid
    (8.2), chart palette (8.7), low-data state (8.9). Akun starts as the existing accounts
    card on its own page; Insight starts as today's Analitik on mobile. DESIGN.md sections 4,
-   5, 8, 11 and 15 updated, and DESIGN.md put in git (gap U4, the owner chooses how).
+   5, 8, 11 and 15 updated, (DESIGN.md is already in git as `docs/design-spec.md`).
    *Done when:* at 390 / 768 / 1280 / 1536 px the sidebar touches the window's left edge, the
    pill shows the five items, every page has the same left edge, and the updated DESIGN.md
    checklist passes.

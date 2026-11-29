@@ -452,7 +452,7 @@ former milestone M12 was closed unbuilt, see "Planned and not done" below).
 37. **U3 — PWA icons.** The manifest has one 600 px PNG tile and the logo SVG; no
     192 / 512 PNG and no maskable icon, so Android may fall back to a generic
     install icon *(inferred, not tested on a device)*. Needs an image tool.
-38. **U4 — The design source of truth is not in git.** `redesignUI/DESIGN.md` is the
+38. **U4 — The design source of truth is not in git.** *(Fixed 2026-11-29: moved to `docs/design-spec.md`, owner's choice. Not `docs/DESIGN.md`: on Windows that is the same file as `docs/design.md`.)* `redesignUI/DESIGN.md` is the
     intended design (D-41) and `docs/design.md` points to it, but `.gitignore` line 34
     (`redesignUI/*`) excludes the whole folder, so the file has no history and is not in
     a fresh clone. Found on 2026-11-29 while revising pages.md; not changed. Either move
@@ -472,6 +472,15 @@ former milestone M12 was closed unbuilt, see "Planned and not done" below).
     `api/categories.py` and `api/budgets.py` import it from `api/transactions.py`, and
     `api/recurring.py` has its own copy. By the rule of three it now belongs in one
     place; left as is in M14 to keep the change small.
+44. **U5 — Riwayat has no "all periods" any more.** Since M15 the shared period
+    (`?periode=`) always holds one cycle, so Riwayat's search and its CSV export cover one
+    period; the old empty month input meant "everything". `GET /export` without `month`
+    still exports everything, but no screen calls it. A date range in Riwayat (M16) and
+    the full export in Pengaturan (M20) bring it back. Found in M15.
+45. **O13 — The local `dev.db` login is not the `.env` one.** The first user is seeded
+    from `INITIAL_USERNAME` / `INITIAL_PASSWORD` only when the database is empty, so after
+    a password change the `.env` values no longer log in. Expected behaviour, but
+    surprising when testing; found in M15.
 
 ### Planned and not done (formerly milestone M12)
 

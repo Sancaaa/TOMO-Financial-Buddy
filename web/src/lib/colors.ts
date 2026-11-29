@@ -1,3 +1,4 @@
+import type { Slice } from "../components/Charts";
 // Category colours (DESIGN.md section 6). The hex values live in tokens.css as
 // --cat-<slot>-bg / --cat-<slot>-fg; this file only says which slot a category uses, so
 // there is no colour literal here.
@@ -44,7 +45,26 @@ export function categoryTone(name: string | null | undefined, income = false): C
   return slotTone(SLOTS[h % SLOTS.length]);
 }
 
-/** Chart / legend colour for a category. */
-export function categoryColor(name: string | null | undefined, income = false): string {
-  return categoryTone(name, income).fg;
+export const TOP_SLICES = 5;
+
+/**
+ * Donut / list slices (pages.md 8.7): the first five categories take the first five chart hues,
+ * everything else is one grey "Lainnya". A category literally called "Lainnya" always goes into
+ * the grey bucket so the name never appears twice. The server already sorts by amount.
+ * The grey slice's `value` is only the size of its arc (drawing). It is never DISPLAYED: a
+ * summed amount would be money maths in the web (CLAUDE.md), so the row shows a count of
+ * categories instead. A "Lainnya" amount needs the server to return it (a later API change).
+ */
+export function chartSlices(items: { name: string; total: number }[]): Slice[] {
+  const named = items.filter((c) => c.name !== "Lainnya");
+  const top = named.slice(0, TOP_SLICES).map((c, i) => ({
+    name: c.name,
+    value: c.total,
+    color: `var(--chart-${i + 1})`,
+    slot: i + 1,
+  }));
+  const rest = [...named.slice(TOP_SLICES), ...items.filter((c) => c.name === "Lainnya")];
+  if (rest.length === 0) return top;
+  const value = rest.reduce((sum, c) => sum + c.total, 0); // arc size only, see above
+  return [...top, { name: "Lainnya", value, color: "var(--chart-other)", slot: "other", rest: true, count: rest.length }];
 }

@@ -47,12 +47,9 @@ a { color: var(--tomato-700); text-decoration: none; }
      < 768      top bar + floating pill nav, one column
      768-1279   72px icon rail + content
      >= 1280    220px sidebar + content (right panel column arrives in Stage 2)
-   Content has the same width and left edge on every page. */
-.app {
-  max-width: var(--container-max);
-  margin: 0 auto;
-  min-height: 100vh;
-}
+   The sidebar/rail sits on the window's left edge (no centred box around the app); content
+   has the same left edge on every page and only its width differs (ringkas / kerja, 8.5). */
+.app { min-height: 100vh; }
 
 .topbar {
   display: flex;
@@ -68,6 +65,7 @@ a { color: var(--tomato-700); text-decoration: none; }
   font-size: 22px;
   line-height: 1;
 }
+.topbar-actions { display: flex; align-items: center; gap: var(--s-1); }
 .iconlink {
   width: 44px; height: 44px; border-radius: var(--r-pill);
   display: inline-flex; align-items: center; justify-content: center;
@@ -114,9 +112,15 @@ a { color: var(--tomato-700); text-decoration: none; }
   .sidebar { padding-inline: var(--s-4); }
   .main { padding-inline: var(--s-10); }
 }
+/* Page types (pages.md 8.5): kerja pages use the width right of the sidebar, up to --kerja-max.
+   The left edge is the same as on ringkas pages; only the right end moves. */
+@media (min-width: 768px) { .kerja .main { max-width: var(--kerja-max); } }
 
 /* sidebar contents */
 .sidebar .brand { justify-content: center; min-height: 44px; }
+.brand-block { display: flex; flex-direction: column; gap: var(--s-3); }
+/* "Saldo total" under the logo: wide sidebar only */
+.side-saldo { display: none; padding-inline: var(--s-3); }
 .sidenav, .side-bottom { display: flex; flex-direction: column; gap: var(--s-1); }
 .side-bottom {
   margin-top: auto;
@@ -144,6 +148,7 @@ a { color: var(--tomato-700); text-decoration: none; }
 .sidelink.active { background: var(--tomato-100); color: var(--tomato-700); font-weight: 600; }
 @media (min-width: 1280px) {
   .sidebar .brand { justify-content: flex-start; padding-inline: var(--s-3); }
+  .side-saldo { display: flex; }
   .sidebar .brand .wordmark { display: inline; }
   .sidelink { justify-content: flex-start; padding: 0 var(--s-3); }
   .sidelink .label { display: inline; }
@@ -185,11 +190,15 @@ a { color: var(--tomato-700); text-decoration: none; }
     border-radius: var(--r-md);
   }
 }
+/* a kerja page with a panel (Riwayat) lets the block under the content use the wide width too */
+@media (min-width: 768px) { .kerja.has-panel .panel { max-width: calc(var(--kerja-max) - 2 * var(--s-8)); } }
 @media (min-width: 1280px) {
+  /* The main column has a fixed upper width, so the panel stays next to it on a very wide window. */
   .has-panel {
-    grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--panel-w);
+    grid-template-columns: var(--sidebar-w) minmax(0, var(--content-max)) var(--panel-w);
     grid-template-areas: "side main panel";
   }
+  .kerja.has-panel { grid-template-columns: var(--sidebar-w) minmax(0, var(--kerja-max)) var(--panel-w); }
   .has-panel .main { padding-bottom: var(--s-12); }
   .has-panel .panel {
     display: flex;
@@ -209,26 +218,63 @@ a { color: var(--tomato-700); text-decoration: none; }
 }
 
 /* --- page header (DESIGN: H1 28/34, no eyebrow above it) --- */
-.pagehead { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 44px; }
+.pagehead { display: flex; align-items: center; gap: var(--s-3); min-height: 44px; }
 .pagehead h1 { font-size: 28px; line-height: 34px; font-weight: 600; }
-.pagehead-right { display: flex; align-items: center; gap: var(--s-2); flex: none; }
+.pagehead { flex-wrap: wrap; }
+.pagehead-right { display: flex; align-items: center; gap: var(--s-2); flex: none; margin-left: auto; }
+
+/* period control (pages.md 2.5): ‹ name › in the page title; the picker input is hidden */
+.periodnav { display: flex; align-items: center; gap: var(--s-1); min-width: 0; }
+.periodnav h1 { font-size: 28px; line-height: 34px; font-weight: 600; min-width: 0; }
+.periodnav-label {
+  min-height: 44px; padding: 0 var(--s-2); border: none; background: none; border-radius: var(--r-sm);
+  color: var(--text-2); font-size: 15px; font-weight: 500;
+}
+.periodnav h1 .periodnav-label { color: var(--text); font: inherit; font-weight: 600; }
+.periodnav-label:hover { background: var(--surface-sunken); }
+.periodnav .icon-btn:disabled { opacity: 0.4; cursor: default; }
+
+/* compact context strip under the title (pages.md 2.5): two stats, a thin budget bar, one sentence */
+.ctxstrip {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3) var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
+}
+.ctxstrip-bar, .ctxstrip-line { grid-column: 1 / -1; }
+@media (min-width: 768px) {
+  .ctxstrip { grid-template-columns: auto auto minmax(160px, 1fr); align-items: center; gap: var(--s-3) var(--s-6); }
+  .ctxstrip-bar { grid-column: auto; }
+}
 
 /* Pages without a side panel use that area for their second column (DESIGN section 5); the left
    edge is the same as on every other page. */
-@media (min-width: 1280px) { .app:not(.has-panel) .main { max-width: calc(var(--content-max) + var(--panel-w)); } }
+@media (min-width: 1280px) { .app:not(.has-panel):not(.kerja) .main { max-width: calc(var(--content-max) + var(--panel-w)); } }
 
 /* things that only make sense where there is no sidebar (e.g. Keluar on Pengaturan) */
 @media (min-width: 768px) { .show-mobile, .btn.show-mobile { display: none; } }
 
-/* --- responsive columns --- */
+/* --- responsive columns (pages that still use two plain columns: Catat, Analitik, Rencana, Pengaturan) --- */
 .cols { display: grid; gap: 18px; }
 .col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 @media (min-width: 1280px) {
   .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
 }
-/* two cards side by side from tablet up (Beranda) */
-.grid-2 { display: grid; gap: var(--s-3); align-items: start; }
-@media (min-width: 768px) { .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); } }
+
+/* --- card grid (pages.md 8.2): 12 columns, cards S (3), M (6), L (12). Grid items stretch, so
+   the cards of a row share ONE height; content that does not fit is cut to a summary with
+   "Lihat semua", never grown. One column below 768 px. --- */
+.card-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
+.card-grid > .card { display: flex; flex-direction: column; min-width: 0; }
+@media (min-width: 768px) {
+  .card-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s-4); }
+  .card-s { grid-column: span 3; }
+  .card-m { grid-column: span 6; }
+  .card-l { grid-column: span 12; }
+}
+/* the "Lihat semua" link sits at the bottom of its card, whatever the card's height */
+.card-more { margin-top: auto; padding-top: var(--s-3); font-size: 14px; font-weight: 500; }
+/* one empty shape for every card: centred, same padding */
+.card-grid > .card .empty-state { flex: 1; justify-content: center; }
 
 /* --- floating pill nav (mobile) --- */
 .bottomnav {
@@ -305,26 +351,31 @@ a { color: var(--tomato-700); text-decoration: none; }
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
 
-/* big numbers: Display 40/44 (mobile 32/38) in Fraunces; amounts never old-style */
-.display-num {
-  font-family: var(--ff-display);
-  font-variation-settings: "SOFT" 100;
-  font-variant-numeric: lining-nums tabular-nums;
-  font-size: 32px; line-height: 38px; font-weight: 600;
-  color: var(--text);
+/* --- text system (pages.md 8.1): label (13px, grey) -> value -> at most one caption (13px).
+   A number never appears without its label. Three value sizes:
+   hero (Fraunces, one per page area), card (22px), row (18px). Amounts never old-style. --- */
+.stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stat-label { font-size: 13px; line-height: 18px; color: var(--text-3); }
+.stat-value {
+  font-variant-numeric: lining-nums tabular-nums; font-weight: 600; color: var(--text);
   overflow-wrap: anywhere;
 }
+.stat-value.hero {
+  font-family: var(--ff-display); font-variation-settings: "SOFT" 100;
+  font-size: clamp(26px, 6.6vw, 32px); line-height: 38px;
+}
 /* 40px where the card is wide; smaller in a narrow card so "−Rp5.000.000" stays on one line */
-@media (min-width: 768px) { .display-num { font-size: clamp(30px, 2.7vw, 40px); line-height: 44px; } }
-.per-day { font-family: var(--ff-sans); font-size: 15px; font-weight: 500; color: var(--text-2); margin-left: var(--s-1); }
-/* two figures side by side under a big number */
-.duo {
+@media (min-width: 768px) { .stat-value.hero { font-size: clamp(30px, 2.7vw, 40px); line-height: 44px; } }
+.stat-value.card { font-size: 22px; line-height: 28px; }
+.stat-value.row { font-size: 18px; line-height: 24px; }
+.stat-value.income { color: var(--income); }
+.stat-unit { font-family: var(--ff-sans); font-size: 15px; font-weight: 500; color: var(--text-2); margin-left: var(--s-1); }
+.stat-caption { font-size: 13px; line-height: 18px; color: var(--text-2); }
+/* stats in a row inside a card, under a rule */
+.stat-row {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3);
   margin-top: var(--s-4); padding-top: var(--s-3); border-top: 1px solid var(--border);
 }
-.duo .label { font-size: 13px; line-height: 18px; color: var(--text-3); }
-.duo .num { font-size: 18px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
-.duo .num.income { color: var(--income); }
 
 /* calm notice (budget alerts): honey, not red (DESIGN section 2) */
 .notice {
@@ -379,17 +430,9 @@ a { color: var(--tomato-700); text-decoration: none; }
 /* --- mobile Beranda (DESIGN section 5): summary strip, then category chips --- */
 .strip-period { font-size: 13px; line-height: 18px; color: var(--text-3); margin-bottom: var(--s-2); }
 .strip-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-4); align-items: end; }
-.strip .label { font-size: 13px; line-height: 18px; color: var(--text-3); }
-.strip-saldo {
-  font-family: var(--ff-display); font-variation-settings: "SOFT" 100;
-  font-variant-numeric: lining-nums tabular-nums;
-  /* DESIGN: Display 32/38 on mobile. It has to share the row with Pengeluaran, so on a 390 px
-     phone it is about 26px; it only reaches 32px on a wide phone. */
-  font-size: clamp(22px, 6.6vw, 32px); line-height: 38px; font-weight: 600; overflow-wrap: anywhere;
-}
+/* DESIGN: Display 32/38 on mobile; it shares the row with Pengeluaran, so on a 390 px phone it is about 26px */
 .strip-right { text-align: right; }
-.strip-out { font-size: 16px; line-height: 38px; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
-.strip-line { margin: var(--s-3) 0 var(--s-2); color: var(--text-2); }
+.strip-line { margin: var(--s-3) 0 var(--s-2); }
 .strip .btn { margin-top: var(--s-1); }
 
 /* chips scroll sideways: the only horizontal scroll on mobile; they bleed to the screen edges */
@@ -638,14 +681,21 @@ a { color: var(--tomato-700); text-decoration: none; }
 .tx.static .actions { margin-left: auto; }
 .tx.static:hover { background: none; }
 .cat-badge.admin { --tile-bg: var(--tomato-100); --tile-fg: var(--tomato-700); }
-.month-input {
-  min-height: 44px; padding: 0 var(--s-3);
-  border: 1px solid var(--border-strong); border-radius: var(--r-sm);
-  background: var(--surface); color: var(--text); font-size: 15px;
-}
 .notice.good { background: var(--leaf-100); color: var(--leaf-700); }
 
 /* --- charts --- */
+/* chart hues come from the --chart-N tokens; the swatch class picks one (no inline colour) */
+.chart-1 { background: var(--chart-1); } .chart-2 { background: var(--chart-2); }
+.chart-3 { background: var(--chart-3); } .chart-4 { background: var(--chart-4); }
+.chart-5 { background: var(--chart-5); } .chart-6 { background: var(--chart-6); }
+.chart-7 { background: var(--chart-7); } .chart-8 { background: var(--chart-8); }
+.chart-other { background: var(--chart-other); }
+
+/* low-data state (pages.md 8.9): ghost of the block's shape, one sentence, optional action */
+.lowdata { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); }
+.lowdata-ghost { width: 100%; max-width: 320px; height: auto; fill: var(--surface-sunken); }
+.lowdata-ghost line { stroke: var(--border); }
+.lowdata-text { color: var(--text-2); }
 .chart-text { font-family: var(--ff-sans); font-size: 12px; }
 .donut-center { font-family: var(--ff-display); font-weight: 600; font-size: 16px; }
 .sw-expense { background: var(--series-expense); }

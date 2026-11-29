@@ -8,16 +8,13 @@ import { categoryTone } from "../lib/colors";
 import { rupiah } from "../lib/format";
 import { useAuth } from "../lib/auth";
 import {
-  useAccounts,
   useCategories,
-  useDeleteAccount,
   useDeleteCategory,
   useLinkCode,
-  useSaveAccount,
   useSaveCategory,
   useUnlinkTelegram,
 } from "../lib/queries";
-import type { Account, Category } from "../lib/types";
+import type { Category } from "../lib/types";
 
 function TelegramLinkCard() {
   const { user, refreshUser } = useAuth();
@@ -96,14 +93,12 @@ function AdminLinkCard() {
   );
 }
 
-// "Pengaturan" = what you set once (categories, accounts, Telegram, users).
+// "Pengaturan" = what you set once (categories, Telegram, users). Accounts moved to /akun.
 // What you plan every month (budget, cycle, recurring, goals) is on /rencana.
 export function Settings() {
   const { logout } = useAuth();
   const { data: categories } = useCategories();
-  const { data: accounts } = useAccounts();
   const [editCat, setEditCat] = useState<Partial<Category> | null>(null);
-  const [editAcc, setEditAcc] = useState<Partial<Account> | null>(null);
 
   return (
     <>
@@ -113,23 +108,6 @@ export function Settings() {
         <div className="col">
           <AdminLinkCard />
           <TelegramLinkCard />
-          <div className="card">
-            <div className="card-head">
-              <h2 className="card-title">Akun</h2>
-              <button className="btn btn-sm" onClick={() => setEditAcc({ type: "cash" })}>Tambah</button>
-            </div>
-            <div className="txlist">
-              {(accounts ?? []).map((a) => (
-                <button key={a.id} className="tx" onClick={() => setEditAcc(a)}>
-                  <span className="body">
-                    <span className="desc">{a.name}</span>
-                    <span className="meta">{a.type === "ewallet" ? "E-wallet" : a.type === "bank" ? "Bank" : "Cash"}</span>
-                  </span>
-                  <span className="amt tabular">{rupiah(a.balance)}</span>
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
         <div className="col">
           <div className="card">
@@ -166,7 +144,6 @@ export function Settings() {
       </button>
 
       {editCat && <CategorySheet cat={editCat} onClose={() => setEditCat(null)} />}
-      {editAcc && <AccountSheet acc={editAcc} onClose={() => setEditAcc(null)} />}
     </>
   );
 }
@@ -221,58 +198,6 @@ function CategorySheet({ cat, onClose }: { cat: Partial<Category>; onClose: () =
           confirmLabel="Hapus"
           onConfirm={async () => {
             await remove.mutateAsync(cat.id!);
-            onClose();
-          }}
-        >
-          Hapus
-        </ConfirmButton>
-      )}
-    </Sheet>
-  );
-}
-
-function AccountSheet({ acc, onClose }: { acc: Partial<Account>; onClose: () => void }) {
-  const save = useSaveAccount();
-  const remove = useDeleteAccount();
-  const [name, setName] = useState(acc.name ?? "");
-  const [type, setType] = useState<Account["type"]>(acc.type ?? "cash");
-  const [balance, setBalance] = useState(acc.balance ? String(acc.balance) : "");
-
-  async function submit() {
-    await save.mutateAsync({
-      id: acc.id,
-      body: { name, type, balance: balance ? Number(balance) : 0 },
-    });
-    onClose();
-  }
-
-  return (
-    <Sheet title={acc.id ? "Ubah akun" : "Akun baru"} onClose={onClose}>
-      <div className="field">
-        <label htmlFor="a-name">Nama</label>
-        <input id="a-name" value={name} onChange={(e) => setName(e.target.value)} />
-      </div>
-      <div className="field">
-        <label htmlFor="a-type">Jenis</label>
-        <select id="a-type" value={type} onChange={(e) => setType(e.target.value as Account["type"])}>
-          <option value="cash">Cash</option>
-          <option value="bank">Bank</option>
-          <option value="ewallet">E-wallet</option>
-        </select>
-      </div>
-      <div className="field">
-        <label htmlFor="a-balance">Saldo (Rp)</label>
-        <input id="a-balance" inputMode="numeric" value={balance} onChange={(e) => setBalance(e.target.value.replace(/\D/g, ""))} />
-      </div>
-      <button className="btn btn-primary btn-block" onClick={submit} disabled={save.isPending || !name}>Simpan</button>
-      {acc.id && (
-        <ConfirmButton
-          className="btn btn-danger btn-block"
-          title="Hapus akun?"
-          message={`Akun "${acc.name}" dihapus. Transaksi di akun ini ikut kehilangan akunnya, jadi saldo total bisa berubah.`}
-          confirmLabel="Hapus"
-          onConfirm={async () => {
-            await remove.mutateAsync(acc.id!);
             onClose();
           }}
         >

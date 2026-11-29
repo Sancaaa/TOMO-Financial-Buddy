@@ -1043,7 +1043,7 @@ when the cycle day changes (gap M11). The month picker still names calendar mont
 ### D-41 — UI redesign from DESIGN.md: tokens, shell, Kelola split · accepted · 2026-11-29
 
 **What.**
-- [`redesignUI/DESIGN.md`](../redesignUI/DESIGN.md) is the visual source of truth
+- [`redesignUI/DESIGN.md`](design-spec.md) (moved to `docs/design-spec.md` on 2026-11-29, gap U4) is the visual source of truth
   for the web. It replaces D-22 (grain, Playfair Display, tilted card, floating
   tomatoes). Milestone M13 carries the work, in the order of its section 0.
 - Colours, radii, shadows, spacing and motion are CSS variables in one file,
@@ -1202,7 +1202,7 @@ reading tables need width and a mouse *(inferred)*.
 
 **Consequence.** Every page spec carries a Desktop and a Mobile part. The shell
 gets two page types (*ringkas* and *kerja*, pages.md 8.5) and new components
-(table, tabs, toolbar, insight card, low-data state). `redesignUI/DESIGN.md`
+(table, tabs, toolbar, insight card, low-data state). `docs/design-spec.md`
 sections 4, 5, 8, 11 and 15 must be updated when the first rebuild milestone
 starts (D-41). Nothing is built yet; [roadmap.md](roadmap.md) has no active
 milestone.
@@ -1236,3 +1236,44 @@ deprecation from starlette's `TestClient` ("install httpx2 instead"); moving to
 `httpx2` would be a new test dependency and needs its own approval (gap O3:
 `httpx` is not pinned). `opentelemetry-api` is only installed, nothing in TOMO
 uses it. Next upgrades start from this baseline.
+
+### D-46 — M15 shell: page types, one period in the URL, chart palette without web sums · accepted · 2026-11-29
+
+**What.**
+- The 1440 px centred box is gone; the sidebar sits at the window's left edge.
+  Routes are *ringkas* (`/`, `/catat`, `/akun`, `/pengaturan`, `/admin`: 880 /
+  1200 px as before) or *kerja* (`/riwayat`, `/rencana`, `/analitik`: up to
+  `--kerja-max` 1440 px), chosen by a route list in `Layout.tsx` like
+  `PANEL_ROUTES`; CSS sets the widths. Every page keeps the same left edge.
+- One period for Beranda, Riwayat, Akun, Rencana and Analitik: `?periode=YYYY-MM`
+  read by `usePeriod()` (`lib/period.ts`), default the server's `current_period`,
+  carried by the navigation links, changed with ‹ › in `PeriodNav`. The per-page
+  month inputs and the old `?month=` parameter are gone; there is no period after
+  today's.
+- Numbers use one text system (label, value in three sizes, at most one caption)
+  and a 12-column card grid (S / M / L, one height per row).
+- Charts use 8 categorical tokens `--chart-1…8` plus `--chart-other`; a donut
+  shows the top five and one grey "Lainnya" with names beside the slices. The
+  "Lainnya" row shows a **count of categories, not an amount**, and the donut
+  tooltip and the subscriptions card no longer show numbers computed in the
+  browser.
+
+**Why.** The owner's review of M13 (pages.md F1–F4, F8, F13) and the design
+decisions agreed on 2026-11-29 (pages.md 10.1) *(confirmed)*; D1 answered by the
+owner: "the writing" meant the text layout *(confirmed)*. The count instead of
+an amount follows `CLAUDE.md`: the web does no money maths beyond formatting
+*(confirmed rule)*.
+
+**Rejected.**
+- One width for every page (as in M13): too narrow for the tables of later
+  milestones, too wide for Beranda.
+- Keeping a period per page: moving from Beranda to Riwayat lost the period
+  (F13, pages.md 2.5).
+- Summing "Lainnya" in the browser: a second place for money maths. The server
+  can return it when the analytics endpoints change (M19).
+
+**Consequence.** Riwayat has no "all periods" view until the date range of M16
+(gap U5). The palette passes the dataviz validator for adjacent slices but not
+for all pairs, so it is not for scatter plots or maps; gold is below 3:1 against
+the surface and relies on the written names. Gap M10 (total-budget percentage in
+the browser) now has one more user, `ContextStrip`.

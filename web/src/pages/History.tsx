@@ -6,8 +6,8 @@ import { TxList } from "../components/TxList";
 import { TxEditSheet } from "../components/TxEditSheet";
 import { PageHead } from "../components/PageHead";
 import { downloadCsv } from "../lib/api";
-import { periodLabel } from "../lib/format";
-import { useCategories, useCycle, useSummary, useTransactions } from "../lib/queries";
+import { usePeriod } from "../lib/period";
+import { useCategories, useTransactions } from "../lib/queries";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import type { Transaction } from "../lib/types";
 
@@ -19,12 +19,9 @@ import type { Transaction } from "../lib/types";
 export function History() {
   const { data: categories } = useCategories();
   const [params] = useSearchParams();
-  const cycle = useCycle();
   const panelEl = useLayoutPanel();
   const mobile = useMediaQuery("(max-width: 767px)");
-  // null = follow the cycle that holds today; "" = the user cleared it (all months).
-  const [picked, setPicked] = useState<string | null>(params.get("month"));
-  const month = picked ?? cycle.data?.current_period;
+  const { period: month } = usePeriod();
   const [categoryId, setCategoryId] = useState(params.get("category_id") ?? "");
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(30);
@@ -39,21 +36,12 @@ export function History() {
     },
     month !== undefined,
   );
-  const range = useSummary(month || undefined); // only for the dates of the cycle, shown below
-  const cycleDay = cycle.data?.cycle_start_day ?? 1;
 
   const total = list.data?.total ?? 0;
   const items = list.data?.items ?? [];
 
   const filters = (
     <div className="stack">
-      <div className="field">
-        <label htmlFor="f-month">Bulan</label>
-        <input id="f-month" type="month" value={month ?? ""} onChange={(e) => setPicked(e.target.value)} />
-        {month && cycleDay !== 1 && range.data && (
-          <span className="hint">Siklus {periodLabel(month, cycleDay, range.data)}</span>
-        )}
-      </div>
       <div className="field">
         <label htmlFor="f-cat">Kategori</label>
         <select id="f-cat" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
@@ -76,6 +64,8 @@ export function History() {
     <>
       <PageHead
         title="Riwayat"
+        period
+        strip
         right={<button className="btn btn-sm" onClick={() => downloadCsv(month || undefined)}>Export CSV</button>}
       />
 

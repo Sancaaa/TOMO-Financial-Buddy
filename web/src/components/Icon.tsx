@@ -14,7 +14,7 @@ export type IconName =
   | "wallet" | "award" | "briefcase"
   // aksi / status
   | "camera" | "check" | "target" | "trophy" | "close" | "trash"
-  | "arrow-up" | "arrow-down" | "swap" | "refresh" | "tag" | "spark" | "alert";
+  | "arrow-up" | "arrow-down" | "chevron-left" | "chevron-right" | "swap" | "refresh" | "tag" | "spark" | "alert";
 
 const P: Record<IconName, ReactNode> = {
   home: <><path d="M4 11.5 12 4l8 7.5" /><path d="M6 10v9h12v-9" /></>,
@@ -49,6 +49,8 @@ const P: Record<IconName, ReactNode> = {
   alert: <><path d="M12 4.5 21 19H3l9-14.5Z" /><path d="M12 10v4.2" /><path d="M12 16.6h.01" /></>,
   "arrow-up": <path d="M12 19V5M6.5 10.5 12 5l5.5 5.5" />,
   "arrow-down": <path d="M12 5v14M6.5 13.5 12 19l5.5-5.5" />,
+  "chevron-left": <path d="M14.5 6 8.5 12l6 6" />,
+  "chevron-right": <path d="M9.5 6l6 6-6 6" />,
   swap: <><path d="M6 8h13l-3-3M18 16H5l3 3" /></>,
   refresh: <><path d="M20 11a8 8 0 0 0-13.7-5.2L4 8M4 4v4h4" /><path d="M4 13a8 8 0 0 0 13.7 5.2L20 16M20 20v-4h-4" /></>,
   tag: <><path d="M4 12.5V5.5A1.5 1.5 0 0 1 5.5 4h7l7.5 7.5-8 8L4 12.5Z" /><circle cx="8.2" cy="8.2" r="1.3" fill="currentColor" stroke="none" /></>,

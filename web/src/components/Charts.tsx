@@ -1,9 +1,15 @@
-import { rupiahShort } from "../lib/format";
+import { rupiah, rupiahShort } from "../lib/format";
 
 export interface Slice {
   name: string;
   value: number;
   color: string;
+  /** 1-5 = chart hue, "other" = the grey "Lainnya" slice; also picks the swatch class */
+  slot: number | "other";
+  /** true for the merged "Lainnya" slice: it is not one category, so it cannot drill down */
+  rest?: boolean;
+  /** for the merged slice: how many categories it holds (shown instead of an amount) */
+  count?: number;
 }
 
 export function Donut({
@@ -30,7 +36,6 @@ export function Donut({
         {total > 0 &&
           data.map((d, i) => {
             const len = (d.value / total) * c;
-            const pct = Math.round((d.value / total) * 100);
             const el = (
               <circle
                 key={i}
@@ -43,7 +48,8 @@ export function Donut({
                 strokeDasharray={`${len} ${c - len}`}
                 strokeDashoffset={-acc}
               >
-                <title>{`${d.name}: ${rupiahShort(d.value)}, ${pct}%`}</title>
+                {/* a merged slice has no amount to show (it would be a sum made in the web) */}
+                <title>{d.rest ? `${d.name}: ${d.count} kategori lain` : `${d.name}: ${rupiahShort(d.value)}`}</title>
               </circle>
             );
             acc += len;
@@ -63,6 +69,49 @@ export function Donut({
         </text>
       )}
     </svg>
+  );
+}
+
+/**
+ * Donut with its slices written out beside it (pages.md 8.7): swatch, name and amount per row,
+ * so no slice depends on colour alone. A row is a button when `onPick` is given; the merged
+ * "Lainnya" row asks `onPickRest` instead (it is not one category).
+ */
+export function CategoryDonut({
+  slices,
+  total,
+  size = 150,
+  onPick,
+  onPickRest,
+}: {
+  slices: Slice[];
+  total: number;
+  size?: number;
+  onPick: (name: string) => void;
+  onPickRest?: () => void;
+}) {
+  return (
+    <div className="donut-row">
+      <Donut data={slices} centerLabel={rupiahShort(total)} size={size} />
+      <div className="legend">
+        {slices.map((s) => (
+          <button
+            type="button"
+            className="li"
+            key={s.name}
+            onClick={() => (s.rest ? onPickRest?.() : onPick(s.name))}
+          >
+            <span className={`sw chart-${s.slot}`} />
+            <span className="nm">{s.name}</span>
+            {s.rest ? (
+              <span className="vl">{s.count} kategori lain</span>
+            ) : (
+              <span className="vl tabular">{rupiah(s.value)}</span>
+            )}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

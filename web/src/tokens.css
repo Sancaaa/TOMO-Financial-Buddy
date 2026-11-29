@@ -1,5 +1,5 @@
 /*
- * TOMO design tokens. Source of truth: redesignUI/DESIGN.md sections 4–7 (D-41).
+ * TOMO design tokens. Source of truth: docs/design-spec.md sections 4–7 (D-41).
  * Every colour, radius, shadow, spacing step, font and layout size lives HERE.
  * Components use var(--…) only; `grep -rnE "#[0-9a-fA-F]{3,8}\b" web/src` must
  * find nothing outside this file.
@@ -58,6 +58,21 @@
   --series-expense: var(--text-2);
   --series-income: var(--leaf-500);
 
+  /* Chart categorical palette (pages.md 8.7): 8 clearly different hues, in slot order, NOT the soft
+     tile pairs above. Checked with the dataviz validator on --surface (adjacent pairs, light):
+     lightness band, chroma floor and normal-vision floor pass; worst CVD distance 7.1 (tritan),
+     which is legal because every slice also has its name and amount written beside it.
+     No slot is red: spending is never red in charts (pages.md 8.3). */
+  --chart-1: #d4622b;   /* burnt orange */
+  --chart-2: #0094a0;   /* teal */
+  --chart-3: #c9921e;   /* gold */
+  --chart-4: #8e4c9a;   /* plum */
+  --chart-5: #5b8c3a;   /* olive green */
+  --chart-6: #3f6fb0;   /* blue */
+  --chart-7: #b5446e;   /* raspberry */
+  --chart-8: #9c6a1f;   /* ochre brown */
+  --chart-other: #9a8b7d; /* the grey "Lainnya" slice */
+
   /* Calendar heat scale, five levels: cream, honey, tomato (DESIGN section 11) */
   --heat-0: var(--surface-sunken);
   --heat-1: var(--honey-100);
@@ -86,7 +101,7 @@
   --dur: 220ms;
 
   /* Layout */
-  --container-max: 1440px;
+  --kerja-max: 1440px; /* widest main column of a kerja page (pages.md 8.5) */
   --content-max: 880px;
   --sidebar-w: 220px;
   --rail-w: 72px;

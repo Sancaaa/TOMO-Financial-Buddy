@@ -82,6 +82,7 @@ built, active and next: [roadmap](docs/roadmap.md).
 | [docs/decisions.md](docs/decisions.md) | Why things are the way they are (D-01 …), and open proposals |
 | [docs/principles.md](docs/principles.md) | How we build: YAGNI, stdlib first, testing, git |
 | [docs/design.md](docs/design.md) | Colours, type, layout, components |
+| [docs/design-spec.md](docs/design-spec.md) | The intended design (the former `redesignUI/DESIGN.md`); wins over design.md |
 | [docs/deploy.md](docs/deploy.md) | Running locally, how production ran, backups |
 | [docs/requirements.md](docs/requirements.md) | Product requirements and their status |
 | [docs/pages.md](docs/pages.md) | Proposal for the rebuild: every page on mobile and desktop, analysis and planning definitions |

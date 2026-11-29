@@ -34,3 +34,5 @@ Thumbs.db
 stitch/*
 refWeb/*
 redesignUI/*
+# Browser-test logs from the Playwright MCP
+.playwright-mcp/

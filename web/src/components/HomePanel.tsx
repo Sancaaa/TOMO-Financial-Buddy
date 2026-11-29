@@ -4,7 +4,8 @@ import { Icon, type IconName } from "./Icon";
 import { TxEditSheet } from "./TxEditSheet";
 import { TxList } from "./TxList";
 import { rupiah, shortDate } from "../lib/format";
-import { useCycle, useGoals, useRecurring, useTransactions } from "../lib/queries";
+import { usePeriod } from "../lib/period";
+import { useGoals, useRecurring, useTransactions } from "../lib/queries";
 import type { Transaction } from "../lib/types";
 
 interface Upcoming {
@@ -23,8 +24,7 @@ interface Upcoming {
  */
 export function HomePanel() {
   const navigate = useNavigate();
-  const cycle = useCycle();
-  const month = cycle.data?.current_period;
+  const { period: month } = usePeriod();
   const recent = useTransactions({ month, limit: 8 }, month !== undefined);
   const recurring = useRecurring();
   const goals = useGoals();

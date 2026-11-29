@@ -35,7 +35,7 @@ export function Add() {
 
   return (
     <>
-      <PageHead title="Catat" />
+      <PageHead title="Catat" strip />
 
       <div className="seg" role="tablist" aria-label="Cara mencatat">
         <button role="tab" aria-selected={mode === "quick"} className={mode === "quick" ? "active" : ""} onClick={() => setMode("quick")}>Cepat</button>

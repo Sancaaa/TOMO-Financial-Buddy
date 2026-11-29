@@ -1,6 +1,6 @@
 # Roadmap
 
-**Active milestone: M14 — Safe to go online (minimal)** (activated by the owner on 2026-11-29). The order after it is in [pages.md](pages.md), section 11.
+**Active milestone: M15 — Shell and navigation** (activated by the owner on 2026-11-29). M14 is paused with its code written and its server steps open (below). The order is in [pages.md](pages.md), section 11.
 
 Work only on the active milestone (see `CLAUDE.md`). Past milestones were
 reconstructed on 2026-11-28 from the git log, the code and the earlier
@@ -139,7 +139,7 @@ Production stays down and holds no real data until they are picked up again.
 
 ## M13 — UI redesign (DESIGN.md) · done 2026-11-29
 
-The visual source of truth is [`redesignUI/DESIGN.md`](../redesignUI/DESIGN.md)
+The visual source of truth is [`redesignUI/DESIGN.md`](design-spec.md) (now `docs/design-spec.md`)
 (decision D-41). Work goes in the order of its section 0: tokens, then the app
 shell, then Beranda on desktop, then Beranda on mobile, then the other pages.
 No page other than Beranda is restyled before Beranda is approved.
@@ -157,7 +157,12 @@ outside `tokens.css`.
 
 ---
 
-## M14 — Safe to go online (minimal) · active
+## M14 — Safe to go online (minimal) · paused 2026-11-29
+
+Paused by the owner ("leave it for now, move on") with the code, config and docs
+written and committed (`f0c888e`); still open: the owner's checks, the server setup
+(Caddy, Tailscale, cron), the first restore drill, and react-router (only v7 clears
+its advisories). Real data stays off the server until it is finished.
 
 The first milestone of the "online first" order (pages.md section 11, A12):
 what must hold before real data goes back online. The other hardening items
@@ -179,6 +184,36 @@ gives the same dashboard totals and balances as the live app; a `curl` to the
 webhook without the secret header gets 403; `https://tomo.sanca.site` works on
 a phone through the VPS; `pip-audit` and `npm audit --omit=dev` are clean or
 every remaining finding is written down as not applicable.
+
+---
+
+## M15 — Shell and navigation · active
+
+From [pages.md](pages.md) section 11 (A12). UI only; no API change. D1 answered
+by the owner on 2026-11-29: "the writing" meant the **text layout** (hierarchy and
+placement), so the text system of pages.md 8.1 applies as written. Components
+arrive with the first page that needs them (data table, tabs, toolbar are not
+part of this milestone).
+
+- [ ] Sidebar fixed to the window's left edge, full height; the centred 1440 px box goes (F4, pages.md 8.5)
+- [ ] Page types *ringkas* (Beranda, Catat, Akun, Pengaturan, Kelola user) and *kerja* (Riwayat, Rencana, Analitik) with the same left edge (8.5)
+- [ ] Navigation: sidebar Beranda, Riwayat, Catat, Akun, Rencana, Analitik; mobile pill Beranda, Riwayat, Catat, Akun, Insight; Rencana in the mobile top bar (2.4)
+- [ ] Akun page (`/akun`): the accounts card moved out of Pengaturan, with the total saldo (3.5, first step only)
+- [ ] Shared period in the URL (`?periode=`), kept between Beranda, Riwayat, Akun, Rencana, Analitik, with ‹ › in the page title (2.5)
+- [ ] Compact context strip on every page except Beranda (full), Pengaturan and Kelola user (2.5)
+- [ ] Text system: label, value, at most one caption; three number sizes; the Beranda budget card first (F1, 8.1)
+- [ ] Card grid: 12 columns, cards S / M / L, a row shares one height (F2, 8.2)
+- [ ] Chart palette: 8 distinct hues, top five + grey "Lainnya", names beside the slices (F3, 8.7)
+- [ ] Low-data state: one pattern for a block that needs more periods than exist (8.9)
+- [ ] `docs/design-spec.md` sections 4, 5, 8, 11 and 15 updated to match
+
+*All items above written on 2026-11-29 (D-46); `npm run typecheck`, `npm run test` (35) and `npm run build` pass for the coordinator; browser checks at 390 / 768 / 1280 / 1536 done by the agents on a scratch database. Waiting for the owner's check before ticking.*
+- [ ] `pytest -q`, `npm run typecheck`, `npm run test`, `npm run build` pass (owner)
+
+**Done when:** at 390 / 768 / 1280 / 1536 px the sidebar touches the window's
+left edge, the pill shows the five items, every page has the same left edge,
+changing the period on Beranda and opening Riwayat keeps it, and the updated
+design-spec.md checklist (section 15) passes.
 
 ---
 
