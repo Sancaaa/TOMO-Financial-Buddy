@@ -3,7 +3,7 @@ set -euo pipefail
 SHA="${1:?usage: deploy.sh <commit-sha>}"
 
 git fetch --quiet origin
-git checkout --quiet --detach "$SHA"     # exactly the commit that passed the tests
+git checkout --quiet --detach "$SHA"
 
 docker compose up -d --build --remove-orphans
 
