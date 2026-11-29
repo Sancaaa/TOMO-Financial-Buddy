@@ -67,7 +67,7 @@ export function HomePanel() {
         <h2 className="card-title">Mendatang</h2>
         {upcoming.length === 0 ? (
           <p className="hint">
-            Belum ada tagihan berulang atau target bertanggal. Atur di <Link to="/rencana">Rencana</Link>.
+            Belum ada tagihan berulang atau target bertanggal. Atur di <Link to="/rencana/tagihan">Rencana</Link>.
           </p>
         ) : (
           <div className="txlist">

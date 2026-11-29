@@ -210,8 +210,9 @@ folded.
 
 - **Actions:** add (name, type, opening saldo); edit; **archive** instead of delete (deleting
   leaves rows without an account, which breaks totals; archived accounts keep history and
-  leave the pickers); adjust saldo (records a visible adjustment row, category
-  "Penyesuaian").
+  leave the pickers); adjust saldo (records a visible adjustment row, "Penyesuaian
+  saldo"; *built in M17 as a transfer with one side empty, not as a category, so it
+  never counts as income or expense, D-48*).
 - **Flow:** Akun → reads the share and trend charts → opens the account with the biggest
   bar → pattern charts → a category in it → Riwayat filtered by account + category.
 - **Empty:** "Tambah akun pertamamu" with Cash, Bank, E-wallet as buttons.
@@ -252,7 +253,7 @@ forecast chart and the full close show "Lengkapnya di layar lebar".
   override), recurring `frequency` and end (`ends_after` or `end_date`), goal `kind`,
   `priority`, `icon`, `reserve_in_safe`, and server-side `remaining`, `need_per_period`,
   `eta`; `GET /goals/{id}/deposits`; `GET /plan/forecast?days=90`;
-  `GET /plan/close?period=`. Names are candidates; they are fixed in `docs/api.md` when
+  `GET /plan/close?period=`. *Built in M18 as `GET /budgets/workspace`, `PUT /budgets/expected-income`, `POST /budgets/fill`, `GET /recurring/upcoming`, `GET /goals/{id}/deposits`, `GET /plan/forecast`, `GET /plan/emergency`, `GET /plan/close` (D-49).* Names are candidates; they are fixed in `docs/api.md` when
   built.
 
 ### 3.7 Analitik (desktop) and Insight (mobile) — analysis (kerja on desktop)
@@ -376,7 +377,8 @@ Computable from transactions and opening balances; nothing new is stored.
 
 **Fixed** = rows created by a recurring item or installment (`source: recurring`);
 **flexible** = every other expense. Simple and explainable; a category can be "fixed" in
-practice without being recurring (open D7).
+practice without being recurring. *D7 answered 2026-11-30: recurring rows only, no
+per-category switch (D-49).*
 
 ### 5.5 Unusual
 
@@ -614,11 +616,10 @@ it starts; D-44 records the device split now.
 
 ### 10.2 Still open
 
-- **D1** What exactly looked bad in "the writing": the text layout and hierarchy (assumed),
-  the digits' shape, or the wording?
+- ~~**D1**~~ *Answered 2026-11-29: the text layout and hierarchy (8.1), built in M15 (D-46).*
 - **D6** The thresholds for "unusual" and "rising" (5.5): 3× median and Rp100 rb; 30% and
   Rp100 rb.
-- **D7** "Fixed" spending = recurring rows only (5.4), or also a "tetap" switch per category?
+- ~~**D7**~~ *Answered 2026-11-30: "fixed" spending = recurring rows only (5.4); no per-category switch.*
 
 ## 11. Milestones — "online first" (D3, agreed 2026-11-29)
 
@@ -628,6 +629,11 @@ the database is empty, so the app goes back online first and starts collecting d
 the M13 UI; the pages that need the most data come last, when the data exists. Each
 milestone ends in something that runs end to end; the "Done when" lines are rough and are
 sharpened when the milestone becomes active in [roadmap.md](roadmap.md).
+
+**Status (2026-11-30).** M14 is paused (code written, the server steps open); M15–M18 are
+written and wait for the owner's check; M19 and M20 are next. Where the build differs
+from this proposal, the decision says so: D-46 (M15), D-47 (M16), D-48 (M17: adjustment
+as a transfer, archive), D-49 (M18: the usual built here, D7).
 
 **Components arrive with their first page**, not in a milestone of their own (YAGNI, rule of
 three): the data table with Riwayat, tabs and the toolbar with Rencana, the matrix and range

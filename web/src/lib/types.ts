@@ -141,6 +141,9 @@ export interface QuickPreview {
   account: AccountBrief | null;
 }
 
+export type GoalKind = "tabungan" | "sisihan";
+
+// Every number below the first block is the server's (M18, pages.md 6.4): the web only prints it.
 export interface SavingGoal {
   id: number;
   name: string;
@@ -150,6 +153,25 @@ export interface SavingGoal {
   account_id: number | null;
   pct: number;
   achieved: boolean;
+  kind: GoalKind;
+  priority: 1 | 2 | 3; // 1 tinggi, 2 sedang, 3 rendah
+  icon: string | null; // an emoji
+  reserve_in_safe: boolean;
+  remaining: number;
+  periods_left: number | null;
+  need_per_period: number | null;
+  pace: number | null;
+  eta_period: string | null;
+  eta_label: string | null; // "Maret 2027"
+  deposited_this_period: number;
+}
+
+// One line of a goal's history; a negative amount is a withdrawal ("Tarik").
+export interface GoalDeposit {
+  id: number;
+  amount: number;
+  occurred_at: string;
+  transaction_id: number | null;
 }
 
 // `total`, `total_in`, `total_out` and `net` cover every row the filter matches, not just this
@@ -268,6 +290,8 @@ export interface BudgetOverview {
   categories: CategoryBudget[];
 }
 
+export type Frequency = "weekly" | "monthly" | "yearly";
+
 export interface Recurring {
   id: number;
   amount: number;
@@ -275,10 +299,31 @@ export interface Recurring {
   category_id: number | null;
   account_id: number | null;
   description: string | null;
-  day_of_month: number;
+  frequency: Frequency;
+  weekday: number | null; // 0 = Senin .. 6 = Minggu, weekly only
+  month: number | null; // 1..12, yearly only
+  day_of_month: number | null; // 1..28, monthly and yearly
+  ends_after: number | null;
+  end_date: string | null;
   active: boolean;
   next_run: string;
   last_run: string | null;
+  runs_done: number;
+  is_installment: boolean;
+  payments_total: number | null;
+  payments_left: number | null;
+  remaining_amount: number | null; // what is still to pay, from the server
+}
+
+export interface UpcomingBill {
+  date: string;
+  recurring_id: number;
+  description: string | null;
+  amount: number;
+  type: "expense" | "income";
+  category_id: number | null;
+  account_id: number | null;
+  installment: string | null; // "ke-3 dari 12"
 }
 
 export interface OCRResult {
@@ -302,4 +347,90 @@ export interface Cycle {
   current_period: string; // label of the cycle that holds today
   start: string;
   end: string;
+}
+
+// --- Rencana (M18). The workspace, the close, the forecast and the emergency fund are the
+// server's numbers; nothing below is added or divided in the browser. ---
+
+export type PlanStatus = "ok" | "warn" | "over" | "none";
+export type IncomeSource = "period" | "default" | "usual" | "none";
+
+export interface PlanGoal {
+  goal_id: number;
+  name: string;
+  kind: GoalKind;
+  need: number;
+  deposited: number;
+}
+
+export interface WorkspaceRow {
+  category_id: number;
+  name: string;
+  icon: string | null;
+  usual: number;
+  previous: number;
+  spent: number;
+  plan: number; // the effective budget plus rollover
+  plan_source: "override" | "default" | "none";
+  base: number | null; // the typed limit, without rollover
+  default: number | null; // the "seterusnya" value, also under an override
+  rollover: boolean;
+  rollover_amount: number;
+  left: number | null; // may be negative; null without a plan
+  status: PlanStatus;
+}
+
+export interface Workspace {
+  period: string;
+  label: string;
+  start: string;
+  end: string;
+  next_period: string;
+  expected_income: number;
+  expected_income_source: IncomeSource;
+  total_plan: number;
+  goals_need: number;
+  goals: PlanGoal[];
+  unallocated: number; // may be negative
+  safe_per_day: number | null;
+  usual_periods: number; // 0..3
+  rows: WorkspaceRow[];
+  unbudgeted: { spent: number };
+  total: { usual: number; previous: number; spent: number; plan: number; left: number };
+}
+
+export interface PeriodClose {
+  period: string;
+  label: string;
+  start: string;
+  end: string;
+  income: { expected: number; expected_source: IncomeSource; actual: number };
+  expense: { plan: number; actual: number };
+  rows: { category_id: number; name: string; plan: number | null; actual: number; diff: number | null }[]; // null: no plan
+  unbudgeted_actual: number;
+  goals: PlanGoal[];
+}
+
+export interface ForecastEvent {
+  description: string | null;
+  amount: number;
+  type: "expense" | "income";
+}
+
+export interface Forecast {
+  start_balance: number;
+  flexible_per_day: number;
+  periods_used: number;
+  has_recurring_income: boolean;
+  past: { date: string; balance: number }[]; // 30 days up to today
+  points: { date: string; balance: number; events: ForecastEvent[] }[]; // tomorrow onwards
+  first_below_zero: string | null;
+  next_income: string | null;
+}
+
+export interface Emergency {
+  balance: number;
+  usual_monthly_expense: number;
+  periods_used: number;
+  months_tenths: number | null; // 23 = "2,3 bulan"
 }

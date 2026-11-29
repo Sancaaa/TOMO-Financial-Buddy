@@ -1,6 +1,6 @@
 # Roadmap
 
-**Active milestone: M17 — Akun** (started 2026-11-30 on the owner's "aman, lanjut"). M15 and M16 are written and wait for the owner's check; M14 is paused with its code written and its server steps open (below). The order is in [pages.md](pages.md), section 11.
+**Active milestone: M18 — Rencana** (started 2026-11-30 on the owner's "lanjut"). M15, M16 and M17 are written and wait for the owner's check; M14 is paused with its code written and its server steps open (below). The order is in [pages.md](pages.md), section 11.
 
 Work only on the active milestone (see `CLAUDE.md`). Past milestones were
 reconstructed on 2026-11-28 from the git log, the code and the earlier
@@ -187,7 +187,37 @@ every remaining finding is written down as not applicable.
 
 ---
 
-## M17 — Akun · active
+## M18 — Rencana · active
+
+From [pages.md](pages.md) sections 3.6, 6 and 11. Started 2026-11-30 on the owner's
+"lanjut", with M15–M17 written and waiting for the owner's check. D7 answered by
+the owner on 2026-11-30: **"fixed" spending = recurring rows only**. The usual
+(pages.md 5.1) is built here, because the workspace, expected income and the
+forecast need it; M19 reuses it. Not in M18: the bell (M20), the three highlights
+of the period close (5.6, M19), marking accounts as savings for the emergency
+fund (all active accounts count).
+
+- [ ] The usual (5.1): average of the last 3 complete periods since the first row, rounded down, with the number of periods used
+- [ ] Budget workspace: per expense category usual, previous period, spent, plan, left, status, rollover; "Tanpa budget" and "Dana sisihan & target" rows; this period or the next (6.1)
+- [ ] "Isi dari rata-rata" (one row or all) and "Salin dari periode lalu", "seterusnya" or "hanya periode ini" (6.1)
+- [ ] Expected income (default and per period; unset = the usual) and "belum dialokasikan" (6.2)
+- [ ] Recurring frequency weekly / monthly / yearly and installments with an end, "ke-3 dari 12" and what is still to pay; stops after the last (6.3)
+- [ ] Goals: kind (tabungan / dana sisihan), priority, icon, left, need per period, estimated date, deposit history, reserve in sisa aman (6.4)
+- [ ] Forecast 90 days and emergency fund (6.5, 6.6)
+- [ ] Period close view for the last finished period (6.7, without highlights)
+- [ ] Rencana tabs on desktop (`/rencana/budget`, `/tagihan`, `/target`, `/perkiraan`, `/tutup-buku`); Rencana ringan on mobile
+- [ ] [api.md](api.md) updated; tests for the usual, need per period, the installment end and the forecast
+*All items above written on 2026-11-30 (D-49): `pytest -q` 400 pass and 1 fails (gap O14, before 07:00 WIB only), `npm run typecheck`, `npm run test` (134) and `npm run build` pass for the coordinator; checked by the coordinator in the browser at 1440 and 375 px on a scratch database (the five tabs, a cell edit and its Urungkan, Rencana ringan). Fixed on the way: a goal's pace counted periods before the goal existed; workspace rows now carry `base` and `default` so a cell opens on the typed limit and can always be undone; a category without a plan has `left` / `diff` null instead of "over by its spending"; the tab bar showed a scroll arrow. Waiting for the owner's check before ticking.*
+- [ ] `pytest -q`, `npm run typecheck`, `npm run test`, `npm run build` pass (owner)
+
+**Done when:** "Isi dari rata-rata" equals a hand-computed average; a "hanya periode
+ini" edit changes only that period; an installment of 12 stops after the 12th
+(tested); the forecast's first day below zero matches a hand example (tested);
+the close shows the last finished period.
+
+---
+
+## M17 — Akun · written 2026-11-30, waiting for the owner's check
 
 From [pages.md](pages.md) sections 3.5, 4 and 11 (A11: charts and numbers, no
 "paling boncos" label). Started 2026-11-30 on the owner's "aman, lanjut", with

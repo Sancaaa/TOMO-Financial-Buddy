@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateInput, dateLabel, dayHeading, dayKey, monthLong, monthShort, periodLabel, rangeLabel, rupiah, rupiahShort, rupiahSigned, shortDate } from "./format";
+import { rupiahDiff, monthsLabel, rupiahAbs, rupiahPlain, rupiahPlainSigned, weekdayDate, dateInput, dateLabel, dayHeading, dayKey, monthLong, monthShort, periodLabel, rangeLabel, rupiah, rupiahShort, rupiahSigned, shortDate } from "./format";
 
 describe("rupiah", () => {
   it("format ribuan gaya Indonesia", () => {
@@ -116,5 +116,43 @@ describe("dateInput", () => {
     expect(dateInput(early.toISOString())).toBe("2026-11-28");
     const late = new Date(2026, 10, 28, 23, 30);
     expect(dateInput(late.toISOString())).toBe("2026-11-28");
+  });
+});
+
+describe("monthsLabel", () => {
+  it("cuts the server's tenths into whole and decimal", () => {
+    expect(monthsLabel(23)).toBe("2,3 bulan");
+    expect(monthsLabel(5)).toBe("0,5 bulan");
+    expect(monthsLabel(0)).toBe("0 bulan");
+  });
+  it("drops a trailing ,0", () => {
+    expect(monthsLabel(120)).toBe("12 bulan");
+  });
+});
+
+describe("table number forms", () => {
+  it("rupiahPlain has no Rp, rupiahPlainSigned a real minus", () => {
+    expect(rupiahPlain(1250000)).toBe("1.250.000");
+    expect(rupiahPlainSigned(-5000)).toBe("−5.000");
+    expect(rupiahPlainSigned(5000)).toBe("5.000");
+  });
+  it("rupiahAbs drops the sign for a sentence", () => {
+    expect(rupiahAbs(-200000)).toBe("Rp200.000");
+    expect(rupiahAbs(200000)).toBe("Rp200.000");
+  });
+});
+
+describe("weekdayDate", () => {
+  it("names the weekday of a calendar day", () => {
+    expect(weekdayDate("2026-12-05")).toBe("Sab, 5 Des"); // 5 Dec 2026 is a Saturday
+    expect(weekdayDate("2026-11-30")).toBe("Sen, 30 Nov");
+  });
+});
+
+describe("rupiahDiff", () => {
+  it("writes the direction as a sign", () => {
+    expect(rupiahDiff(15000)).toBe("+15.000");
+    expect(rupiahDiff(-15000)).toBe("−15.000");
+    expect(rupiahDiff(0)).toBe("0");
   });
 });

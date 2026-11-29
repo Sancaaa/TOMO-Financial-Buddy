@@ -309,10 +309,25 @@ di bawah tidak perlu 4,5:1; yang dihitung adalah teks.
 **Low-data (`LowData`)**
 - Blok yang butuh lebih banyak periode daripada yang ada menampilkan bayangan bentuk aslinya (abu muda, dekoratif), satu kalimat ("Muncul setelah 2 periode data, kamu baru punya 1."), dan satu aksi kalau ada. Tidak pernah grafik kosong atau deretan nol. Lihat bagian 11.
 
+**Tabel data, filter, pilih banyak, Catat banyak (M16, Riwayat dan Catat)**
+- Tabel data (`.dtable` di dalam `.table-box`): kepala kolom menempel (sticky) saat tabel digulir di dalam kotaknya (tinggi maks. 68vh); nominal rata kanan dengan angka tabular. Kolom tanggal dan nominal bisa diurutkan (urutan dari server, `sort`), tanda panah di kepala kolom. Hanya dari 1280px; di bawahnya Riwayat tetap daftar per hari.
+- Filter bar (`HistoryFilters`): chip tipe (Semua / Pengeluaran / Pemasukan / Transfer), lalu kategori, akun, tanggal, nominal, sumber, dan kotak cari. Filter yang aktif tampil sebagai chip yang bisa dihapus, plus "Hapus filter". Di HP hanya cari dan chip tipe di atas; sisanya di sheet "Filter". Seluruh filter ada di URL, jadi tautan dari kartu lain membuka Riwayat yang sudah tersaring.
+- Strip hasil (`.rstrip`): "Transaksi", "Masuk", "Keluar", "Selisih" sebagai empat blok stat terpisah, angka dari server untuk seluruh filter. Masuk dan Keluar adalah tombol yang menyaring ke tipe itu (dan kembali).
+- Pilih banyak (`BulkBar`): kolom centang, centang di kepala = semua baris yang termuat (maks. 100). Bar aksi "3 dipilih" dengan Ubah kategori, Ubah akun, Hapus (lewat sheet konfirmasi), dan Batal; Esc mengosongkan pilihan. Satu toast untuk seluruh aksi, dengan Urungkan.
+- Panel detail (kolom kanan, dari 1280px): form edit baris terpilih, foto struk (ketuk = ukuran penuh), dan "Lihat perubahan" (revisi lama, terbaru di atas). Di HP isi yang sama ada di sheet edit.
+- Catat Cepat punya chip akun di samping chip nominal, kategori, dan hari; tanpa disentuh, chip itu menunjukkan akun utama (Pengaturan).
+- Catat banyak (tab "Banyak", hanya dari 1280px): kotak tempel → "Pratinjau" → tabel satu baris per baris teks, tiap sel bisa diubah; baris yang tidak terbaca diberi pill "Belum terbaca" dan tidak ikut disimpan; tombol "Simpan semua (N)".
+
 **Grafik halaman Akun (M17, `components/AccountCharts.tsx`)**
 - Semua digambar tangan (SVG/CSS), tanpa library. Warna hanya lewat token `--chart-1…8` dan `--chart-other`; satu akun = satu warna tetap menurut urutan id (bukan urutan pengeluaran, yang berubah tiap periode), dan nama akun selalu tertulis di samping tanda warnanya. Pengeluaran tanpa akun = `--chart-other`.
 - Batang porsi (`ShareBars`): nama, jumlah, persen dari server; panjang batang dibanding baris terbesar. Batang bertumpuk (`StackedBars`): satu batang per periode, satu segmen per akun; tidak ada total di atas batang (itu penjumlahan di browser), tooltip tiap segmen berisi akun, periode, jumlah. Garis saldo (`LineChart`) dan sparkline: titik per hari, garis nol putus-putus bila saldo melewati 0. Batang pola (`ValueBars`): satu seri netral `--series-expense`, bukan merah.
 - Geometri (skala terhadap nilai terbesar) ada di `lib/chartGeom.ts` dan diuji; tidak ada angka hasil hitungan yang ditampilkan.
+
+**Tab, toolbar, sel yang bisa diedit, grafik perkiraan (M18, halaman Rencana)**
+- Tab (`.tabs`): garis bawah di bawah judul halaman; tiap tab adalah tautan dengan URL sendiri (`/rencana/budget`, `/tagihan`, `/target`, `/perkiraan`, `/tutup-buku`), jadi Back dan muat ulang tetap di tab yang sama. Hanya dari 1280px; di bawahnya Rencana adalah satu halaman gulir ("Rencana ringan") tanpa tab.
+- Toolbar (`.toolbar`): satu baris aksi milik tab, di bawah tab, menempel (sticky) di atas. Pilihan "Berlaku: seterusnya / hanya periode ini" adalah satu saklar untuk seluruh tabel (`.seg-sm`, 36px, hanya untuk toolbar desktop).
+- Sel yang bisa diedit (`.cell-input` di dalam `.dtable`): Enter atau keluar dari sel = simpan, Esc = batal, Tab = sel baris berikutnya; toast "Tersimpan" dengan Urungkan. Aturan apa yang dianggap perubahan dan apa yang diurungkan ada di `lib/plan.ts` (`planEdit`) dan diuji. Saklar per baris memakai `.switch` (40x24, hijau bila aktif).
+- Grafik perkiraan (`ForecastChart`): satu skala untuk 30 hari lalu dan 90 hari ke depan; garis penuh untuk yang sudah terjadi, putus-putus (6 5) untuk perkiraan, keduanya `--series-expense` (bukan merah); garis hari ini, garis nol putus-putus hanya bila saldo melewatinya, lingkaran kecil di hari yang punya tagihan atau pemasukan (pemasukan `--series-income`), tulisan "perkiraan" di atas bagian putus-putus. Merah/tomat hanya untuk kalimat "di bawah nol pada …". Geometri ada di `lib/chartGeom.ts` (`forecastLayout`) dan diuji.
 
 ## 9. Maskot dan cuteness
 

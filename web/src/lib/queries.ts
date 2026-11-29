@@ -12,14 +12,20 @@ import type {
   Comparison,
   Cycle,
   BatchPreviewItem,
+  Emergency,
+  Forecast,
+  GoalDeposit,
   Heatmap,
   LinkCode,
   NetWorth,
   OCRResult,
+  PeriodClose,
   QuickPreview,
   Recurring,
   Revision,
   SavingGoal,
+  UpcomingBill,
+  Workspace,
   Summary,
   TopMerchants,
   Transaction,
@@ -165,6 +171,20 @@ function useInvalidateData() {
     qc.invalidateQueries({ queryKey: ["budgets"] });
     qc.invalidateQueries({ queryKey: ["budget-alerts"] });
     qc.invalidateQueries({ queryKey: ["goals"] }); // goal progress is its account's balance (D-26)
+    qc.invalidateQueries({ queryKey: ["plan"] }); // the forecast starts from the saldo; the close reads the rows
+    qc.invalidateQueries({ queryKey: ["recurring"] });
+  };
+}
+
+// What a change to the plan (a budget, a bill, a goal) can move: the workspace and the safe amount
+// (both under "budgets"), the forecast and the close ("plan"), the bills, the goals, and the
+// accounts when money was moved. One list, so no write forgets one of them.
+function useInvalidatePlan() {
+  const qc = useQueryClient();
+  return () => {
+    for (const key of ["budgets", "budget-alerts", "categories", "summary", "plan", "recurring", "goals", "accounts", "networth"]) {
+      qc.invalidateQueries({ queryKey: [key] });
+    }
   };
 }
 
@@ -203,34 +223,110 @@ export function useSetCycle() {
 }
 
 export function useSetBudget() {
-  const qc = useQueryClient();
+  const invalidate = useInvalidatePlan();
   return useMutation({
     mutationFn: (body: { category_id: number | null; amount: number | null; period?: string | null }) =>
       api.put<void>("/budgets", body),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["budgets"] });
-      qc.invalidateQueries({ queryKey: ["categories"] });
-    },
+    onSuccess: invalidate,
   });
+}
+
+// The workspace table of the Budget tab (M18, pages.md 6.1). Under "budgets", so every budget
+// write refreshes it.
+export const workspaceOptions = (period: string | undefined) => ({
+  queryKey: ["budgets", "workspace", period],
+  queryFn: () => api.get<Workspace>(`/budgets/workspace?period=${period}`),
+});
+
+export function useWorkspace(period: string | undefined) {
+  return useQuery({
+    ...workspaceOptions(period),
+    enabled: period !== undefined,
+    placeholderData: keepPreviousData, // moving between periods keeps the table on screen
+  });
+}
+
+// `amount` null removes; `period` omitted sets the default for every period (pages.md 6.2).
+export function useSetExpectedIncome() {
+  const invalidate = useInvalidatePlan();
+  return useMutation({
+    mutationFn: (body: { amount: number | null; period?: string }) => api.put<void>("/budgets/expected-income", body),
+    onSuccess: invalidate,
+  });
+}
+
+// "Isi dari rata-rata" and "Salin dari periode lalu": one call, all or nothing (D-49).
+export interface FillBody {
+  period: string;
+  source: "usual" | "previous";
+  scope: "forever" | "period";
+  category_ids?: number[];
+}
+
+export function useFillBudget() {
+  const invalidate = useInvalidatePlan();
+  return useMutation({
+    mutationFn: (body: FillBody) => api.post<{ count: number; period: string }>("/budgets/fill", body),
+    onSuccess: invalidate,
+  });
+}
+
+// The rollover switch of a row is a category setting, so it goes to the category.
+export function useSetRollover() {
+  const invalidate = useInvalidatePlan();
+  return useMutation({
+    mutationFn: ({ id, on }: { id: number; on: boolean }) => api.patch<Category>(`/categories/${id}`, { budget_rollover: on }),
+    onSuccess: invalidate,
+  });
+}
+
+// Without a period the server picks the last finished one.
+export function usePlanClose(period?: string) {
+  return useQuery({
+    queryKey: ["plan", "close", period ?? "last"],
+    queryFn: () => api.get<PeriodClose>(`/plan/close${period ? `?period=${period}` : ""}`),
+    retry: false, // a 422 "belum selesai" will not change by asking again
+  });
+}
+
+export function useForecast(days = 90) {
+  return useQuery({
+    queryKey: ["plan", "forecast", days],
+    queryFn: () => api.get<Forecast>(`/plan/forecast?days=${days}`),
+  });
+}
+
+export function useEmergency() {
+  return useQuery({ queryKey: ["plan", "emergency"], queryFn: () => api.get<Emergency>("/plan/emergency") });
 }
 
 export function useRecurring() {
   return useQuery({ queryKey: ["recurring"], queryFn: () => api.get<Recurring[]>("/recurring") });
 }
 
+// The bill calendar: every date a recurring item falls on, from the server (pages.md 6.3).
+export function useUpcoming(days: number) {
+  return useQuery({
+    queryKey: ["recurring", "upcoming", days],
+    queryFn: () => api.get<UpcomingBill[]>(`/recurring/upcoming?days=${days}`),
+  });
+}
+
+// With an id it is an edit (PATCH, also used to pause and resume); without, a new item.
 export function useSaveRecurring() {
-  const qc = useQueryClient();
+  const invalidate = useInvalidatePlan();
   return useMutation({
-    mutationFn: (body: Record<string, unknown>) => api.post<Recurring>("/recurring", body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["recurring"] }),
+    mutationFn: ({ id, body }: { id?: number; body: Record<string, unknown> }) =>
+      id ? api.patch<Recurring>(`/recurring/${id}`, body) : api.post<Recurring>("/recurring", body),
+    onSuccess: invalidate, // a bill moves the safe amount and the forecast
   });
 }
 
 export function useDeleteRecurring() {
-  const qc = useQueryClient();
+  const invalidate = useInvalidatePlan();
   return useMutation({
     mutationFn: (id: number) => api.del(`/recurring/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["recurring"] }),
+    onSuccess: invalidate,
   });
 }
 
@@ -335,33 +431,43 @@ export function useGoals() {
   return useQuery({ queryKey: ["goals"], queryFn: () => api.get<SavingGoal[]>("/goals") });
 }
 
-export function useSaveGoal() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, body }: { id?: number; body: Record<string, unknown> }) =>
-      id ? api.patch<SavingGoal>(`/goals/${id}`, body) : api.post<SavingGoal>("/goals", body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["goals"] }),
+// A goal's history, newest first. Under "goals", so a deposit or an edit refreshes it.
+export function useGoalDeposits(id: number | null) {
+  return useQuery({
+    queryKey: ["goals", "deposits", id],
+    queryFn: () => api.get<GoalDeposit[]>(`/goals/${id}/deposits`),
+    enabled: id !== null,
   });
 }
 
+export function useSaveGoal() {
+  const invalidate = useInvalidatePlan(); // "reserve in sisa aman" changes the safe amount
+  return useMutation({
+    mutationFn: ({ id, body }: { id?: number; body: Record<string, unknown> }) =>
+      id ? api.patch<SavingGoal>(`/goals/${id}`, body) : api.post<SavingGoal>("/goals", body),
+    onSuccess: invalidate,
+  });
+}
+
+// A negative amount withdraws ("Tarik"); the server caps it at what is saved.
 export function useContributeGoal() {
-  const qc = useQueryClient();
-  const invalidate = useInvalidateData();
+  const invalidateData = useInvalidateData();
+  const invalidatePlan = useInvalidatePlan();
   return useMutation({
     mutationFn: ({ id, amount, from_account_id }: { id: number; amount: number; from_account_id?: number | null }) =>
       api.post<SavingGoal>(`/goals/${id}/contribute`, { amount, from_account_id: from_account_id ?? null }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["goals"] });
-      invalidate(); // saldo & riwayat berubah bila uang dipindah
+      invalidateData(); // saldo & riwayat berubah bila uang dipindah
+      invalidatePlan(); // the need for the period and the safe amount follow the deposit
     },
   });
 }
 
 export function useDeleteGoal() {
-  const qc = useQueryClient();
+  const invalidate = useInvalidatePlan();
   return useMutation({
     mutationFn: (id: number) => api.del(`/goals/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["goals"] }),
+    onSuccess: invalidate,
   });
 }
 

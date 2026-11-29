@@ -24,8 +24,8 @@ captured, running on one small server for under Rp150,000 a month.
                                                      │
   Browser / PWA ─┐                                   ▼
                  ├──HTTPS──► [public entry] ──► 127.0.0.1:8737
-  Android WebView┘          (Cloudflare Tunnel   ┌───────────────────────────────┐
-                             today, D-20)        │ api container (one process)   │
+  Android WebView┘          (Caddy on a VPS +    ┌───────────────────────────────┐
+                             Tailscale, D-33)    │ api container (one process)   │
                                                  │  FastAPI REST  /auth /tx …    │
                                                  │  Telegram webhook + bot logic │
                                                  │  APScheduler daily job        │
@@ -47,12 +47,12 @@ the backend, so there is one implementation of each rule.
 | Component | Where | Responsible for | Not responsible for |
 |---|---|---|---|
 | REST API | `backend/app/api/` | HTTP input/output, authentication, checking that referenced rows belong to the caller, turning service results into response schemas | Business rules (they live in `services/`) |
-| Services | `backend/app/services/` | Parsing quick-add text, categorising, login sessions (`sessions`), account balances (`ledger`), budgets and safe-to-spend, analytics sums, recurring runs, digests and alerts, OCR orchestration, file storage | HTTP, Telegram formatting |
+| Services | `backend/app/services/` | Parsing quick-add text, categorising, login sessions (`sessions`), account balances (`ledger`), the history filter, totals and bulk changes (`transactions`), per-account numbers and adjustments (`accounts`), budgets and safe-to-spend (`budget`), the usual (`usual`), the plan workspace and period close (`planning`), goals (`goals`), the forecast and emergency fund (`forecast`), analytics sums, the recurring schedule and runs, digests and alerts, OCR orchestration, file storage | HTTP, Telegram formatting |
 | Bot | `backend/app/bot/` | Turning a Telegram update into an action for the linked user, replies, inline buttons, `/link` | Transport retries (Telegram does that), anything not tied to a chat |
 | Scheduler | `backend/app/scheduler.py` | One daily job: recurring transactions, digests, budget alerts, weekly insight, period review | Precise timing; running on more than one process |
 | Models / schemas | `backend/app/models/`, `schemas/` | Table mapping (SQLAlchemy) and request/response shapes (Pydantic) | Validation of ownership |
 | Core | `backend/app/core/` | Settings from env, DB engine and session (SQLite pragmas, UTC datetime type), the migration runner, password hashing, the Origin check function, local clock | — |
-| Web PWA | `web/` | Every screen: dashboard, history, add (quick / form / receipt / transfer), analytics, manage, admin; offline shell via service worker | Any calculation beyond formatting and simple grouping |
+| Web PWA | `web/` | Every screen: Beranda, Riwayat (table, filters, bulk changes), Catat (quick / form / receipt / transfer / many), Akun and the account page, Rencana (five tabs on desktop, one light page on the phone), Analitik, Pengaturan, Kelola user; offline shell via service worker | Any calculation beyond formatting and simple grouping: every sum, average, share and forecast comes from the API |
 | Android | `android/` | Showing the web app full-screen with an error page and pull-to-refresh | Any feature of its own |
 | Database | One SQLite file, `/data/tomo.db` (D-28) | All data except photos; schema from `backend/migrations/*.sql` (D-29) | Photos |
 | Receipt storage | `/data/receipts` in the same `data` volume | Photo files | Metadata (in `receipts` table) |
@@ -132,10 +132,61 @@ and `/minggu` stay day-based. The trend is N cycles ending at the selected one.
 The heatmap lists every day of the cycle with its real date, because a cycle
 can cross two calendar months.
 
+### Riwayat: filter, totals and changing many rows (M16, D-47)
+
+```
+GET /transactions?category_id=3&category_id=5&from=2026-11-01&to=2026-11-15&sort=amount_desc
+  tx_filter (api)        ─► TxFilter; month and from/to together → 422; neither → all time
+  services/transactions  ─► build_where: user_id, dates (local days), ids, amount, source, q in
+                            description or note; account_id matches either side of a transfer
+                         ─► totals(): COUNT + SUM(income) + SUM(expense) in SQL over the whole filter
+  response               ─► one page of rows + total_in, total_out, net (the web never sums)
+GET /export takes the same filter, so the CSV is what the screen shows.
+
+POST /transactions/bulk {ids, action}
+  every id the caller's? ─► no: 404, nothing changes
+  a row that refuses (transfer for set_category, adjustment, account = dest)? ─► 422, nothing changes
+  per changed row: record_revision ─► change or delete ─► ONE commit ─► then the categorizer learns
+Undo: a delete posts the copies back through POST /transactions/batch (new ids);
+      a change calls bulk again, once per old value.
+```
+
+### Accounts: archive and adjustment (M17, D-48)
+
+```
+PATCH /accounts/{id} {archived: true} ─► archived_at = now ─► gone from GET /accounts and the pickers,
+                                         still in net worth, the overview (when it has rows) and history
+DELETE /accounts/{id}                 ─► any row on either side? 409 "Arsipkan saja ya." : delete
+POST /accounts/{id}/adjust {balance}  ─► diff = target − computed balance (0 → 422)
+                                      ─► transfer row: up = (NULL → account), down = (account → NULL),
+                                         source adjustment, "Penyesuaian saldo"; not editable later
+GET /accounts/overview?month=         ─► one pass over the period's rows: in / out per account,
+                                         "Tanpa akun" apart, so Σ accounts + unassigned = total_out
+```
+
+### Rencana: the usual, the workspace and the forecast (M18, D-49)
+
+```
+services/usual.py      complete_periods_before(period): up to 3 finished cycles, never the running
+                       one, none before the user's first row ─► usual = Σ ÷ periods used (rounded down)
+GET /budgets/workspace ─► per expense category: usual, previous, spent, plan (plan_for_category:
+                          override, else default, + rollover), base, default, left, status
+                       ─► expected income (setting, else usual income) − total plan − goals' need
+                          = belum dialokasikan
+POST /budgets/fill     ─► usual or previous plan ─► set_budget per category ─► ONE commit
+GET /plan/forecast     ─► today's saldo of active accounts; each day: + recurring income,
+                          − recurring expenses (occurrences()), − flexible per day
+                          (non-recurring expense of the used periods ÷ their days, D7)
+                       ─► first day below zero, next income
+safe-to-spend          ─► budget left − bills still due this period − unpaid need of goals that
+                          reserve (reserved_goals) ─► ÷ days left
+```
+
 ### Daily job (at `DIGEST_HOUR` local time)
 
 ```
-scheduler ─► run_due_recurring(today)   for ALL users: insert tx per due month (≤12 catch-up), move next_run
+scheduler ─► run_due_recurring(today)   for ALL users: insert tx per due date (weekly / monthly / yearly,
+                                        ≤12 catch-up), move next_run, stop an installment after its last payment
           ─► for each user with a linked chat:
                build_daily_digest (yesterday + this period + safe-to-spend)
                check_budget_alerts (80%/100%, once per threshold/period, recorded in budget_alerts)
@@ -147,9 +198,10 @@ scheduler ─► run_due_recurring(today)   for ALL users: insert tx per due mon
 ### Linking a Telegram chat to a user
 
 ```
-Web "Tautkan Telegram" ─► POST /auth/telegram/link-code ─► 6 hex chars, 15 min, stored in users.settings
-User sends "/link ABC123" (or opens the t.me deep link → "/start ABC123")
-dispatcher ─► scan users for that code ─► not expired? ─► unbind the chat from any other user
+Web "Tautkan Telegram" ─► POST /auth/telegram/link-code ─► 10 chars (no look-alikes), 15 min, stored in users.settings
+User sends "/link K7MP2XQ9RT" (or opens the t.me deep link → "/start …")
+dispatcher ─► 5 bad codes from this chat in 15 min? refuse without checking (S2)
+           ─► scan users for that code ─► not expired? ─► unbind the chat from any other user
            ─► users.telegram_chat_id = chat ─► clear the code ─► "✅ Terhubung sebagai …"
 ```
 
@@ -157,7 +209,7 @@ dispatcher ─► scan users for that code ─► not expired? ─► unbind the
 
 ```
 POST /auth/login (form) ─► Origin middleware: allowed origin? else 403
-                        ─► ≥5 failures for this username in 5 min? 429
+                        ─► ≥5 failures for this username, or ≥20 from this IP, in 5 min? 429 (S6)
                         ─► bcrypt check ─► random token; SHA-256 hash stored in `sessions` (+30 days)
                         ─► 204 + Set-Cookie tomo_session (HttpOnly, Secure, SameSite=Lax)
 every request: cookie ─► hash ─► `sessions` row, not expired? ─► load user ─► else 401
@@ -184,14 +236,15 @@ type); `DATE` columns hold a local calendar date. SQLite runs with `WAL`,
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `users` | `username` (unique), `password_hash` (bcrypt), `is_admin`, `telegram_chat_id` (partial unique index: unique when set), `settings` (JSON: `cycle_start_day`, `link_code`, `link_expires`) | First user is admin |
-| `accounts` | `name`, `type` (`cash`/`bank`/`ewallet`), `opening_balance` (`BIGINT NOT NULL DEFAULT 0`) | There is **no balance column**: it is computed per request (D-26) |
+| `users` | `username` (unique), `password_hash` (bcrypt), `is_admin`, `telegram_chat_id` (partial unique index: unique when set), `settings` (JSON: `cycle_start_day`, `link_code`, `link_expires`, `default_account_id` (D-47), `expected_income`, `expected_income_periods` (D-49)) | First user is admin |
+| `accounts` | `name`, `type` (`cash`/`bank`/`ewallet`), `opening_balance` (`BIGINT NOT NULL DEFAULT 0`), `archived_at` (0006) | There is **no balance column**: it is computed per request (D-26). Archived accounts leave the pickers and keep their rows (D-48) |
 | `categories` | `name`, `icon`, `type` (`expense`/`income`), `monthly_budget`, `budget_rollover`, `parent_id` | `parent_id` exists but nothing uses it |
-| `transactions` | `amount` (1…10^15), `type` (`expense`/`income`/`transfer`), `category_id`, `account_id`, `dest_account_id` (transfer target), `receipt_id`, `description`, `occurred_at` (tz-aware), `source` (`web`/`telegram`/`ocr`/`recurring`), `raw_input`, `created_at` | FKs to category/accounts/receipt are `SET NULL` on delete |
+| `transactions` | `amount` (1…10^15), `type` (`expense`/`income`/`transfer`), `category_id`, `account_id`, `dest_account_id` (transfer target), `receipt_id`, `description`, `note` (0005), `occurred_at` (tz-aware), `source` (`web`/`telegram`/`ocr`/`recurring`/`import`/`adjustment`), `raw_input`, `created_at` | FKs to category/accounts/receipt are `SET NULL` on delete. A transfer with one side empty and `source = adjustment` is a balance adjustment (D-48) |
 | `budgets` | `category_id` (NULL = total), `period` (NULL = recurring default, `YYYY-MM` = override), `amount` | Category defaults live in `categories.monthly_budget` |
 | `budget_alerts` | `category_id` (NULL = total), `period`, `threshold` (80/100), `sent_at` | Prevents sending the same alert twice |
-| `recurring_txs` | `amount`, `type`, `category_id`, `account_id`, `description`, `day_of_month` (1–28), `active`, `next_run`, `last_run` | Monthly only |
-| `saving_goals` | `name`, `target_amount`, `saved_amount` (its own counter), `target_date`, `account_id` | With an account, contributions create real transfers |
+| `recurring_txs` | `amount`, `type`, `category_id`, `account_id`, `description`, `frequency`, `weekday`, `month`, `day_of_month` (1–28), `ends_after`, `end_date`, `runs_done`, `active`, `next_run`, `last_run` | Weekly / monthly / yearly; an installment has an end and stops itself (0007) |
+| `saving_goals` | `name`, `target_amount`, `saved_amount` (its own counter), `target_date`, `account_id` | With an account, contributions create real transfers; `kind`, `priority`, `icon`, `reserve_in_safe` (0008) |
+| `goal_deposits` | `user_id`, `goal_id`, `amount` (signed), `occurred_at`, `transaction_id` (no FK) | History of contributions; pace and "deposited this period" come from it (0008) |
 | `transaction_revisions` | `transaction_id` (**no FK**: the transaction may be deleted), `user_id`, `action` (`update`/`delete`), `old_row` (JSON: every column of the transaction as it was, datetimes as ISO UTC text), `changed_at` (UTC), `source` (`web`/`telegram`: who made the change) | Append-only, written by `services/revisions.py::record_revision` in the same commit as the change (D-27, migration `0003`). Index on (`user_id`, `transaction_id`). Deleted with its user |
 | `sessions` | `token_hash` (primary key: SHA-256 of the cookie token, never the token), `user_id`, `created_at`, `expires_at` (UTC, fixed 30 days) | Written by `services/sessions.py` (D-30, D-39, migration `0004`). Index on `user_id`. Expired rows are deleted when met and at that user's next login. Deleted with its user |
 | `keyword_rules` | `keyword`, `category_id`, `hits` | Unique on (`keyword`, `category_id`) |
@@ -201,22 +254,27 @@ Answers to the usual questions:
 
 - **Transfers between accounts** are one `transactions` row with
   `type = transfer`, `account_id` = source and `dest_account_id` = target. They
-  are excluded from income/expense totals, budgets and analytics.
+  are excluded from income/expense totals, budgets and analytics. A **balance
+  adjustment** is the same row with one side empty (`source = adjustment`): it
+  moves the balance and, being a transfer, never counts as income or expense
+  (D-48).
 - **Balances** are computed, never stored: `opening_balance + Σ income − Σ expense
   − Σ transfers out + Σ transfers in`, one query in `services/ledger.py` (D-26).
-  Typing a new balance in "Kelola" changes `opening_balance` so the result equals
-  the number. A goal linked to an account shows that account's balance.
+  Since M17, "Sesuaikan saldo" (and a `balance` in `PATCH /accounts`) records a
+  visible adjustment row instead of moving `opening_balance` (D-48). A goal linked
+  to an account shows that account's balance.
 - **History**: edits overwrite and deletes are real deletes, but the old row is
   first copied into `transaction_revisions` (D-27, D-38), from the web and the bot.
-  Creates write nothing. There is no screen for it: restoring is manual SQL.
+  Creates write nothing. Riwayat shows them ("Lihat perubahan", M16); restoring
+  is still manual SQL.
   Not covered: a transaction changed *indirectly* when its account, category or
   receipt is deleted (the foreign key sets the column to NULL, no revision).
 - **Import** (CSV / bank statements): not built. There is therefore no
   duplicate-import question yet; whoever builds it must decide dedup
   ([roadmap.md](roadmap.md), "After the MVP").
-- **Deleting** a category leaves its transactions uncategorised; deleting an
-  account leaves its transactions without an account (they no longer affect
-  any balance); deleting a user deletes all their rows (but not their photo
+- **Deleting** a category leaves its transactions uncategorised; an account
+  can only be deleted while it has no transactions (409 otherwise; archive it
+  instead, D-48); deleting a user deletes all their rows (but not their photo
   files).
 - **Time**: stored timezone-aware. "Today", month bounds and backdating use a
   fixed offset `TZ_OFFSET_HOURS` (code default +7 WIB, `.env.example` +8 WITA).
@@ -225,7 +283,7 @@ Answers to the usual questions:
 
 | Who | Can |
 |---|---|
-| Anonymous | `GET /health`, `POST /auth/login`, `POST /telegram/webhook` (guarded by the secret header if configured), static web files, FastAPI's `/docs` and `/openapi.json` |
+| Anonymous | `GET /health`, `POST /auth/login`, `POST /telegram/webhook` (guarded by the secret header; refused with 403 when no secret is configured, S1), static web files, FastAPI's `/docs` and `/openapi.json` |
 | Logged-in user | Everything under their own `user_id`; linking/unlinking their own Telegram chat |
 | Admin (`is_admin`) | Also `/admin/users`: list, create (with defaults), reset password, grant/revoke admin, unlink Telegram, delete. Cannot delete themselves or remove the last admin |
 | A Telegram chat | Acts as the user it is linked to; an unlinked chat can only use `/link` |
@@ -404,8 +462,8 @@ former milestone M12 was closed unbuilt, see "Planned and not done" below).
 24. **O3 — Undeclared dependency**: `httpx` is imported but not in
     `requirements.txt`.
 25. **O4 — Vite dev proxy incomplete**: `/budgets`, `/goals`, `/recurring`,
-    `/export`, `/admin` and `/telegram` are not proxied, so those screens fail
-    under `npm run dev`.
+    `/plan` (since M18), `/export`, `/admin` and `/telegram` are not proxied, so
+    those screens fail under `npm run dev`.
 26. **O5 — Single-worker assumption is unwritten** in the Dockerfile/compose;
     adding `--workers 2` would duplicate digests (D-04).
 27. **O6 — Deploy = downtime**, tests run on the host Python instead of the
@@ -493,6 +551,15 @@ former milestone M12 was closed unbuilt, see "Planned and not done" below).
 48. **U7 — Swipe buttons show through on desktop.** `SwipeRow` keeps its edit / delete
     buttons under every row, and their edges show as thin lines beside the amounts in the
     day-grouped list on wide screens (seen on the account page). Found in M17.
+49. **U8 — The bot does not explain the goal reserve.** Since M18 sisa aman holds back the
+    unpaid need of goals with `reserve_in_safe` (`reserved_goals`); the bot's safe-to-spend
+    reply only mentions upcoming bills, so its amount drops without a reason given. Found in M18.
+50. **U9 — Some 422 messages start with "Value error,".** Validators on the recurring and goal
+    create schemas raise inside Pydantic, which prefixes its own English text to the
+    Indonesian message; the PATCH paths give clean messages. Found in M18.
+51. **U10 — Money moved into a goal's account by hand counts as saved but not as a deposit.**
+    A goal tied to an account follows that account's balance, so a transfer that bypasses
+    "Tambah tabungan" raises its progress but not its pace or its deposit history. Found in M18.
 
 ### Planned and not done (formerly milestone M12)
 

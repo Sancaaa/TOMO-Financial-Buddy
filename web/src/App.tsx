@@ -37,7 +37,7 @@ export function App() {
         <Route path="/catat" element={<Add />} />
         <Route path="/akun" element={<Accounts />} />
         <Route path="/akun/:id" element={<AccountDetail />} />
-        <Route path="/rencana" element={<Plan />} />
+        <Route path="/rencana/*" element={<Plan />} />
         <Route path="/analitik" element={<Analytics />} />
         <Route path="/pengaturan" element={<Settings />} />
         <Route

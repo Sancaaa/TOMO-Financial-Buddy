@@ -42,6 +42,8 @@ const PANEL_ROUTES = ["/", "/riwayat"];
 // --kerja-max; every other page is *ringkas* and keeps the narrow reading width. Only the
 // width differs, so every page keeps the same left edge.
 const KERJA_ROUTES = ["/riwayat", "/rencana", "/analitik"];
+// Rencana has sub-addresses (its tabs); the others are single paths
+const isKerjaPath = (pathname: string) => KERJA_ROUTES.some((r) => pathname === r || pathname.startsWith(r + "/"));
 
 interface LayoutContext {
   /** the shell's panel element; a page with a panel portals its content into it */
@@ -62,7 +64,7 @@ export function Layout() {
   // The user admin page lives under Pengaturan, so the menu stays lit there.
   const settingsActive = pathname.startsWith("/pengaturan") || pathname.startsWith("/admin");
   const hasPanel = PANEL_ROUTES.includes(pathname);
-  const isKerja = KERJA_ROUTES.includes(pathname);
+  const isKerja = isKerjaPath(pathname);
 
   // Keep the chosen period when moving between the period pages. Read from the URL here, so
   // a link built from a page that has no period in its URL (the default) stays clean.

@@ -96,3 +96,37 @@ export function fractions(values: number[]): number[] {
   const max = maxOf(values);
   return values.map((v) => (v <= 0 ? 0 : v / max));
 }
+
+export interface ForecastGeom {
+  /** the solid part: the past days up to and including today */
+  past: LinePoint[];
+  /** the dashed part: starts AT today's point so the two parts meet, then the forecast days */
+  future: LinePoint[];
+  /** every point in order (past, then future), for markers and hover */
+  all: LinePoint[];
+  zeroY: number | null;
+  todayX: number;
+}
+
+/**
+ * One scale for the past and the forecast, so the line does not jump where they meet. The
+ * forecast part repeats today's point as its first point: a solid and a dashed polyline that
+ * start and end on the same spot read as one line that turns into a guess (pages.md 6.5).
+ */
+export function forecastLayout(past: number[], future: number[], width: number, height: number): ForecastGeom {
+  const { points, zeroY } = linePoints([...past, ...future], width, height);
+  const today = Math.max(0, past.length - 1);
+  return {
+    past: points.slice(0, past.length),
+    future: points.slice(today),
+    all: points,
+    zeroY,
+    todayX: points[today]?.x ?? 0,
+  };
+}
+
+/** The index of the point nearest to a horizontal position given as a 0..1 fraction of the width. */
+export function nearestIndex(fraction: number, count: number): number {
+  if (count <= 1) return 0;
+  return Math.min(count - 1, Math.max(0, Math.round(fraction * (count - 1))));
+}

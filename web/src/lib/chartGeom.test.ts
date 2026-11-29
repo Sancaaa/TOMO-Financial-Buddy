@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barHeights, fractions, linePoints, maxOf, polyline, stackLayout } from "./chartGeom";
+import { barHeights, forecastLayout, nearestIndex, fractions, linePoints, maxOf, polyline, stackLayout } from "./chartGeom";
 
 describe("barHeights", () => {
   it("scales to the largest value", () => {
@@ -63,5 +63,41 @@ describe("linePoints", () => {
   });
   it("writes a polyline", () => {
     expect(polyline([{ x: 0, y: 1 }, { x: 2.25, y: 3 }])).toBe("0.0,1.0 2.3,3.0");
+  });
+});
+
+describe("forecastLayout", () => {
+  it("splits the line into a solid past and a dashed forecast that meet at today", () => {
+    const g = forecastLayout([100, 80, 60], [50, 40], 400, 100);
+    expect(g.all).toHaveLength(5);
+    expect(g.past).toHaveLength(3);
+    expect(g.future).toHaveLength(3); // today again, then the two forecast days
+    expect(g.future[0]).toEqual(g.past[2]);
+    expect(g.todayX).toBe(g.past[2].x);
+  });
+  it("uses one scale: the first value is the top, the last the bottom of a falling line", () => {
+    const g = forecastLayout([100, 50], [0], 200, 100);
+    expect(g.all[0].y).toBe(0);
+    expect(g.all[2].y).toBe(100);
+  });
+  it("draws a zero line only when the balance crosses it", () => {
+    expect(forecastLayout([100], [50, -50], 200, 100).zeroY).not.toBeNull();
+    expect(forecastLayout([100], [50, 20], 200, 100).zeroY).toBeNull();
+  });
+  it("copes with no past", () => {
+    const g = forecastLayout([], [10, 20], 100, 50);
+    expect(g.past).toHaveLength(0);
+    expect(g.future).toHaveLength(2);
+  });
+});
+
+describe("nearestIndex", () => {
+  it("maps a fraction of the width to the nearest point", () => {
+    expect(nearestIndex(0, 5)).toBe(0);
+    expect(nearestIndex(0.5, 5)).toBe(2);
+    expect(nearestIndex(1, 5)).toBe(4);
+    expect(nearestIndex(1.4, 5)).toBe(4);
+    expect(nearestIndex(-1, 5)).toBe(0);
+    expect(nearestIndex(0.5, 1)).toBe(0);
   });
 });

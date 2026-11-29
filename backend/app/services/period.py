@@ -10,7 +10,7 @@ Plain functions on purpose. This module must not import `budget.py` (which
 imports it); the cycle day is passed in by the caller.
 """
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from app.core.clock import LOCAL_TZ, now_local
 
@@ -66,3 +66,27 @@ def cycle_length(period: str, day: int = 1) -> int:
     """Number of days in the cycle."""
     start, end = period_bounds(period, day)
     return (end.date() - start.date()).days + 1
+
+
+def period_of(d: date, day: int = 1) -> str:
+    """Label of the cycle that holds the calendar date `d`."""
+    year, mon = d.year, d.month
+    if d.day < day:  # before the cycle of its own month began: still last month's cycle
+        mon -= 1
+        if mon == 0:
+            mon = 12
+            year -= 1
+    return _label(year, mon)
+
+
+def add_periods(period: str, n: int) -> str:
+    """The label `n` cycles after `period` (negative: before)."""
+    year, mon = _parts(period)
+    index = year * 12 + (mon - 1) + n
+    return _label(index // 12, index % 12 + 1)
+
+
+def periods_between(first: str, last: str) -> int:
+    """How many cycles from `first` through `last`, both counted; 0 or less when `last` is earlier."""
+    (y1, m1), (y2, m2) = _parts(first), _parts(last)
+    return (y2 * 12 + m2) - (y1 * 12 + m1) + 1

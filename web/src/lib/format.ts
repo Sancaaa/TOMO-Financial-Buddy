@@ -119,3 +119,45 @@ export function timeLabel(iso: string): string {
   const d = new Date(iso);
   return `${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}`;
 }
+
+// A table cell: the column header says "(Rp)", so the cell is just the number (pages.md 8.6).
+export function rupiahPlain(value: number | null | undefined): string {
+  return rupiah(value).replace(/^Rp/, "");
+}
+
+// "−1.250.000" with a real minus sign, for a table cell that may be negative.
+export function rupiahPlainSigned(value: number | null | undefined): string {
+  const v = value ?? 0;
+  return v < 0 ? "−" + rupiahPlain(-v) : rupiahPlain(v);
+}
+
+// The size of a number without its sign, for a sentence that says the direction in words
+// ("Rencanamu Rp200.000 di atas pemasukan"). Display only.
+export function rupiahAbs(value: number | null | undefined): string {
+  return rupiah(Math.abs(value ?? 0));
+}
+
+// The emergency fund, from the server's tenths: 23 -> "2,3 bulan", 120 -> "12 bulan" (a trailing
+// ",0" is dropped). Cutting the integer in two parts is formatting; the months themselves were
+// worked out on the server (pages.md 6.6).
+export function monthsLabel(tenths: number): string {
+  const whole = Math.trunc(tenths / 10);
+  const frac = tenths % 10;
+  return frac === 0 ? `${whole} bulan` : `${whole},${frac} bulan`;
+}
+
+const WEEKDAYS_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"]; // Date.getDay(): 0 = Sunday
+
+// "2026-12-05" -> "Sab, 5 Des". The date is built from its parts as a local day, never parsed as
+// a string (that would be UTC midnight and can read as the day before).
+export function weekdayDate(ymd: string): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return `${WEEKDAYS_SHORT[new Date(y, m - 1, d).getDay()]}, ${shortDate(ymd)}`;
+}
+
+// A difference in a table cell: "+1.000" / "−1.000" / "0". The sign says the direction, with no
+// colour (pages.md 8.3); the number is the server's.
+export function rupiahDiff(value: number | null | undefined): string {
+  const v = value ?? 0;
+  return v > 0 ? "+" + rupiahPlain(v) : v < 0 ? "−" + rupiahPlain(-v) : "0";
+}

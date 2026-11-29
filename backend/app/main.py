@@ -18,6 +18,7 @@ from app.api import (
     categories,
     export,
     goals,
+    plan,
     receipts,
     recurring,
     telegram,
@@ -120,6 +121,7 @@ app.include_router(accounts.router)
 app.include_router(receipts.router)
 app.include_router(analytics.router)
 app.include_router(budgets.router)
+app.include_router(plan.router)
 app.include_router(recurring.router)
 app.include_router(goals.router)
 app.include_router(export.router)

@@ -5,8 +5,16 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.core.clock import now_local
 from app.core.database import get_db
-from app.models import Account, SavingGoal, Transaction, User
-from app.schemas.goal import GoalContribute, GoalCreate, GoalOut, GoalUpdate
+from app.models import Account, GoalDeposit, SavingGoal, Transaction, User
+from app.schemas.goal import (
+    GoalContribute,
+    GoalCreate,
+    GoalDepositOut,
+    GoalOut,
+    GoalUpdate,
+)
+from app.services.budget import cycle_start_day
+from app.services.goals import goal_numbers, record_deposit, saved_amount
 from app.services.ledger import account_balances
 from app.services.money import percent
 
@@ -30,24 +38,35 @@ def _assert_owned_account(db: Session, account_id: int | None, user_id: int) -> 
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Akun tidak ditemukan")
 
 
-def _saved(g: SavingGoal, balances: dict[int, int]) -> int:
-    """Progress: the linked account's balance (D-26), else the manual counter."""
-    return balances.get(g.account_id, 0) if g.account_id is not None else g.saved_amount
+def _outs(db: Session, user_id: int, goals: list[SavingGoal]) -> list[GoalOut]:
+    balances = account_balances(db, user_id)
+    numbers = goal_numbers(db, user_id, goals, balances, cycle_start_day(db, user_id))
+    result = []
+    for g in goals:
+        target = g.target_amount
+        saved = saved_amount(g, balances)
+        result.append(
+            GoalOut(
+                id=g.id,
+                name=g.name,
+                target_amount=target,
+                saved_amount=saved,
+                target_date=g.target_date,
+                account_id=g.account_id,
+                pct=max(percent(saved, target), 0),
+                achieved=saved >= target,
+                kind=g.kind,
+                priority=g.priority,
+                icon=g.icon,
+                reserve_in_safe=g.reserve_in_safe,
+                **numbers[g.id],
+            )
+        )
+    return result
 
 
-def _to_out(g: SavingGoal, balances: dict[int, int]) -> GoalOut:
-    target = g.target_amount
-    saved = _saved(g, balances)
-    return GoalOut(
-        id=g.id,
-        name=g.name,
-        target_amount=target,
-        saved_amount=saved,
-        target_date=g.target_date,
-        account_id=g.account_id,
-        pct=max(percent(saved, target), 0),
-        achieved=saved >= target,
-    )
+def _to_out(db: Session, g: SavingGoal) -> GoalOut:
+    return _outs(db, g.user_id, [g])[0]
 
 
 @router.get("", response_model=list[GoalOut])
@@ -59,8 +78,7 @@ def list_goals(
         .where(SavingGoal.user_id == user.id)
         .order_by(SavingGoal.created_at)
     ).all()
-    balances = account_balances(db, user.id)
-    return [_to_out(g, balances) for g in goals]
+    return _outs(db, user.id, list(goals))
 
 
 @router.post("", response_model=GoalOut, status_code=status.HTTP_201_CREATED)
@@ -71,11 +89,13 @@ def create_goal(
 ) -> GoalOut:
     data = payload.model_dump()
     _assert_owned_account(db, data.get("account_id"), user.id)
+    if data["reserve_in_safe"] is None:
+        data["reserve_in_safe"] = data["kind"] == "sisihan"
     g = SavingGoal(user_id=user.id, **data)
     db.add(g)
     db.commit()
     db.refresh(g)
-    return _to_out(g, account_balances(db, user.id))
+    return _to_out(db, g)
 
 
 @router.patch("/{gid}", response_model=GoalOut)
@@ -87,12 +107,32 @@ def update_goal(
 ) -> GoalOut:
     g = _get_owned_goal(db, gid, user.id)
     changes = payload.model_dump(exclude_unset=True)
+    for key in ("name", "target_amount", "kind", "priority", "reserve_in_safe"):
+        if key in changes and changes[key] is None:  # NOT NULL columns
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "Isian tidak boleh dikosongkan"
+            )
     _assert_owned_account(db, changes.get("account_id"), user.id)
     for field, value in changes.items():
         setattr(g, field, value)
     db.commit()
     db.refresh(g)
-    return _to_out(g, account_balances(db, user.id))
+    return _to_out(db, g)
+
+
+@router.get("/{gid}/deposits", response_model=list[GoalDepositOut])
+def list_deposits(
+    gid: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> list[GoalDeposit]:
+    """Deposit and withdrawal history, newest first."""
+    _get_owned_goal(db, gid, user.id)
+    return list(
+        db.scalars(
+            select(GoalDeposit)
+            .where(GoalDeposit.user_id == user.id, GoalDeposit.goal_id == gid)
+            .order_by(GoalDeposit.occurred_at.desc(), GoalDeposit.id.desc())
+        ).all()
+    )
 
 
 @router.post("/{gid}/contribute", response_model=GoalOut)
@@ -112,7 +152,7 @@ def contribute(
     """
     g = _get_owned_goal(db, gid, user.id)
     linked = g.account_id is not None
-    saved = _saved(g, account_balances(db, user.id))
+    saved = saved_amount(g, account_balances(db, user.id))
     amount = payload.amount
     if amount < 0:  # tarik tak boleh melebihi yang sudah terkumpul
         amount = -min(-amount, max(saved, 0))
@@ -143,23 +183,26 @@ def contribute(
             if amount > 0
             else (g.account_id, payload.from_account_id)
         )
-        db.add(
-            Transaction(
-                user_id=user.id,
-                amount=abs(amount),
-                type="transfer",
-                account_id=src,
-                dest_account_id=dst,
-                description=f"Nabung: {g.name}",
-                occurred_at=now_local(),
-                source="web",
-            )
+        moved = Transaction(
+            user_id=user.id,
+            amount=abs(amount),
+            type="transfer",
+            account_id=src,
+            dest_account_id=dst,
+            description=f"Nabung: {g.name}",
+            occurred_at=now_local(),
+            source="web",
         )
+        db.add(moved)
+        db.flush()  # the history row points at its id
+        record_deposit(db, user.id, g.id, amount, moved.id, moved.occurred_at)
     elif not linked:
         g.saved_amount = saved + amount
+        if amount != 0:
+            record_deposit(db, user.id, g.id, amount, None, now_local())
     db.commit()
     db.refresh(g)
-    return _to_out(g, account_balances(db, user.id))
+    return _to_out(db, g)
 
 
 @router.delete("/{gid}", status_code=status.HTTP_204_NO_CONTENT)

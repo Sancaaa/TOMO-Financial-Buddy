@@ -201,7 +201,7 @@ export function Dashboard() {
               <p className="muted mt-2">
                 Atur budget supaya kamu tahu berapa sisa aman untuk dibelanjakan tiap hari.
               </p>
-              <button className="btn btn-primary mt-3 self-start" onClick={() => navigate("/rencana")}>
+              <button className="btn btn-primary mt-3 self-start" onClick={() => navigate("/rencana/budget")}>
                 Atur budget
               </button>
             </div>
@@ -236,7 +236,7 @@ export function Dashboard() {
             {goalList.length === 0 ? (
               <div className="empty-state">
                 <p className="muted">Belum ada target. Mulai dari yang kecil, misalnya dana darurat atau liburan.</p>
-                <button className="btn btn-sm" onClick={() => navigate("/rencana")}>
+                <button className="btn btn-sm" onClick={() => navigate("/rencana/target")}>
                   Buat target
                 </button>
               </div>
@@ -257,7 +257,7 @@ export function Dashboard() {
                 ))}
               </div>
             )}
-            {goalList.length > MAX_GOALS && <Link className="card-more" to="/rencana">Lihat semua</Link>}
+            {goalList.length > MAX_GOALS && <Link className="card-more" to="/rencana/target">Lihat semua</Link>}
           </div>
         </div>
       )}

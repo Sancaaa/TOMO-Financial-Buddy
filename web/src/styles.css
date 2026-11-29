@@ -871,3 +871,108 @@ a.acc-card:hover { box-shadow: var(--shadow-2); }
 .arsip[open] summary, .pola[open] summary { margin-bottom: var(--s-3); }
 .pola .card-grid { margin-top: var(--s-2); }
 .tx.static a.body { color: inherit; text-decoration: none; }
+
+/* --- Rencana (M18) --- */
+
+/* tabs under the page title (pages.md 8.6): each one is a link, so Back and reload keep the tab */
+/* the base line is an inset shadow, not a border: a tab pulled 1px over a border made the
+   scroll box overflow vertically and showed a scroll arrow */
+.tabs { display: flex; gap: var(--s-1); box-shadow: inset 0 -1px 0 var(--border); overflow-x: auto; overflow-y: hidden; }
+.tab {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s-4); white-space: nowrap;
+  color: var(--text-2); font-weight: 500; text-decoration: none; border-bottom: 2px solid transparent;
+}
+.tab:hover { background: var(--surface-sunken); border-radius: var(--r-sm) var(--r-sm) 0 0; }
+.tab.active { color: var(--tomato-700); border-bottom-color: var(--tomato-600); font-weight: 600; }
+
+/* the actions of a tab, a row of its own under the tabs; sticky so they stay in reach (pages.md 8.6) */
+.toolbar {
+  position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3);
+  padding: var(--s-2) 0; background: var(--bg);
+}
+.toolbar .periodnav-range { padding: 0 var(--s-2); }
+.seg.seg-sm { display: inline-flex; }
+.seg-sm button { min-height: 36px; padding: 0 var(--s-3); font-size: 14px; white-space: nowrap; }
+
+.pill.pill-quiet { background: var(--surface-sunken); color: var(--text-2); }
+.pill.pill-over { background: var(--tomato-100); color: var(--tomato-700); }
+.over-text { color: var(--danger); }
+.inc { color: var(--income); }
+
+/* the workspace table: wider than the plain data table, nine columns */
+.dtable.plantable { min-width: 1060px; }
+.dtable th.wrap { white-space: normal; min-width: 120px; max-width: 150px; }
+.dtable tbody tr.static { cursor: default; }
+.dtable .cell-main { font-weight: 500; }
+.dtable .cell-sub { display: block; font-weight: 400; }
+.dtable .cell-edit { min-width: 150px; }
+.dtable .cell-edit .cell-input { max-width: 140px; margin-left: auto; display: block; }
+.dtable .cell-edit .cell-sub { text-align: right; }
+.dtable .cell-actions { display: flex; gap: var(--s-2); align-items: center; height: 44px; }
+.dtable .cell-actions .btn { min-height: 32px; }
+.dtable tr.rowfoot td { background: var(--surface-sunken); }
+.dtable tr.rowsub td { background: var(--surface); }
+.dtable tr.rowtotal td { font-weight: 600; border-top: 1px solid var(--border-strong); }
+.linkbtn { border: none; background: none; padding: 0; font: inherit; font-weight: 500; color: var(--tomato-700); cursor: pointer; text-align: left; }
+.linkbtn:hover { text-decoration: underline; }
+
+/* an on / off switch (the rollover of a row, pages.md 6.1) */
+.switch { position: relative; display: inline-block; width: 40px; height: 24px; flex: none; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.switch-track { position: absolute; inset: 0; border-radius: var(--r-pill); background: var(--border-strong); transition: background var(--dur-fast) var(--ease); }
+.switch-track::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--surface); box-shadow: var(--shadow-1); transition: transform var(--dur-fast) var(--ease);
+}
+.switch input:checked + .switch-track { background: var(--leaf-700); }
+.switch input:checked + .switch-track::after { transform: translateX(16px); }
+.switch input:focus-visible + .switch-track { outline: 2px solid var(--tomato-500); outline-offset: 2px; }
+
+.cyclecard { gap: var(--s-2); display: flex; flex-direction: column; }
+.cyclecard .field { max-width: 360px; }
+
+/* Tagihan: the next days as a list grouped by date */
+.billcal { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 360px; overflow-y: auto; }
+.billday { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--s-3); padding: var(--s-2) 0; border-bottom: 1px solid var(--border); }
+.billday:last-child { border-bottom: none; }
+.billday-date { font-size: 14px; font-weight: 500; color: var(--text-2); }
+.billday-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+.billitem { display: flex; justify-content: space-between; gap: var(--s-3); font-size: 14px; line-height: 20px; }
+.billitem-name { min-width: 0; overflow-wrap: anywhere; }
+
+/* Target & dana sisihan */
+.goalgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--s-4); }
+.goalcard { display: flex; flex-direction: column; gap: var(--s-3); }
+.goalcard-head { display: flex; align-items: center; gap: var(--s-3); }
+.goalcard-head .goal-emoji { font-size: 24px; line-height: 1; }
+.goalcard-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.goalcard-title h3 { font-size: 16px; line-height: 22px; font-weight: 600; overflow-wrap: anywhere; }
+.goalcard-body { display: flex; align-items: center; gap: var(--s-4); }
+.goalcard-nums { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.goalcard-reserve { min-height: 36px; }
+.goalcard-actions { margin-top: auto; }
+.goalring { position: relative; display: inline-flex; flex: none; }
+.goalring-in { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: var(--text); }
+.deplist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.deplist li { display: grid; grid-template-columns: 64px 1fr auto; gap: var(--s-3); padding: var(--s-2) 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+
+/* Perkiraan: the sentence that matters, and the chart */
+.forecast-line { font-family: var(--ff-display); font-size: 22px; line-height: 28px; font-weight: 600; color: var(--text); }
+.forecast-line.bad { color: var(--danger); } /* a real status: the saldo is forecast below zero (pages.md 8.3) */
+.fchart svg { display: block; max-width: 100%; height: auto; touch-action: pan-y; }
+.fchart-read { min-height: 18px; }
+
+/* Tutup buku */
+.closehero { display: flex; align-items: center; gap: var(--s-5); }
+
+/* Rencana ringan (phones and tablets) */
+.wide-note { font-size: 13px; line-height: 18px; color: var(--text-3); }
+.limitrow {
+  display: flex; flex-direction: column; gap: 2px; min-height: 44px; text-align: left; padding: var(--s-2) 0;
+  border: none; background: none; font: inherit; color: inherit; cursor: pointer;
+}
+.limitrow .nm { font-size: 14px; font-weight: 500; }
+.goalrows { display: flex; flex-direction: column; gap: var(--s-3); }
+.goalrow { display: flex; align-items: center; gap: var(--s-3); }
+.goalrow-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.goalrow-body .nm { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import PeriodQuery, get_current_user
@@ -12,7 +12,11 @@ from app.schemas.budget import (
     CategoryBudgetOut,
     CycleOut,
     CycleSet,
+    ExpectedIncomeSet,
+    FillIn,
+    FillOut,
     SafeToSpendOut,
+    WorkspaceOut,
 )
 from app.services.alerts import preview_budget_alerts
 from app.services.budget import (
@@ -22,6 +26,7 @@ from app.services.budget import (
     set_cycle_start_day,
 )
 from app.services.period import period_bounds
+from app.services.planning import fill_budgets, set_expected_income, workspace
 
 router = APIRouter(
     prefix="/budgets", tags=["budgets"], dependencies=[Depends(get_current_user)]
@@ -42,6 +47,7 @@ def _to_overview_out(ov) -> BudgetOverviewOut:
         exhaust_day=ov.exhaust_day,
         unbudgeted_spent=ov.unbudgeted_spent,
         reserved_recurring=ov.reserved_recurring,
+        reserved_goals=ov.reserved_goals,
         avg_daily_spend=ov.avg_daily_spend,
         projected_month_total=ov.projected_month_total,
         categories=[CategoryBudgetOut(**vars(c)) for c in ov.categories],
@@ -72,6 +78,7 @@ def get_safe_to_spend(
         days_left=ov.days_left,
         exhaust_day=ov.exhaust_day,
         reserved_recurring=ov.reserved_recurring,
+        reserved_goals=ov.reserved_goals,
         projected_month_total=ov.projected_month_total,
     )
 
@@ -116,3 +123,38 @@ def put_cycle(
     user: User = Depends(get_current_user),
 ) -> None:
     set_cycle_start_day(db, user.id, payload.cycle_start_day)
+
+
+@router.get("/workspace", response_model=WorkspaceOut)
+def get_workspace(
+    period: PeriodQuery = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """The plan table (pages.md 6.1). Any period may be read; the web offers this or next."""
+    return workspace(db, user, period)
+
+
+@router.put("/expected-income", status_code=status.HTTP_204_NO_CONTENT)
+def put_expected_income(
+    payload: ExpectedIncomeSet,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> None:
+    set_expected_income(db, user, payload.amount, payload.period)
+
+
+@router.post("/fill", response_model=FillOut)
+def post_fill(
+    payload: FillIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> FillOut:
+    """"Isi dari rata-rata" / "Salin dari periode lalu"; all or nothing."""
+    try:
+        count = fill_budgets(
+            db, user, payload.period, payload.source, payload.scope, payload.category_ids
+        )
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc))
+    return FillOut(count=count, period=payload.period)

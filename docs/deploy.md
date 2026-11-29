@@ -32,8 +32,14 @@ $env:DATABASE_URL = "sqlite:///./backend/dev.db"; $env:RECEIPTS_DIR = "backend/r
 
 Open `http://127.0.0.1:8737` and log in with `INITIAL_USERNAME` /
 `INITIAL_PASSWORD` from `.env` (the first start creates that user, default
-categories and a "Cash" account). Leave `SCHEDULER_ENABLED`
-false unless you want digests sent to Telegram.
+categories and a "Cash" account; only on an empty database, so after a password
+change the `.env` values no longer log in, gap O13). Leave `SCHEDULER_ENABLED`
+false unless you want digests sent to Telegram. Every start applies the new
+`backend/migrations/*.sql` files (0005–0008 came with M16–M18) to `dev.db`.
+
+**After a new `npm run build` the browser may still show the old app**: the PWA's
+service worker serves its cached copy first. Reload twice, or in DevTools →
+Application → Service workers press "Unregister" and reload.
 
 First-time Python setup, if `backend\.venv` does not exist:
 
@@ -51,8 +57,8 @@ cd web; npm run dev
 
 Vite serves `http://localhost:5173` and proxies API paths to
 `VITE_API_TARGET` (default `http://localhost:8737`). **Known gap O4:** the proxy
-list lacks `/budgets`, `/goals`, `/recurring`, `/export`, `/admin`, so those
-screens fail in this mode; use option A for them.
+list lacks `/budgets`, `/goals`, `/recurring`, `/plan`, `/export`, `/admin`, so
+those screens (Rencana among them) fail in this mode; use option A for them.
 
 ### Option C — the production stack with Docker Compose
 
@@ -93,6 +99,10 @@ cd backend; .venv\Scripts\python -m pytest -q
 ```powershell
 cd web; npm run test; npm run typecheck
 ```
+
+`tests/test_quick_preview.py::test_preview_matches_what_quick_add_saves` fails
+when run before 07:00 WIB (gap O14); every other test must pass. Run one pytest
+at a time: the tests share `backend/tests/_test.db` (gap O11).
 
 ## How production ran (until it went down)
 

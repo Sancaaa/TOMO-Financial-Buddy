@@ -1362,3 +1362,41 @@ Analitik; building it once in M19 avoids two versions *(inferred)*.
 **Consequence.** A transfer with an empty side now means either an adjustment or
 a row of an account deleted before M17; `source` tells them apart. The web shows
 adjustment rows as "Penyesuaian saldo", not as a transfer between two accounts.
+
+### D-49 — M18: the usual built once, "fixed" = recurring rows, plan numbers on the server · accepted · 2026-11-30
+
+**What.**
+- **The usual** (pages.md 5.1) lives in one module, `services/usual.py`: the
+  average of the last 3 complete periods before the given one, skipping periods
+  before the user's first row, rounded down, with the number of periods used. The
+  budget workspace, expected income, the forecast and the emergency fund use it;
+  M19 reuses it for comparisons.
+- **"Fixed" spending** = rows created from recurring items (`source = "recurring"`);
+  every other expense is flexible. There is no "tetap" switch per category.
+- **Expected income** is a default plus per-period overrides in
+  `users.settings`; unset, it is the usual income. "Belum dialokasikan" =
+  expected income − total plan − the goals' need for the period, computed by the
+  server.
+- "Isi dari rata-rata" and "Salin dari periode lalu" are one server call
+  (`POST /budgets/fill`), all or nothing, writing defaults ("seterusnya") or
+  overrides ("hanya periode ini") through the existing `set_budget` (D-15).
+- The period close is a view (`GET /plan/close`): nothing is stored or locked.
+
+**Why.** The owner answered D7 on 2026-11-30: recurring rows only *(confirmed)*.
+The workspace, the forecast and the analysis of M19 all need the same average; two
+versions would disagree *(inferred)*. Filling and copying on the server keeps the
+web free of money maths and makes "fill all" one change that either happens or
+not *(confirmed rule, CLAUDE.md)*.
+
+**Rejected.**
+- Building the usual in M19 as D-48 planned: the workspace column and the forecast
+  of M18 need it now.
+- A per-category "tetap" switch (D7 option B): a new column and setting for a
+  distinction the recurring items already make.
+- Filling the plan from the browser with one `PUT /budgets` per category: many
+  requests, half-done on an error, and the average computed where it should not be.
+
+**Consequence.** Spending the owner pays by hand every month (rent paid manually,
+for example) counts as flexible in the forecast unless it is set up as a recurring
+item. D-48's "the usual waits for M19" no longer holds; the Akun cards still get
+"change against the usual" in M19.

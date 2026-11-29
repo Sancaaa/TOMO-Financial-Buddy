@@ -16,6 +16,7 @@ from app.core.clock import now_local
 from app.models import Budget, Category, RecurringTx, Transaction, User
 from app.services.money import percent
 from app.services.period import current_period, cycle_length, period_bounds, prev_period
+from app.services.recurring import occurrences
 
 
 @dataclass
@@ -44,6 +45,7 @@ class BudgetOverview:
     exhaust_day: int | None
     unbudgeted_spent: int = 0  # belanja di kategori tanpa budget
     reserved_recurring: int = 0  # tagihan rutin belum jatuh tempo bln ini
+    reserved_goals: int = 0  # setoran target / dana sisihan periode ini yang belum disetor
     avg_daily_spend: int | None = None  # rata-rata belanja/hari, dibulatkan ke bawah
     projected_month_total: int | None = None  # proyeksi total akhir bulan, dibulatkan ke bawah
     categories: list[CategoryBudget] = field(default_factory=list)
@@ -139,11 +141,11 @@ def _pending_recurring_expense(
             RecurringTx.user_id == user_id,
             RecurringTx.active.is_(True),
             RecurringTx.type == "expense",
-            RecurringTx.next_run >= today,
             RecurringTx.next_run <= period_end,
         )
     ).all()
-    return sum(r.amount for r in rows)
+    # a weekly bill counts every time it falls in the rest of the period
+    return sum(r.amount * len(occurrences(r, today, period_end)) for r in rows)
 
 
 def effective_budget(
@@ -176,6 +178,42 @@ def effective_budget(
     return default.amount if default is not None else None
 
 
+def plan_for_category(
+    db: Session,
+    cat: Category,
+    period: str,
+    user_id: int,
+    prev_spent: dict[int | None, int],
+) -> tuple[int | None, str, int]:
+    """(plan, source, rollover part) of an expense category for a period.
+
+    plan = the effective budget (override, else default) plus last period's positive
+    leftover when the category rolls over. `source` is "override" | "default" | "none"
+    and describes the base amount only. `prev_spent` is `_spent_by_category` of the
+    previous period, passed in so a caller looping over categories queries it once.
+    The overview and the plan workspace both call this: one definition of "the plan".
+    """
+    base = effective_budget(db, cat.id, period, user_id, cat)
+    if base is None:
+        return None, "none", 0
+    has_override = db.scalar(
+        select(Budget.id).where(
+            Budget.user_id == user_id,
+            Budget.category_id == cat.id,
+            Budget.period == period,
+        )
+    )
+    source = "override" if has_override is not None else "default"
+    rolled = 0
+    if cat.budget_rollover:
+        prev_budget = effective_budget(db, cat.id, prev_period(period), user_id, cat)
+        if prev_budget:
+            leftover = prev_budget - prev_spent.get(cat.id, 0)
+            if leftover > 0:
+                rolled = leftover
+    return base + rolled, source, rolled
+
+
 def overview(db: Session, user_id: int, period: str | None = None) -> BudgetOverview:
     period, day = resolve_period(db, user_id, period)
     start, end = period_bounds(period, day)
@@ -193,7 +231,6 @@ def overview(db: Session, user_id: int, period: str | None = None) -> BudgetOver
     all_spent = sum(spent_by_cat.values())
 
     previous = prev_period(period)
-    _prev_spent: dict[int | None, int] | None = None
 
     categories: list[CategoryBudget] = []
     sum_cat_budget = 0
@@ -203,17 +240,14 @@ def overview(db: Session, user_id: int, period: str | None = None) -> BudgetOver
             Category.user_id == user_id, Category.type == "expense"
         ).order_by(Category.name)
     ).all()
+    # one query for last period's spending, and only when some category rolls over
+    prev_spent = (
+        _spent_by_category(db, previous, user_id, day)
+        if any(c.budget_rollover for c in expense_cats)
+        else {}
+    )
     for cat in expense_cats:
-        budget = effective_budget(db, cat.id, period, user_id, cat)
-        # rollover: tambahkan sisa positif budget bulan lalu
-        if budget is not None and cat.budget_rollover:
-            if _prev_spent is None:
-                _prev_spent = _spent_by_category(db, previous, user_id, day)
-            prev_budget = effective_budget(db, cat.id, previous, user_id, cat)
-            if prev_budget:
-                leftover = prev_budget - _prev_spent.get(cat.id, 0)
-                if leftover > 0:
-                    budget = budget + leftover
+        budget, _source, _rolled = plan_for_category(db, cat, period, user_id, prev_spent)
         spent = spent_by_cat.get(cat.id, 0)
         if budget is None and spent == 0:
             continue
@@ -260,12 +294,17 @@ def overview(db: Session, user_id: int, period: str | None = None) -> BudgetOver
 
     # Sisihkan tagihan rutin yang belum jatuh tempo dari "sisa aman" agar jujur.
     reserved_recurring = 0
+    reserved_goals = 0
     safe_to_spend = None
     if total_budget is not None and days_left > 0:
         reserved_recurring = _pending_recurring_expense(
             db, user_id, now.date(), end.date()
         )
-        remaining_after = total_budget - total_spent - reserved_recurring
+        # imported here: services/goals -> usual -> this module would be a cycle at import time
+        from app.services.goals import reserved_goals as _reserved_goals
+
+        reserved_goals = _reserved_goals(db, user_id, period, day)
+        remaining_after = total_budget - total_spent - reserved_recurring - reserved_goals
         # rounded down: never promise more per day than there is
         safe_to_spend = max(remaining_after, 0) // days_left
 
@@ -299,20 +338,24 @@ def overview(db: Session, user_id: int, period: str | None = None) -> BudgetOver
         exhaust_day=exhaust_day,
         unbudgeted_spent=unbudgeted_spent,
         reserved_recurring=reserved_recurring,
+        reserved_goals=reserved_goals,
         avg_daily_spend=avg_daily_spend,
         projected_month_total=projected_month_total,
         categories=categories,
     )
 
 
-def set_budget(
+def apply_budget(
     db: Session,
     category_id: int | None,
     amount: int | None,
     user_id: int,
     period: str | None = None,
 ) -> None:
-    """Set/hapus budget (dibatasi ke `user_id`).
+    """Set/hapus budget (dibatasi ke `user_id`), TANPA commit: the caller commits.
+
+    A bulk caller (the plan "fill" action) writes many rows and commits once, so it
+    is all or nothing.
 
     category_id None + period None  → budget TOTAL default (tabel budgets).
     category_id set  + period None  → set Category.monthly_budget (default per-kategori).
@@ -323,7 +366,6 @@ def set_budget(
         cat = db.get(Category, category_id)
         if cat is not None and cat.user_id == user_id:
             cat.monthly_budget = amount
-        db.commit()
         return
 
     existing = db.scalar(
@@ -340,4 +382,15 @@ def set_budget(
         existing.amount = amount
     else:
         db.add(Budget(user_id=user_id, category_id=category_id, period=period, amount=amount))
+
+
+def set_budget(
+    db: Session,
+    category_id: int | None,
+    amount: int | None,
+    user_id: int,
+    period: str | None = None,
+) -> None:
+    """apply_budget + commit (one cell edited)."""
+    apply_budget(db, category_id, amount, user_id, period)
     db.commit()

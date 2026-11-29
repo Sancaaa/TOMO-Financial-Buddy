@@ -41,33 +41,34 @@ version of the desktop pages, never different numbers (decision D-44).
 
 ## Features
 
-What is **built today**. The web is one responsive app, so "Web" means phone
-and desktop alike for now.
+What is **built today** (M15–M18 are written and wait for the owner's check,
+see the [roadmap](docs/roadmap.md)). "Web" means phone and desktop; where they
+differ, the phone gets a lighter page (D-44).
 
 | Feature | Where | What it does |
 |---|---|---|
-| Quick-add | Bot, web | `makan 15k`, `kemarin gojek 24rb`, `dapet 50k dari nyokap` → a categorised transaction |
+| Quick-add | Bot, web | `makan 15k`, `kemarin gojek 24rb`, `dapet 50k dari nyokap` → a categorised transaction, on your default account or the one picked in the account chip |
+| Catat banyak | Desktop | Paste many lines, check them in a table, save all at once |
 | Learning categories | Bot, web | Correct a category once and similar entries follow |
-| Receipt OCR | Bot, web | Photo of a receipt or e-wallet screenshot → transaction (bot) or draft (web) |
-| Budgets | Bot, web | Per category and total, monthly overrides, rollover, custom cycle start day |
-| Safe-to-spend | Bot, web | "Aman jajan Rp38.000/hari" — what is left per day after upcoming bills |
+| Receipt OCR | Bot, web | Photo of a receipt or e-wallet screenshot → transaction (bot) or draft (web); the photo stays with the row |
+| Riwayat | Web | Filters for several categories and accounts, date range, amount, source; totals in / out for the filter; on desktop a table with a detail panel, change history and changing many rows at once with undo |
+| Accounts | Web | Cash, bank, e-wallet; transfers; archive instead of delete; visible balance adjustments; per-account charts (share of spending, 6-period trend, saldo line, weekday and day-of-cycle patterns, small expenses) |
+| Budgets | Bot, web | Per category and total, overrides for one period, rollover, custom cycle start day |
+| Rencana | Desktop (light page on the phone) | Budget workspace with the usual (average of 3 periods), "isi dari rata-rata", expected income and what is not yet allocated; bills weekly / monthly / yearly and installments; goals and sinking funds with the need per period and an estimated date; a 90-day saldo forecast; the emergency fund; the period close |
+| Safe-to-spend | Bot, web | "Aman jajan Rp38.000/hari" — what is left per day after upcoming bills and the sinking funds you chose to hold back |
 | Alerts and digests | Bot | Yesterday's recap every morning, 80% / 100% budget alerts, weekly insight, period review |
 | Analytics | Web | Category donut, trend, month comparison with the driving category, calendar heatmap, top merchants |
-| Accounts | Web | Cash, bank, e-wallet; transfers between them; net worth |
-| Recurring | Web | Rent and subscriptions recorded on their day every month |
-| Saving goals | Web | Targets with progress, optionally moving real money to a savings account |
-| Export | Web | CSV of transactions |
+| Export | Web | CSV of the transactions in the current Riwayat filter |
 | Family accounts | Web | Each person has their own data; an admin manages users |
 
-**Planned, not built** (proposal in [pages](docs/pages.md), not scheduled):
+**Planned, not built** (proposal in [pages](docs/pages.md); M19 and M20 in the
+[roadmap](docs/roadmap.md) order):
 
 | Feature | Where | What it will do |
 |---|---|---|
-| Accounts page | Mobile, desktop | Charts of where the money goes per account, and each account's pattern |
 | Insight | Mobile | A few plain sentences: what is above usual, what is unusual, what is due |
 | Analysis workspace | Desktop | Compare with the usual, savings rate, net worth over time, category × period table, fixed vs flexible, patterns, a yearly view |
-| Planning workspace | Desktop | Budget table filled from your averages, expected income, installments, sinking funds (Lebaran, school fees), a 90-day saldo forecast, period close |
-| History table | Desktop | Many filters, totals, change many rows at once, paste many entries at once |
+| Notifications | Web | A bell for budget alerts, installments, goals and the end of a period |
 
 Status of every requirement: [requirements](docs/requirements.md). What is
 built, active and next: [roadmap](docs/roadmap.md).
