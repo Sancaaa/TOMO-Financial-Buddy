@@ -23,6 +23,7 @@ from app.services.budget import (
     resolve_period,
 )
 from app.services.goals import plan_rows
+from app.services.insights import build_insights
 from app.services.money import month_label
 from app.services.period import current_period, period_bounds, prev_period
 from app.services.usual import (
@@ -276,4 +277,6 @@ def period_close(db: Session, user: User, period: str | None) -> dict:
         # the saved amount of that time is not stored); `deposited` is the net deposits
         # recorded inside this period.
         "goals": plan_rows(db, user.id, day, period, as_of=current_period(day)),
+        # Up to three highlights from the shared insight service (pages.md 5.6, 6.7).
+        "highlights": build_insights(db, user.id, month=period, limit=3)["items"],
     }

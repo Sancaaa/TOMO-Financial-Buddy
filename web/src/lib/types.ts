@@ -70,6 +70,8 @@ export interface AccountOverviewItem {
   burn_per_day: number;
   net_burn_per_day: number;
   days_left: number | null;
+  usual_expense: number | null;
+  usual_delta_pct: number | null;
   trend: AccountTrendEntry[];
   saldo: number[]; // end-of-day balance per day of the cycle so far
 }
@@ -85,6 +87,7 @@ export interface AccountsOverview {
   total_out: number;
   net: number;
   periods_with_data: number;
+  usual_periods: number;
   accounts: AccountOverviewItem[]; // sorted by spending, most first
   unassigned: { income: number; expense: number } | null;
 }
@@ -209,6 +212,19 @@ export interface BatchPreviewItem extends QuickPreview {
   line: string;
 }
 
+export type CompareMode = "prev" | "avg3" | "avg6" | "last_year";
+export type TrendGranularity = "day" | "week" | "month" | "year";
+export type InsightKind = "warning" | "unusual" | "rising" | "bill" | "good";
+
+export interface CategorySlice {
+  category_id: number | null;
+  name: string;
+  total: number;
+  share_pct: number;
+  baseline: number | null;
+  delta_pct: number | null;
+}
+
 // `start` / `end` (YYYY-MM-DD, local) are the first and last day of the cycle behind a
 // period label `month` (D-32). The web prints them; it never works them out.
 export interface Summary {
@@ -217,12 +233,36 @@ export interface Summary {
   end: string;
   total_expense: number;
   total_income: number;
+  net: number;
+  savings_rate: number | null;
   count: number;
-  per_category: { name: string; total: number }[];
+  fixed_expense: number;
+  flexible_expense: number;
+  fixed_pct: number;
+  flexible_pct: number;
+  compare_mode: CompareMode;
+  baseline_periods: number;
+  same_day_cutoff: number | null;
+  baseline_expense: number | null;
+  baseline_income: number | null;
+  baseline_net: number | null;
+  baseline_savings_rate: number | null;
+  expense_delta_pct: number | null;
+  income_delta_pct: number | null;
+  per_category: CategorySlice[];
+}
+
+export interface TrendPoint {
+  month: string;
+  label: string;
+  start: string;
+  end: string;
+  expense: number;
+  income: number;
 }
 
 export interface Trend {
-  points: { month: string; start: string; end: string; expense: number; income: number }[];
+  points: TrendPoint[];
 }
 
 export interface Comparison {
@@ -240,12 +280,123 @@ export interface Comparison {
   driver_delta: number | null;
 }
 
+export interface HeatmapDay {
+  date: string;
+  total: number;
+  level: 0 | 1 | 2 | 3 | 4;
+}
+
 export interface Heatmap {
   month: string;
   start: string;
   end: string;
   first_weekday: number; // 0=Senin .. 6=Minggu, of `start`
-  days: { date: string; total: number }[]; // every day of the cycle, in order
+  reference_daily: number;
+  reference_source: "budget" | "usual" | "none";
+  thresholds: [number, number, number];
+  days: HeatmapDay[]; // every day of the cycle, in order
+}
+
+export interface CategoryMatrix {
+  periods: { month: string; label: string; start: string; end: string }[];
+  periods_with_data: number;
+  thresholds: [number, number, number];
+  rows: {
+    category_id: number | null;
+    name: string;
+    total: number;
+    cells: { month: string; amount: number; level: 0 | 1 | 2 | 3 | 4 }[];
+  }[];
+  totals: { month: string; total: number }[];
+}
+
+export interface CashflowPoint {
+  month: string;
+  label: string;
+  start: string;
+  end: string;
+  income: number;
+  expense: number;
+  net: number;
+  savings_rate: number | null;
+  net_worth: number;
+}
+
+export interface Cashflow {
+  periods_with_data: number;
+  points: CashflowPoint[];
+}
+
+export interface UnusualTx {
+  transaction_id: number;
+  occurred_at: string;
+  description: string | null;
+  category_id: number;
+  category_name: string;
+  account_name: string | null;
+  amount: number;
+  category_median: number;
+  ratio_tenths: number;
+}
+
+export interface RisingCategory {
+  category_id: number;
+  name: string;
+  spent: number;
+  usual: number;
+  delta: number;
+  pct: number;
+}
+
+export interface Patterns {
+  month: string;
+  start: string;
+  end: string;
+  weekday: number[];
+  cycle_day: number[];
+  small: { threshold: number; count: number; expense: number; share_pct: number; total_count: number };
+  unusual: UnusualTx[];
+  unusual_periods_used: number;
+  rising_categories: RisingCategory[];
+  new_subscriptions: { id: number; description: string | null; amount: number; frequency: string }[];
+  active_subscriptions_count: number;
+}
+
+export interface YearReport {
+  year: number;
+  start: string;
+  end: string;
+  periods_with_data: number;
+  total_income: number;
+  total_expense: number;
+  net: number;
+  savings_rate: number | null;
+  busiest_period: { month: string; label: string; expense: number } | null;
+  months: {
+    month: string;
+    label: string;
+    start: string;
+    end: string;
+    income: number;
+    expense: number;
+    net: number;
+    season_note: string | null;
+  }[];
+  per_category: { category_id: number | null; name: string; total: number; share_pct: number }[];
+}
+
+export interface InsightItem {
+  kind: InsightKind;
+  text: string;
+  highlight: string;
+  target: string;
+  icon: string;
+}
+
+export interface Insights {
+  period: string;
+  periods_used: number;
+  items: InsightItem[];
 }
 
 export interface MerchantStat {
@@ -409,6 +560,7 @@ export interface PeriodClose {
   rows: { category_id: number; name: string; plan: number | null; actual: number; diff: number | null }[]; // null: no plan
   unbudgeted_actual: number;
   goals: PlanGoal[];
+  highlights: InsightItem[];
 }
 
 export interface ForecastEvent {

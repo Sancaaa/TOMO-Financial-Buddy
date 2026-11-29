@@ -617,8 +617,7 @@ it starts; D-44 records the device split now.
 ### 10.2 Still open
 
 - ~~**D1**~~ *Answered 2026-11-29: the text layout and hierarchy (8.1), built in M15 (D-46).*
-- **D6** The thresholds for "unusual" and "rising" (5.5): 3× median and Rp100 rb; 30% and
-  Rp100 rb.
+- ~~**D6**~~ *Answered 2026-11-30: default thresholds accepted — unusual ≥ 3× median and Rp100 rb; rising ≥ +30% and Rp100 rb (D-50).*
 - ~~**D7**~~ *Answered 2026-11-30: "fixed" spending = recurring rows only (5.4); no per-category switch.*
 
 ## 11. Milestones — "online first" (D3, agreed 2026-11-29)
@@ -630,10 +629,10 @@ the M13 UI; the pages that need the most data come last, when the data exists. E
 milestone ends in something that runs end to end; the "Done when" lines are rough and are
 sharpened when the milestone becomes active in [roadmap.md](roadmap.md).
 
-**Status (2026-11-30).** M14 is paused (code written, the server steps open); M15–M18 are
-written and wait for the owner's check; M19 and M20 are next. Where the build differs
+**Status (2026-11-30).** M14 is paused (code written, the server steps open); M15–M19 are
+written and wait for the owner's check; M20 is next. Where the build differs
 from this proposal, the decision says so: D-46 (M15), D-47 (M16), D-48 (M17: adjustment
-as a transfer, archive), D-49 (M18: the usual built here, D7).
+as a transfer, archive), D-49 (M18: the usual built here, D7), D-50 (M19: same-day cutoff, D6, shared insights).
 
 **Components arrive with their first page**, not in a milestone of their own (YAGNI, rule of
 three): the data table with Riwayat, tabs and the toolbar with Rencana, the matrix and range

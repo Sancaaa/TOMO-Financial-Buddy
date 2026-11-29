@@ -7,6 +7,7 @@ import { PageHead } from "../components/PageHead";
 import { Tomato } from "../components/Tomato";
 import { useToast } from "../components/Toast";
 import { accountLink, accountSlots, accountTypeLabel, daysLeftText } from "../lib/accounts";
+import { deltaText } from "../lib/analytics";
 import { useAuth } from "../lib/auth";
 import { monthShort, rupiah, rupiahSigned } from "../lib/format";
 import { usePeriod } from "../lib/period";
@@ -153,7 +154,7 @@ function Desktop({ o, params }: { o: AccountsOverview; params: URLSearchParams }
         </div>
       )}
       {o.accounts.map((a) => (
-        <AccountCard key={a.id} a={a} slot={slots.get(a.id) ?? 1} to={accountLink(a.id, params)} />
+        <AccountCard key={a.id} a={a} usualPeriods={o.usual_periods} slot={slots.get(a.id) ?? 1} to={accountLink(a.id, params)} />
       ))}
     </div>
   );
@@ -180,9 +181,10 @@ function StackedCard({ o, slots }: { o: AccountsOverview; slots: Map<number, num
   return <StackedBars periods={periods} slots={slots} legend={legend} />;
 }
 
-function AccountCard({ a, slot, to }: { a: AccountOverviewItem; slot: number; to: string }) {
+function AccountCard({ a, usualPeriods, slot, to }: { a: AccountOverviewItem; usualPeriods: number; slot: number; to: string }) {
   const { user } = useAuth();
   const left = daysLeftText(a.days_left);
+  const usualDelta = deltaText(a.usual_delta_pct, "avg3", usualPeriods);
   return (
     <Link className="card card-m acc-card" to={to}>
       <div className="between">
@@ -212,6 +214,7 @@ function AccountCard({ a, slot, to }: { a: AccountOverviewItem; slot: number; to
       </div>
       <div className="stat">
         <span className="stat-caption">Rata-rata keluar {rupiah(a.burn_per_day)} per hari</span>
+        {usualDelta && <span className="stat-caption">{usualDelta}</span>}
         {left && <span className="stat-caption">{left}</span>}
       </div>
     </Link>

@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from app.services.budget import overview
+from app.services.insights import build_insights
 from app.services.money import month_label, percent, rupiah
 from app.services.summary import period_summary
 
@@ -51,6 +52,13 @@ def build_weekly_insight(db: Session, now: datetime, user_id: int) -> str:
         lines.append("")
         for ct in cur.per_category[:3]:
             lines.append(f"• {ct.name}: {rupiah(ct.total)}")
+    # Append shared insight sentences so the bot and the web never disagree (pages.md 5.6).
+    ins = build_insights(db, user_id, limit=3)["items"]
+    if ins:
+        lines.append("")
+        lines.append("<b>Sorotan periode ini</b>")
+        for it in ins:
+            lines.append(f"• {it['text']}")
     return "\n".join(lines)
 
 

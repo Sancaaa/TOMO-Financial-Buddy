@@ -126,7 +126,15 @@ export interface TrendBar {
  * with no data is a thin "ghost" bar so the axis never has a hole, and every month has its label.
  * Text is 12px at the width the card gives it.
  */
-export function Bars({ data }: { data: TrendBar[] }) {
+export function Bars({
+  data,
+  onPick,
+  ariaLabel = "Tren bulanan",
+}: {
+  data: TrendBar[];
+  onPick?: (index: number) => void;
+  ariaLabel?: string;
+}) {
   const W = 320;
   const H = 168;
   const pad = 28;
@@ -136,10 +144,12 @@ export function Bars({ data }: { data: TrendBar[] }) {
   const barW = Math.min(14, slot / 3);
   const chartH = H - pad - 8;
   const base = 16 + chartH; // y of the baseline; the max label sits above
+  const labelEvery = n > 12 ? Math.ceil(n / 7) : 1;
 
   return (
-    <svg width="100%" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Tren bulanan">
+    <svg width="100%" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={ariaLabel}>
       <text x={0} y={11} className="chart-text" fill="var(--text-3)">{rupiahShort(max)}</text>
+      <line x1={0} x2={W} y1={16 + chartH / 2} y2={16 + chartH / 2} stroke="var(--border)" strokeDasharray="3 3" />
       <line x1={0} x2={W} y1={base} y2={base} stroke="var(--border)" />
       {data.map((d, i) => {
         const x = pad + i * slot + slot / 2;
@@ -147,7 +157,11 @@ export function Bars({ data }: { data: TrendBar[] }) {
         const eh = (d.expense / max) * chartH;
         const ih = (d.income / max) * chartH;
         return (
-          <g key={i}>
+          <g
+            key={i}
+            onClick={onPick ? () => onPick(i) : undefined}
+            style={onPick ? { cursor: "pointer" } : undefined}
+          >
             {empty ? (
               <rect x={x - barW} y={base - 4} width={barW * 2 + 2} height={4} rx={2} fill="var(--surface-sunken)">
                 <title>{`${d.label}: belum ada data`}</title>
@@ -162,9 +176,11 @@ export function Bars({ data }: { data: TrendBar[] }) {
                 </rect>
               </>
             )}
-            <text x={x} y={H - 4} textAnchor="middle" className="chart-text" fill="var(--text-3)">
-              {d.label}
-            </text>
+            {i % labelEvery === 0 && (
+              <text x={x} y={H - 4} textAnchor="middle" className="chart-text" fill="var(--text-3)">
+                {d.label}
+              </text>
+            )}
           </g>
         );
       })}

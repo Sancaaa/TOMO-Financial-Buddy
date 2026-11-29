@@ -75,6 +75,8 @@ class AccountOverview(BaseModel):
     burn_per_day: int
     net_burn_per_day: int
     days_left: int | None
+    usual_expense: int | None = None
+    usual_delta_pct: int | None = None
     trend: list[TrendEntry]
     saldo: list[int]
 
@@ -97,6 +99,7 @@ class OverviewOut(BaseModel):
     total_out: int
     net: int
     periods_with_data: int
+    usual_periods: int = 0
     accounts: list[AccountOverview]
     unassigned: Unassigned | None
 

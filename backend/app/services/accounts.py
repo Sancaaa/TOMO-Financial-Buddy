@@ -20,6 +20,7 @@ from app.services.budget import resolve_period
 from app.services.ledger import account_balance, account_balances
 from app.services.money import MAX_AMOUNT, month_label, percent
 from app.services.period import cycle_length, period_bounds, prev_period
+from app.services.usual import same_day_cutoff, usual_expense_by_account
 
 TREND_PERIODS = 6
 DEFAULT_SMALL = 25_000
@@ -230,6 +231,10 @@ def account_overview(db: Session, user: User, month: str | None) -> dict:
 
     labels, per_account, periods_with_data = _trend(db, user.id, period, day)
     lines = _saldo_lines(db, user.id, start, end, rows, [a.id for a in shown])
+    cutoff = same_day_cutoff(period, day)
+    usual_by_acc, usual_periods = usual_expense_by_account(
+        db, user.id, period, day, n=3, cutoff_days=cutoff
+    )
 
     cards = []
     for a in shown:
@@ -238,6 +243,12 @@ def account_overview(db: Session, user: User, month: str | None) -> dict:
         # only an account that spends more than it receives runs out, so the others
         # have no "habis dalam"
         net_burn = (exp - inc) // elapsed if exp > inc else 0
+        usual_exp = usual_by_acc.get(a.id, 0) if usual_periods > 0 else None
+        usual_delta = (
+            percent(exp - usual_exp, usual_exp)
+            if (usual_exp is not None and usual_exp > 0)
+            else None
+        )
         cards.append(
             {
                 "id": a.id,
@@ -252,6 +263,8 @@ def account_overview(db: Session, user: User, month: str | None) -> dict:
                 "burn_per_day": exp // elapsed,
                 "net_burn_per_day": net_burn,
                 "days_left": balance // net_burn if net_burn > 0 and balance > 0 else None,
+                "usual_expense": usual_exp,
+                "usual_delta_pct": usual_delta,
                 "trend": _trend_entries(labels, per_account[a.id]),
                 "saldo": lines[a.id],
             }
@@ -267,6 +280,7 @@ def account_overview(db: Session, user: User, month: str | None) -> dict:
         "total_out": total_out,
         "net": total_in - total_out,
         "periods_with_data": periods_with_data,
+        "usual_periods": usual_periods,
         "accounts": cards,
         "unassigned": {"income": un_in, "expense": un_out} if (un_in or un_out) else None,
     }

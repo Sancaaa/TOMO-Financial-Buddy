@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { CategoryChips } from "../components/CategoryChips";
 import { CategoryDonut } from "../components/Charts";
 import { HomePanel } from "../components/HomePanel";
+import { InsightList } from "../components/InsightList";
 import { useLayoutPanel } from "../components/Layout";
 import { PageHead } from "../components/PageHead";
 import { QuickAdd } from "../components/QuickAdd";
@@ -11,11 +12,12 @@ import { SummaryStrip } from "../components/SummaryStrip";
 import { Tomato } from "../components/Tomato";
 import { Icon } from "../components/Icon";
 import { BudgetBar } from "../components/BudgetBar";
+import { deltaText } from "../lib/analytics";
 import { totalBudgetView } from "../lib/budget";
 import { chartSlices } from "../lib/colors";
 import { rupiah, rupiahSigned } from "../lib/format";
 import { usePeriod } from "../lib/period";
-import { useBudgetAlerts, useBudgets, useCategories, useGoals, useNetWorth, useSummary } from "../lib/queries";
+import { useBudgetAlerts, useBudgets, useCategories, useGoals, useInsights, useNetWorth, useSummary } from "../lib/queries";
 import { useMediaQuery } from "../lib/useMediaQuery";
 
 // A card shows a summary and never grows with the data (pages.md 8.2); the rest is behind
@@ -34,6 +36,7 @@ export function Dashboard() {
   const summary = useSummary(month);
   const budgets = useBudgets(month);
   const alerts = useBudgetAlerts();
+  const insights = useInsights(month, 3);
   const goals = useGoals();
   const netWorth = useNetWorth();
   const { data: categories } = useCategories();
@@ -62,6 +65,13 @@ export function Dashboard() {
   const goalList = goals.data ?? [];
   const accountList = netWorth.data?.accounts ?? [];
   const alertList = alerts.data?.alerts ?? [];
+  const expDelta = summary.data
+    ? deltaText(summary.data.expense_delta_pct, "avg3", summary.data.baseline_periods, summary.data.same_day_cutoff)
+    : null;
+  const incDelta = summary.data
+    ? deltaText(summary.data.income_delta_pct, "avg3", summary.data.baseline_periods, summary.data.same_day_cutoff)
+    : null;
+  const insightItems = insights.data?.items ?? [];
 
   return (
     <>
@@ -96,7 +106,18 @@ export function Dashboard() {
       <QuickAdd preset={preset} />
 
       {mobile ? (
-        <CategoryChips items={summary.data?.per_category ?? []} onPick={drilldown} />
+        <>
+          <CategoryChips items={summary.data?.per_category ?? []} onPick={drilldown} />
+          {!firstRun && insights.data && (insightItems.length > 0 || insights.data.periods_used === 0) && (
+            <div className="card">
+              <div className="between mb-2">
+                <h2 className="card-title mb-0">Insight</h2>
+                <Link className="linkbtn" to={analyticsPath}>Semua</Link>
+              </div>
+              <InsightList items={insightItems} periodsUsed={insights.data.periods_used} compact />
+            </div>
+          )}
+        </>
       ) : (
         <div className="card-grid">
           {/* Saldo */}
@@ -120,10 +141,12 @@ export function Dashboard() {
                   <div className="stat">
                     <div className="stat-label">Pengeluaran</div>
                     <div className="stat-value row">{rupiah(summary.data?.total_expense ?? 0)}</div>
+                    {expDelta && <div className="stat-caption">{expDelta}</div>}
                   </div>
                   <div className="stat">
                     <div className="stat-label">Pemasukan</div>
                     <div className="stat-value row income">{rupiah(summary.data?.total_income ?? 0)}</div>
+                    {incDelta && <div className="stat-caption">{incDelta}</div>}
                   </div>
                 </div>
                 {accountList.length > 0 && (
@@ -259,6 +282,17 @@ export function Dashboard() {
             )}
             {goalList.length > MAX_GOALS && <Link className="card-more" to="/rencana/target">Lihat semua</Link>}
           </div>
+
+          {/* Insight strip (pages.md 3.2, 5.6): up to three shared insight sentences */}
+          {!firstRun && insights.data && (
+            <div className="card card-l">
+              <div className="between mb-2">
+                <h2 className="card-title mb-0">Insight periode ini</h2>
+                <Link className="linkbtn" to={analyticsPath}>Lihat semua di Analitik</Link>
+              </div>
+              <InsightList items={insightItems} periodsUsed={insights.data.periods_used} compact />
+            </div>
+          )}
         </div>
       )}
 

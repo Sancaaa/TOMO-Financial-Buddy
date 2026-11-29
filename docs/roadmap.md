@@ -1,6 +1,6 @@
 # Roadmap
 
-**Active milestone: M18 — Rencana** (started 2026-11-30 on the owner's "lanjut"). M15, M16 and M17 are written and wait for the owner's check; M14 is paused with its code written and its server steps open (below). The order is in [pages.md](pages.md), section 11.
+**Active milestone: M19 — Analitik and Insight** (started 2026-11-30 on the owner's confirmation; D6 answered with default thresholds). M15, M16, M17, M18 and M19 are written and wait for the owner's check; M14 is paused with its code written and its server steps open (below). The order is in [pages.md](pages.md), section 11.
 
 Work only on the active milestone (see `CLAUDE.md`). Past milestones were
 reconstructed on 2026-11-28 from the git log, the code and the earlier
@@ -187,7 +187,29 @@ every remaining finding is written down as not applicable.
 
 ---
 
-## M18 — Rencana · active
+## M19 — Analitik and Insight · active
+
+From [pages.md](pages.md) sections 3.2, 3.5, 3.7, 5, 6.7, 8.4 and 11. Started 2026-11-30 on the owner's confirmation (working tree also carries M18 uncommitted). D6 answered by the owner on 2026-11-30: **unusual ≥ 3× category median & ≥ Rp100 rb; rising ≥ +30% & ≥ +Rp100 rb** (D-50).
+
+- [ ] Same-day-of-cycle comparison cutoff for unfinished periods (`services/usual.py`, 5.1); comparison modes `prev` / `avg3` / `avg6` / `last_year`, free date range (`from` / `to`) and account filter on analytics endpoints
+- [ ] Savings rate and net (`services/analytics.py`, 5.2), negative savings rate pinned by test; fixed vs flexible spending (`source = recurring`, 5.4)
+- [ ] Trend granularity `day` / `week` / `month` / `year` and single-category trend (`GET /analytics/trend`)
+- [ ] Category × period matrix (`GET /analytics/category-matrix`): every cell equals Riwayat's total for that category and period, clickable cells open Riwayat filtered
+- [ ] Cashflow and net worth over time (`GET /analytics/cashflow`, 5.3): net, savings rate and computed saldo of non-archived accounts per period
+- [ ] Patterns and unusual (`GET /analytics/patterns`, 5.5): weekday, cycle day, small expenses, unusual transactions (D6), rising categories (D6), new subscriptions; calendar redesigned with server-computed absolute rupiah thresholds, today dot and clickable day sheet (8.4)
+- [ ] Tahunan (`GET /analytics/year`): 12 cycles, totals, busiest period, seasonal markers (Lebaran, Tahun ajaran baru, Libur akhir tahun), yearly category breakdown
+- [ ] Unified insight sentences (`services/insights.py`, `GET /analytics/insights`, 5.6) shared across Beranda (top 3), Analitik (top 8), Mobile Insight (all), Tutup buku highlights (top 3 on `GET /plan/close`) and the Telegram bot's weekly insight
+- [ ] Account cards' change against the usual (`GET /accounts/overview`, deferred from M17)
+- [ ] Desktop/tablet Analitik 6 tabs (`/analitik/ringkasan`, `/kategori`, `/arus-kas`, `/akun`, `/pola`, `/tahunan`) with shared toolbar; mobile Insight page (`< 768 px`) with low-data states and "Lengkapnya di layar lebar"
+- [ ] [api.md](api.md), [decisions.md](decisions.md) (D-50), [architecture.md](architecture.md) and [pages.md](pages.md) updated; tests for same-day cutoff, negative savings rate, matrix = Riwayat, D6 thresholds, shared web/bot insights, ownership checks
+*All items above written on 2026-11-30 (D-50): `pytest -q` 411 pass and 1 fails (gap O14, before 07:00 WIB only), `npm run typecheck`, `npm run test` (139) and `npm run build` pass. Waiting for the owner's check before ticking.*
+- [ ] `pytest -q`, `npm run typecheck`, `npm run test`, `npm run build` pass (owner)
+
+**Done when:** a matrix cell equals Riwayat's total for that category and period (tested); an unfinished period is compared at the same day of the cycle (tested); the bot's weekly insight and the web show the same sentences (tested); blocks with too few periods show the low-data state.
+
+---
+
+## M18 — Rencana · written 2026-11-30, waiting for the owner's check
 
 From [pages.md](pages.md) sections 3.6, 6 and 11. Started 2026-11-30 on the owner's
 "lanjut", with M15–M17 written and waiting for the owner's check. D7 answered by

@@ -702,23 +702,28 @@ a { color: var(--tomato-700); text-decoration: none; }
 .sw-income { background: var(--series-income); }
 .legend-row { flex-direction: row; gap: var(--s-4); margin-top: var(--s-2); }
 
-/* --- spending calendar: 5 levels, today ringed, with a legend --- */
+/* --- spending calendar (pages.md 8.4): 5 absolute levels, today = dot, selected = tomato outline --- */
 .heat-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s-1); }
 .heat-wd { text-align: center; font-size: 12px; line-height: 16px; color: var(--text-3); }
 .heat {
-  aspect-ratio: 1 / 1; border-radius: var(--r-sm);
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  aspect-ratio: 1 / 1; border-radius: var(--r-sm); border: none; padding: 0; font: inherit; cursor: pointer;
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
   font-size: 12px; line-height: 14px; font-variant-numeric: lining-nums;
 }
-.heat-month { font-size: 12px; line-height: 12px; }
+.heat:focus-visible { outline: 2px solid var(--tomato-500); outline-offset: 1px; }
+.heat-month { font-size: 11px; line-height: 11px; }
 .heat-0 { background: var(--heat-0); color: var(--text-3); }
 .heat-1 { background: var(--heat-1); color: var(--text); }
 .heat-2 { background: var(--heat-2); color: var(--text); }
 .heat-3 { background: var(--heat-3); color: var(--text); }
 .heat-4 { background: var(--heat-4); color: var(--on-brand); }
-.heat.today { outline: 2px solid var(--text); outline-offset: 1px; }
+.heat.selected { outline: 2px solid var(--tomato-600); outline-offset: 1px; }
+.heat-today-dot { width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
 .heat-legend { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-3); font-size: 12px; line-height: 16px; color: var(--text-3); }
-.heat.swatch { width: 16px; height: 16px; aspect-ratio: auto; }
+.heat-legend-ranges { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-top: var(--s-3); font-size: 12px; line-height: 16px; color: var(--text-2); }
+.heat-leg-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.heat.swatch { width: 14px; height: 14px; aspect-ratio: auto; cursor: default; }
 
 /* --- category tiles in forms (DESIGN section 8): 4 columns, 64px tile, 12px label, tomato ring --- */
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-3) var(--s-2); }
@@ -976,3 +981,50 @@ a.acc-card:hover { box-shadow: var(--shadow-2); }
 .goalrow { display: flex; align-items: center; gap: var(--s-3); }
 .goalrow-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .goalrow-body .nm { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+
+/* --- Analitik & Insight (M19) --- */
+.mb-0 { margin-bottom: 0; }
+.wrap { flex-wrap: wrap; }
+.gap-2 { gap: var(--s-2); }
+.stack-md { display: flex; flex-direction: column; gap: var(--s-4); }
+
+.analytics-toolbar { position: relative; }
+.toolbar-group { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.toolbar-field { display: inline-flex; align-items: center; gap: var(--s-2); }
+.input-sm { min-height: 36px; padding: 0 var(--s-2); font-size: 14px; width: auto; }
+
+/* Insight cards (pages.md 5.6, 8.6): icon tile + one factual sentence + "Lihat" */
+.insight-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.insight-card {
+  display: flex; align-items: center; gap: var(--s-3);
+  padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--border); background: var(--surface);
+}
+.insight-list.compact .insight-card { padding: var(--s-2) var(--s-3); }
+.insight-ico {
+  width: 34px; height: 34px; border-radius: var(--r-sm); flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--surface-sunken); color: var(--text-2);
+}
+.insight-warning .insight-ico { background: var(--tomato-100); color: var(--tomato-700); }
+.insight-unusual .insight-ico { background: var(--honey-100); color: var(--text); }
+.insight-good .insight-ico { background: var(--leaf-100); color: var(--leaf-700); }
+.insight-text { margin: 0; flex: 1; min-width: 0; font-size: 14px; line-height: 20px; color: var(--text); }
+.insight-link { font-size: 14px; font-weight: 500; color: var(--tomato-700); text-decoration: none; white-space: nowrap; }
+.insight-link:hover { text-decoration: underline; }
+
+/* Category x Period matrix: shares the same spending colour scale as the calendar (pages.md 8.4) */
+.dtable.matrix-table { min-width: 720px; }
+.dtable .matrix-sticky { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+.dtable th.matrix-sticky { z-index: 3; }
+.dtable tr.rowtotal .matrix-sticky { background: var(--surface); }
+.mcell { padding: var(--s-1) var(--s-2); }
+.mcell-0 { background: var(--surface); }
+.mcell-1 { background: var(--heat-1); }
+.mcell-2 { background: var(--heat-2); }
+.mcell-3 { background: var(--heat-3); }
+.mcell-4 { background: var(--heat-4); }
+.mcell-link { color: inherit; text-decoration: none; display: block; }
+.mcell-4 .mcell-link { color: var(--on-brand); }
+.mcell-link:hover { text-decoration: underline; }
+
+.season-notes { display: flex; flex-wrap: wrap; gap: var(--s-2); }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
+import { scopeQuery, type AnalyticsScope } from "./analytics";
 import { txQueryString, type TxFilters } from "./txFilter";
 import type {
   Account,
@@ -8,7 +9,9 @@ import type {
   AccountsOverview,
   AdminUser,
   BudgetOverview,
+  Cashflow,
   Category,
+  CategoryMatrix,
   Comparison,
   Cycle,
   BatchPreviewItem,
@@ -16,14 +19,17 @@ import type {
   Forecast,
   GoalDeposit,
   Heatmap,
+  Insights,
   LinkCode,
   NetWorth,
   OCRResult,
+  Patterns,
   PeriodClose,
   QuickPreview,
   Recurring,
   Revision,
   SavingGoal,
+  TrendGranularity,
   UpcomingBill,
   Workspace,
   Summary,
@@ -31,6 +37,7 @@ import type {
   Transaction,
   TransactionList,
   Trend,
+  YearReport,
 } from "./types";
 
 export function useCategories() {
@@ -116,19 +123,41 @@ export function useRevisions(id: number | null) {
   });
 }
 
-export function useSummary(month: string | undefined) {
+function toScope(input: string | AnalyticsScope | undefined): AnalyticsScope {
+  return typeof input === "string" ? { month: input } : (input ?? {});
+}
+
+function scopeReady(s: AnalyticsScope): boolean {
+  return Boolean(s.from || s.to || s.month);
+}
+
+export function useSummary(input: string | AnalyticsScope | undefined) {
+  const scope = toScope(input);
   return useQuery({
-    queryKey: ["summary", month],
-    queryFn: () => api.get<Summary>(`/analytics/summary?month=${month}`),
-    enabled: month !== undefined,
+    queryKey: ["summary", scope],
+    queryFn: () => api.get<Summary>(`/analytics/summary${scopeQuery(scope)}`),
+    enabled: scopeReady(scope),
+    placeholderData: keepPreviousData,
   });
 }
 
-export function useTrend(months: number, month?: string) {
+export function useTrend(
+  months: number,
+  input?: string | AnalyticsScope,
+  opts: { by?: TrendGranularity; categoryId?: number | null } = {},
+) {
+  const scope = toScope(input);
   return useQuery({
-    queryKey: ["trend", months, month],
-    queryFn: () => api.get<Trend>(`/analytics/trend?months=${months}&month=${month}`),
-    enabled: month !== undefined,
+    queryKey: ["trend", months, scope, opts],
+    queryFn: () =>
+      api.get<Trend>(
+        `/analytics/trend${scopeQuery(
+          { month: scope.month, from: scope.from, to: scope.to, accountIds: scope.accountIds },
+          { by: opts.by ?? "month", months, category_id: opts.categoryId ?? undefined },
+        )}`,
+      ),
+    enabled: scopeReady(scope),
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -140,18 +169,75 @@ export function useComparison(month: string | undefined) {
   });
 }
 
-export function useHeatmap(month: string | undefined) {
+export function useHeatmap(input: string | AnalyticsScope | undefined) {
+  const scope = toScope(input);
   return useQuery({
-    queryKey: ["heatmap", month],
-    queryFn: () => api.get<Heatmap>(`/analytics/heatmap?month=${month}`),
-    enabled: month !== undefined,
+    queryKey: ["heatmap", scope],
+    queryFn: () =>
+      api.get<Heatmap>(
+        `/analytics/heatmap${scopeQuery({ month: scope.month, from: scope.from, to: scope.to, accountIds: scope.accountIds })}`,
+      ),
+    enabled: scopeReady(scope),
+    placeholderData: keepPreviousData,
   });
 }
 
-export function useTopMerchants(month: string | undefined) {
+export function useTopMerchants(input: string | AnalyticsScope | undefined) {
+  const scope = toScope(input);
   return useQuery({
-    queryKey: ["top-merchants", month],
-    queryFn: () => api.get<TopMerchants>(`/analytics/top-merchants?month=${month}`),
+    queryKey: ["top-merchants", scope],
+    queryFn: () =>
+      api.get<TopMerchants>(
+        `/analytics/top-merchants${scopeQuery({ month: scope.month, from: scope.from, to: scope.to, accountIds: scope.accountIds })}`,
+      ),
+    enabled: scopeReady(scope),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useCategoryMatrix(month: string | undefined, periods: number, accountIds?: number[]) {
+  return useQuery({
+    queryKey: ["analytics", "matrix", month, periods, accountIds],
+    queryFn: () => api.get<CategoryMatrix>(`/analytics/category-matrix${scopeQuery({ month, accountIds }, { periods })}`),
+    enabled: month !== undefined,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useCashflow(month: string | undefined, periods: number, accountIds?: number[]) {
+  return useQuery({
+    queryKey: ["analytics", "cashflow", month, periods, accountIds],
+    queryFn: () => api.get<Cashflow>(`/analytics/cashflow${scopeQuery({ month, accountIds }, { periods })}`),
+    enabled: month !== undefined,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function usePatterns(scope: AnalyticsScope, small = 25_000) {
+  return useQuery({
+    queryKey: ["analytics", "patterns", scope, small],
+    queryFn: () =>
+      api.get<Patterns>(
+        `/analytics/patterns${scopeQuery({ month: scope.month, from: scope.from, to: scope.to, accountIds: scope.accountIds }, { small })}`,
+      ),
+    enabled: scopeReady(scope),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useYearReport(year: number | undefined, accountIds?: number[]) {
+  return useQuery({
+    queryKey: ["analytics", "year", year, accountIds],
+    queryFn: () => api.get<YearReport>(`/analytics/year${scopeQuery({ accountIds }, { year })}`),
+    enabled: year !== undefined,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useInsights(month: string | undefined, limit?: number) {
+  return useQuery({
+    queryKey: ["insights", month, limit ?? "all"],
+    queryFn: () => api.get<Insights>(`/analytics/insights${scopeQuery({ month }, { limit })}`),
     enabled: month !== undefined,
   });
 }
@@ -166,6 +252,8 @@ function useInvalidateData() {
     qc.invalidateQueries({ queryKey: ["comparison"] });
     qc.invalidateQueries({ queryKey: ["heatmap"] });
     qc.invalidateQueries({ queryKey: ["top-merchants"] });
+    qc.invalidateQueries({ queryKey: ["analytics"] });
+    qc.invalidateQueries({ queryKey: ["insights"] });
     qc.invalidateQueries({ queryKey: ["accounts"] });
     qc.invalidateQueries({ queryKey: ["networth"] });
     qc.invalidateQueries({ queryKey: ["budgets"] });
@@ -182,7 +270,7 @@ function useInvalidateData() {
 function useInvalidatePlan() {
   const qc = useQueryClient();
   return () => {
-    for (const key of ["budgets", "budget-alerts", "categories", "summary", "plan", "recurring", "goals", "accounts", "networth"]) {
+    for (const key of ["budgets", "budget-alerts", "categories", "summary", "analytics", "insights", "plan", "recurring", "goals", "accounts", "networth"]) {
       qc.invalidateQueries({ queryKey: [key] });
     }
   };

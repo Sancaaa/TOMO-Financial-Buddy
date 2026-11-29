@@ -1400,3 +1400,48 @@ not *(confirmed rule, CLAUDE.md)*.
 for example) counts as flexible in the forecast unless it is set up as a recurring
 item. D-48's "the usual waits for M19" no longer holds; the Akun cards still get
 "change against the usual" in M19.
+
+### D-50 — M19: same-day comparison cutoff, D6 unusual/rising thresholds, one insight service · accepted · 2026-11-30
+
+**What.**
+- **Same-day comparison cutoff** (`services/usual.py::same_day_cutoff`): when the
+  requested period is still running (before its final local day), every comparison
+  baseline (`prev`, `avg3`, `avg6`, `last_year`) and the Akun cards' usual delta
+  cap each past period at the same elapsed day of the cycle. On or after the final
+  day of a cycle, whole periods are compared.
+- **Unusual and rising thresholds (D6, confirmed 2026-11-30):**
+  - unusual transaction: expense ≥ 3× the exact integer median of its category over
+    the last 3 complete periods **and** ≥ Rp100.000 (at most 5 listed; ratio returned
+    as integer tenths, e.g. `35` = `3,5×`, no float);
+  - rising category: spending to the same day of the cycle ≥ +30% **and** ≥ +Rp100.000
+    above the usual to the same day.
+- **Savings rate** = `percent(income - expense, income)` when `income > 0`, else
+  `null`. A negative net floors the magnitude and keeps the minus sign (same rule
+  as `services/money.py::percent`, D-25).
+- **One insight service** (`services/insights.py::build_insights`): produces
+  factual, non-judgemental Indonesian sentences ordered by priority (warnings →
+  unusual → rising → upcoming bills → good news) with a link target and highlight
+  token. Consumed by `GET /analytics/insights` (Beranda top 3, Analitik top 8,
+  Mobile Insight all), `GET /plan/close` (`highlights`, top 3) and
+  `services/digest.py::build_weekly_insight` (Telegram Monday recap).
+- **Calendar reference levels** (pages.md 8.4): computed on the server against
+  daily budget allowance (or usual daily spend, with relative fallback when neither
+  exists), returning `thresholds` and per-day `level` (0–4) so the web does zero
+  money maths.
+
+**Why.** Comparing an unfinished month against full past months always reads "down"
+*(confirmed: pages.md 5.1)*. The owner confirmed the default D6 thresholds on
+2026-11-30 *(confirmed)*. Sharing one insight service guarantees the web, period
+close and Telegram bot never disagree *(confirmed: pages.md 5.6)*.
+
+**Rejected.**
+- Composing insight sentences or calendar levels in the browser: breaks `CLAUDE.md`
+  (all business rules and money maths live in `backend/app/services/`).
+- Separate bot insight logic: drifts from Beranda and Analitik.
+- Floating-point ratio for unusual transactions: D-25 forbids floats for money
+  ratios; integer tenths (`ratio_tenths`) keep formatting exact.
+
+**Consequence.** No schema migration is required for M19. Seasonal markers on the
+Tahunan chart (Lebaran 2024–2030, Tahun ajaran baru in Jul, Libur akhir tahun in
+Des) live in a small static map in `services/analytics.py` and need one line per
+year after 2030.

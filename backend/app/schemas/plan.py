@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from app.schemas.analytics import InsightItemOut
 from app.schemas.budget import PlanGoalOut
 
 
@@ -35,6 +36,7 @@ class PeriodCloseOut(BaseModel):
     rows: list[CloseRowOut]
     unbudgeted_actual: int
     goals: list[PlanGoalOut]
+    highlights: list[InsightItemOut] = []
 
 
 class ForecastEventOut(BaseModel):

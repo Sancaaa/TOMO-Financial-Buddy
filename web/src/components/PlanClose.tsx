@@ -1,5 +1,6 @@
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "./Icon";
+import { InsightList } from "./InsightList";
 import { Tomato } from "./Tomato";
 import { rupiah, rupiahDiff, rupiahPlain, shortDate } from "../lib/format";
 import { incomeSourceNote } from "../lib/plan";
@@ -98,6 +99,13 @@ function CloseView({ c }: { c: PeriodClose }) {
             <Figure label="Rencana pengeluaran" value={rupiah(c.expense.plan)} />
             <Figure label="Pengeluaran sebenarnya" value={rupiah(c.expense.actual)} />
           </div>
+
+          {c.highlights && c.highlights.length > 0 && (
+            <div className="card">
+              <h2 className="card-title">Sorotan periode {c.label}</h2>
+              <InsightList items={c.highlights} compact />
+            </div>
+          )}
 
           <div className="card">
             <h2 className="card-title">Rencana dan kenyataan per kategori</h2>
