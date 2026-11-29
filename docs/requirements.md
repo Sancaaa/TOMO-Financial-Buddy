@@ -4,12 +4,35 @@ The product requirements from the original Indonesian `REQUIREMENTS.md` (July
 2026), translated, with a **Status** column checked against the code on
 2026-11-28. Requirement ids are kept so older notes and commits still match.
 
+**Revised 2026-11-29** after the owner's review: tracking is good enough, but
+analytics and planning were thin, and mobile and desktop have different jobs
+(D-44). New rows: FR-3.11–3.14, FR-4.9–4.21, FR-5.12–5.21, FR-6.6–6.8, all of
+FR-7, NFR-12. The pages and the definitions behind them are in
+[pages.md](pages.md) (a proposal; none of it is scheduled until
+[roadmap.md](roadmap.md) names a milestone).
+
 **Users:** originally "one student who is too lazy to record details"; today
 the owner and family (D-18).
 **Success measure:** recording one transaction takes **< 5 seconds**, and
-**≥ 90%** of daily transactions get recorded.
+**≥ 90%** of daily transactions get recorded. From the 2026-11-29 revision
+also: once a period ends, the owner can review it and set the next period's
+budget on the desktop in **one sitting** (pages.md, Rencana).
 
 Status: **Built** · **Partial** (what is missing is noted) · **Not built**.
+**Device** says where a requirement must work: *Bot*, *Mobile* (< 768 px),
+*Desktop* (≥ 1280 px), *Web* (both). Requirements written before the revision
+have no Device column; they apply wherever they were built.
+
+## Device roles (D-44)
+
+| Channel | Job |
+|---|---|
+| Telegram bot | Fastest recording, alerts, digests |
+| Mobile web | Record, check where you stand, correct, a few insight sentences |
+| Desktop web | Planning and analysis workspace: budget table, forecast, period close, category × period tables, drill-down |
+
+Mobile shows a subset of desktop, from the same API; nothing is blocked on
+mobile (FR-7).
 
 ## Functional requirements
 
@@ -57,6 +80,15 @@ Status: **Built** · **Partial** (what is missing is noted) · **Not built**.
 | FR-3.9 | Editorial visual identity per `docs/design.md` | Must | Built |
 | FR-3.10 | Respect `prefers-reduced-motion` | Should | Built |
 
+Added 2026-11-29:
+
+| Id | Requirement | Priority | Device | Status |
+|---|---|---|---|---|
+| FR-3.11 | History as a table: sortable columns, filters for several categories and accounts, date range, amount range, source; totals in / out for the filter | Must | Desktop | Not built (FR-3.2 covers the mobile list) |
+| FR-3.12 | Select several transactions and change their category or account, or delete them, at once (with undo) | Should | Desktop | Not built |
+| FR-3.13 | Batch entry: paste several quick-add lines, check them in a table, save all | Should | Desktop | Not built |
+| FR-3.14 | In-app notifications (bell): budget alerts, recurring and installments recorded, goal reached, sinking fund due, period ended | Should | Web | Not built |
+
 ### FR-4 Analytics
 
 | Id | Requirement | Priority | Status |
@@ -70,7 +102,25 @@ Status: **Built** · **Partial** (what is missing is noted) · **Not built**.
 | FR-4.7 | Top merchants / top items from OCR | Nice | Partial — merchants only |
 | FR-4.8 | Weekly insight sent to Telegram | Nice | Built (Mondays) |
 
-### FR-5 Budgeting
+Added 2026-11-29 (definitions in [pages.md](pages.md), section 5):
+
+| Id | Requirement | Priority | Device | Status |
+|---|---|---|---|---|
+| FR-4.9 | Compare against the **usual** (average of the last 3 or 6 complete periods), the previous period, or the same period last year; an unfinished period is compared to the same day of the cycle | Must | Web | Not built (only the previous period, FR-4.4) |
+| FR-4.10 | Net (income − expense) and **savings rate** per period, and their trend | Must | Web | Not built |
+| FR-4.11 | Net worth (total saldo) over time | Should | Desktop | Not built |
+| FR-4.12 | Category × period matrix (12 periods); a cell opens the filtered history | Should | Desktop | Not built |
+| FR-4.13 | Trend of one chosen category over periods | Should | Desktop | Not built |
+| FR-4.14 | Fixed (recurring) vs flexible spending | Should | Web | Not built |
+| FR-4.15 | Unusual transactions and sharply rising categories | Should | Web | Not built |
+| FR-4.16 | Per-account analysis as charts and numbers: share, net, burn, trend over 6 periods, pattern (weekday, day of cycle, small expenses); no "worst account" label | Must | Web (pattern on Desktop) | Not built |
+| FR-4.17 | Spending patterns overall: weekday, day of the cycle, small expenses | Should | Desktop | Not built |
+| FR-4.18 | Yearly view: twelve periods, total per category, most expensive period | Nice | Desktop | Not built |
+| FR-4.19 | Free date range and a chosen comparison for every analysis | Should | Desktop | Not built |
+| FR-4.20 | Trend by day / week / period / year | Should | Desktop | Not built (periods only) |
+| FR-4.21 | Insight sentences from one service, used by Beranda, Analitik, mobile Insight and the bot's weekly insight; each links to its drill-down | Must | Web, Bot | Not built (FR-4.4 and FR-4.8 are separate texts today) |
+
+### FR-5 Budgeting and planning
 
 | Id | Requirement | Priority | Status |
 |---|---|---|---|
@@ -86,6 +136,21 @@ Status: **Built** · **Partial** (what is missing is noted) · **Not built**.
 | FR-5.10 | Saving goal: target amount + date, progress | Nice | Built — progress comes from contributions, not from income − expense as first written |
 | FR-5.11 | Manage budgets from Telegram: `/budget`, `/budget makan 900rb` | Should | Built |
 
+Added 2026-11-29 (definitions in [pages.md](pages.md), section 6):
+
+| Id | Requirement | Priority | Device | Status |
+|---|---|---|---|---|
+| FR-5.12 | Budget workspace: one table of every category with usual, previous period, spent, plan (edited in the cell), left, status, rollover; "fill from average", "copy previous period", "from now on / this period only" | Must | Desktop | Not built (limits are edited one by one today) |
+| FR-5.13 | Expected income per period and the amount not yet allocated | Should | Desktop | Not built |
+| FR-5.14 | Recurring items weekly, monthly or yearly | Should | Web | Not built (monthly only) |
+| FR-5.15 | Installments: a recurring expense with an end; shows "3 of 12" and the amount still to pay | Should | Web | Not built |
+| FR-5.16 | Sinking funds (Lebaran, school fees, insurance): a kind of goal with a date; need per period; optionally held back from the safe amount per day | Should | Web | Not built |
+| FR-5.17 | Goals show what is left, the need per period and an estimated date; goals have a priority and an icon | Must | Web | Not built |
+| FR-5.18 | Saldo forecast for 90 days from recurring items and the usual flexible spending, with the first day below zero | Should | Desktop (one sentence on Mobile) | Not built |
+| FR-5.19 | Emergency fund: how many months of usual spending the saldo covers | Nice | Desktop | Not built |
+| FR-5.20 | Period close on the web: plan vs actual, then build the next period's budget | Should | Desktop (three sentences on Mobile) | Not built (FR-5.8 sends a review to Telegram only) |
+| FR-5.21 | Bill calendar for the next 30 days (recurring items and installments) | Should | Desktop (next 7 days on Mobile) | Not built |
+
 ### FR-6 Data and accounts
 
 | Id | Requirement | Priority | Status |
@@ -95,6 +160,27 @@ Status: **Built** · **Partial** (what is missing is noted) · **Not built**.
 | FR-6.3 | Ready default categories (Makan, Jajan, Transport, Kuota/Pulsa, Kos, Kuliah, Hiburan, Kesehatan, Lainnya; income Kiriman, Beasiswa, Gaji/Freelance) | Must | Built |
 | FR-6.4 | Automatic daily backup to the cloud | Must | **Not built** (gap S3; D-35, not scheduled) |
 | FR-6.5 | All data exportable at any time | Must | Partial — transactions as CSV; accounts, budgets, goals and photos are not exportable |
+
+Added 2026-11-29:
+
+| Id | Requirement | Priority | Device | Status |
+|---|---|---|---|---|
+| FR-6.6 | Archive an account instead of deleting it; history kept, hidden from pickers | Should | Web | Not built |
+| FR-6.7 | Adjust a balance with a visible adjustment transaction | Should | Web | Not built (editing the balance moves the opening balance silently) |
+| FR-6.8 | A default account for quick add, and the account editable in the quick-add chips | Must | Web, Bot | Not built (FR-6.1: always the first account) |
+
+### FR-7 Devices (D-44)
+
+| Id | Requirement | Priority | Status |
+|---|---|---|---|
+| FR-7.1 | Mobile pages by priority: P0 Catat, Beranda; P1 Riwayat, Akun; P2 Insight, Rencana (light); P3 notifications, Pengaturan | Must | Not built |
+| FR-7.2 | Mobile bottom bar: Beranda, Riwayat, Catat (middle), Akun, Insight; Rencana from Beranda and the top bar | Must | Not built (bar has Rencana and Analitik) |
+| FR-7.3 | Mobile **Insight**: sentence cards, donut, mini trend, calendar; no matrix, no free range | Must | Not built |
+| FR-7.4 | Mobile **Rencana ringan**: safe amount, progress per category with a one-limit edit, bills in 7 days, goal deposits, one forecast sentence | Must | Not built |
+| FR-7.5 | Desktop work pages (Riwayat, Rencana, Analitik) use the full width right of the sidebar, with tabs that have their own URL | Must | Not built |
+| FR-7.6 | Desktop-only blocks appear on mobile as one line "Lengkapnya di layar lebar"; nothing is blocked | Must | Not built |
+| FR-7.7 | Every block that needs more periods than exist shows a low-data state with a sentence, never an empty chart | Must | Not built |
+| FR-7.8 | Tablet (768–1279 px) gets the desktop version with fewer columns | Should | Not built |
 
 ## Non-functional requirements
 
@@ -113,6 +199,7 @@ None of these is measured today.
 | NFR-9 | Parser accuracy | > 95% amounts right; > 80% categories right after a month of use |
 | NFR-10 | OCR total accuracy | > 90% (there is always a correction step) |
 | NFR-11 | Maintainability | One `docker compose up -d` to deploy; update = pull + rebuild |
+| NFR-12 | Analysis and planning endpoints (matrix, forecast, workspace) on two years of one user's data | < 1 s |
 
 ## Out of scope (on purpose)
 
@@ -121,3 +208,7 @@ None of these is measured today.
 - iOS app; native Android app.
 - Social features, heavy gamification.
 - ~~Multi-user / sharing~~ — now in scope for the owner and family (D-18).
+- A combined family view (everyone's spending together) — not now (owner,
+  2026-11-29); each user keeps their own data.
+- A "what if" simulator — the budget workspace lets you try numbers before
+  saving.

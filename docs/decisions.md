@@ -1165,3 +1165,44 @@ instead of a new endpoint keeps the API unchanged *(inferred)*.
 receipt link (an OCR transaction keeps `source: ocr` but not the photo) and its raw text.
 Undo of the other deletions does not exist; they are confirmed only. `useDeleteTx`
 (`lib/useDeleteTx.ts`) is the one place for this.
+
+### D-44 — Device roles: mobile for recording and light insight, desktop for planning and analysis · accepted · 2026-11-29
+
+**What.** The web keeps one design system, one API and one set of numbers, but
+its pages have two depths:
+- **Mobile** (< 768 px) is for recording, checking where you stand, correcting,
+  and a few insight sentences. Its bottom bar is Beranda, Riwayat, Catat, Akun,
+  **Insight** (the light analysis page); Rencana is reached from Beranda and the
+  top bar, as a light page.
+- **Desktop** (≥ 1280 px) is the planning and analysis workspace: Riwayat,
+  Rencana and Analitik become full-width "work" pages with tabs (budget table,
+  forecast, period close, category × period matrix, drill-down).
+- Mobile shows a subset of desktop. A desktop-only block appears on mobile as one
+  line, "Lengkapnya di layar lebar"; nothing is blocked. Tablets get the desktop
+  version with fewer columns.
+
+The pages, the mobile priorities and the definitions are in
+[pages.md](pages.md); the requirements are FR-7 and the rows added on
+2026-11-29 in [requirements.md](requirements.md).
+
+**Why.** "On mobile what matters is quick access, tracking, maybe light
+analytics for insight. On desktop it is the opposite: planning and analytics
+will be serious, so heavier" *(confirmed: the owner, 2026-11-29)*. Recording
+already happens mostly in the bot and on the phone; budgeting from history and
+reading tables need width and a mouse *(inferred)*.
+
+**Rejected.**
+- The same page at every width, only reflowed (today's approach): a budget
+  table or a 12-period matrix squeezed onto a phone is unusable, and simplifying
+  it for the phone leaves the desktop thin.
+- Separate mobile and desktop apps or APIs: two sets of numbers that could
+  disagree; against "one rule, one place".
+- Hiding desktop pages on mobile entirely: a user away from the desktop could not
+  even check a goal or change one limit.
+
+**Consequence.** Every page spec carries a Desktop and a Mobile part. The shell
+gets two page types (*ringkas* and *kerja*, pages.md 8.5) and new components
+(table, tabs, toolbar, insight card, low-data state). `redesignUI/DESIGN.md`
+sections 4, 5, 8, 11 and 15 must be updated when the first rebuild milestone
+starts (D-41). Nothing is built yet; [roadmap.md](roadmap.md) has no active
+milestone.

@@ -1,0 +1,693 @@
+# Pages, actions and flows — proposal for the rebuild
+
+**Status: proposal, 2026-11-29, revised the same day after the owner's second review**
+(analytics and planning too thin; mobile and desktop have different jobs). Nothing here is
+built. Points the owner agreed to are listed in section 10.1; open questions in 10.2.
+Labels in quotes are the Indonesian text users will see. ★ in a table marks something that
+needs new backend work.
+
+## 1. What the owner said, and what we do about it
+
+| # | Owner's remark | Our reading | Fix |
+|---|---|---|---|
+| F1 | "The font is fine, but the writing looks terrible" | Not the typeface: the *text layout*. In the Budget card a big number appears with no label, then a tiny caption under it ("Perkiraan total akhir bulan, dari rata-rata …") that reads as if it came from nowhere. Mixed sizes, no consistent label / value / caption order. *(open D1)* | Text system in 8.1: every number has a label above and at most one caption below; three number sizes; no loose small text. |
+| F2 | "The cards: unclear how big they are, text appears suddenly" | Cards in a row have different heights (`align-items: start`), so the grid looks ragged, and card content grows or shrinks with data. | Card grid with fixed sizes in 8.2. |
+| F3 | "Chart colours look alike" | Lainnya, Transport and Kos are three browns; Makan and Kesehatan are two reds. The tile palette was reused as a chart palette. | Chart system in 8.7: 8 distinct hues, top five + grey "Lainnya", names beside slices. |
+| F4 | "The navbar is in the middle" | On a wide screen the whole app (sidebar included) sits in a 1440 px box centred on the page. | Sidebar fixed to the window's left edge (8.5). |
+| F5 | "What do 'Sedikit / Banyak' mean?" | Total rupiah spent that day relative to the most expensive day of the period. One 89 rb day turns red; says nothing in rupiah. | Calendar redesign in 8.4. |
+| F6 | "The red 'clicked' state, is it a modal or the button?" | Today (the ring) that is also the highest level (red); not clickable, but looks selected. | Today = a dot; selected = tomato outline, and clickable (8.4). |
+| F7 | "Add the reference revisions" | The comparison list from the earlier answer. | Folded into the page specs (marked **ref**). |
+| F8 | "Accounts must be in the main sidebar" | Accounts are a card inside Pengaturan today. | New primary page **Akun** (3.5). |
+| F9 | "Which account is the biggest drain? What is the pattern?" | A new analysis per account. The owner later chose charts over a verdict: "enough as graphs, more analytical" (D2, agreed). | Section 4: per-account charts and numbers, no "paling boncos" label. |
+| F10 | "We rebuild everything so it can really be used in production" | Product (this document) plus production hardening (section 9). | Milestones in section 11: online first (A12). |
+| F11 | "Tracking is good enough, but analytics is lacking" | Every analysis today looks at **one period, one step back**: donut, in/out trend, comparison with the previous period, calendar, average per day, top merchants. It answers "how much and where", never "am I doing better", "what is rising", "what is unusual". | Analitik becomes a workspace on desktop (3.7) with the definitions of section 5; a light **Insight** page on mobile. |
+| F12 | "Planning is lacking too" | Planning only looks **one period ahead**: monthly budgets, cycle, monthly recurring items, goals without a reached date. No yearly or seasonal costs, no forecast, no way to build a budget from history, no review of plan against actual. | Rencana becomes a workspace on desktop (3.6) with the definitions of section 6; a light version on mobile. |
+| F13 | "On mobile what matters is quick access, tracking, maybe light analytics for insight. On desktop it is the opposite: planning and analytics will be serious, so heavier" | Two device roles on one design system and one API. | Section 2; every page spec in section 3 has a **Desktop** and a **Mobile** part. |
+
+## 2. Devices and navigation
+
+### 2.1 Roles
+
+| Channel | Job | Not its job |
+|---|---|---|
+| **Telegram bot** | Fastest recording (`makan 15k`, receipt photo), alerts, digests | Browsing, planning |
+| **Mobile web** (< 768 px, PWA, Android wrapper) | Record, check where you stand, correct, a few insight sentences | Building a budget, deep analysis |
+| **Desktop web** (≥ 1280 px) | Plan and analyse: budget workspace, forecasts, period close, category × period tables, drill-down | — (it can do everything mobile does) |
+| Tablet (768–1279 px) | Gets the desktop version with fewer columns (for example 6 periods in a matrix instead of 12) | — |
+
+Rules:
+
+- **One API, one set of numbers.** Mobile shows a subset of what desktop shows; it never
+  computes something desktop does not.
+- **Nothing is blocked on mobile.** A desktop-only block appears on mobile as one neutral
+  line, "Lengkapnya di layar lebar", never as an error or a locked screen.
+- Desktop has nothing a phone needs every day: recording, the safe amount per day, the
+  latest rows and correcting them all work on mobile.
+
+### 2.2 Mobile pages by priority
+
+| Priority | Page | Where | What it shows, top to bottom |
+|---|---|---|---|
+| **P0** | **Catat** | Middle of the pill; PWA shortcut | Cepat tab open at once, then Struk, Form, Transfer. No batch entry |
+| **P0** | **Beranda** | Pill | Catat Cepat → sisa aman per hari → total budget bar → 1–3 insight cards → Terbaru (5 rows) → Mendatang |
+| **P1** | **Riwayat** | Pill | Search + type chips → list grouped by day, swipe to correct; other filters in a sheet. No table, no multi-select |
+| **P1** | **Akun** | Pill | Saldo per account + share-of-spending bars; account detail short (saldo, top categories, rows); the pattern charts folded |
+| **P2** | **Insight** (Analitik, light) | Pill | Sentence cards (vs usual, rising category, unusual transaction) → donut of this period → 6-period mini trend → calendar |
+| **P2** | **Rencana ringan** | Budget card on Beranda, top bar | Sisa aman → progress per category (tap to change one limit) → bills in the next 7 days → goal rings + "Tambah tabungan" → one forecast sentence ("Saldo cukup sampai gajian") |
+| **P3** | Pemberitahuan | Bell in the top bar | Sheet with the list |
+| **P3** | Pengaturan, Kelola user | Gear in the top bar | Same as desktop, one column |
+
+### 2.3 Desktop-only blocks
+
+Budget workspace table, 90-day forecast chart, full period close, category × period matrix,
+the Tahunan tab, custom ranges and free comparison, multi-select in Riwayat, batch entry in
+Catat. Each has a mobile summary (a sentence or a short list) plus the "Lengkapnya di layar
+lebar" line.
+
+### 2.4 Navigation per width
+
+| Width | Navigation |
+|---|---|
+| ≥ 1280 | Sidebar 220 px, fixed to the window's left edge, full height: Beranda, Riwayat, Catat, Akun, Rencana, Analitik; bottom: Pengaturan, Keluar. A small **saldo total** under the logo (ref). The bell sits at the right of every page header. |
+| 768–1279 | 72 px icon rail, same order. No saldo in the rail; it is in the context strip. |
+| < 768 | Top bar: logo, bell, gear. Floating pill: **Beranda, Riwayat, Catat (middle), Akun, Insight** (agreed, replaces the old D4 question). Rencana opens from the budget and goal cards on Beranda and from a top-bar link. |
+
+### 2.5 Global elements
+
+- **Context strip** under the page title: "Saldo", "Pengeluaran periode ini", a thin budget
+  bar, one friendly sentence. Full on Beranda, compact elsewhere, hidden on Pengaturan and
+  Kelola user.
+- **One shared period** (the budget cycle, D-32) in the URL (`?periode=2026-11`), kept when
+  moving between Beranda, Riwayat, Akun, Rencana and Analitik. One control: the page title
+  ("28 Nov – 27 Des 2026" with ‹ › and tap-to-pick). Analitik and Riwayat on desktop also
+  accept a free range (`?dari=2026-08-01&sampai=2026-11-27`); the period control then shows
+  the range and a "Kembali ke periode" link.
+- **Toast** for "Tercatat / Dihapus / Diubah", with "Urungkan" where it makes sense.
+- **Confirm sheet** for every destructive action.
+- **Bell** with a badge for unread items.
+- **Keyboard on desktop** *(optional, cheap)*: `N` opens Catat Cepat, `/` focuses search,
+  `←` / `→` move the period.
+
+## 3. Pages
+
+For each page: purpose, **Desktop**, **Mobile**, actions, flow, empty / low-data states, and
+the API (**exists** / **new** ★). Desktop layouts use the 12-column grid of 8.2: **S** = 3
+columns, **M** = 6, **L** = 12. Page types (*ringkas* / *kerja*) are defined in 8.5.
+
+### 3.1 Login
+
+- **On it:** one large mascot, "Tomo di sini", username, password, "Masuk". Same on every
+  width.
+- **Flow:** Enter → cookie session → Beranda (or the page they came from). Wrong password:
+  "Username atau password belum cocok", fields stay filled. Too many tries: "Terlalu sering
+  mencoba. Tunggu sebentar" (gap S6). Expired session: "Sesi habis, masuk lagi", not a
+  silent redirect.
+- **API:** exists.
+
+### 3.2 Beranda — "where do I stand now" (ringkas)
+
+**Desktop**
+
+| Row | Content |
+|---|---|
+| 1 (L) | Period title ‹ › and **Catat Cepat** with editable chips: amount, category, day, account★ |
+| 2 (4 × S) | Saldo total · Pengeluaran (Δ vs usual★) · Pemasukan (Δ★) · Sisa aman per hari |
+| 3 (M + M) | Budget progress (total + top five categories) · Donut per category (top five + Lainnya, names beside slices) |
+| 4 (M + M) | Akun (balances and this period's spending per account★) · Target & dana sisihan★ (up to two rings, "Lihat semua") |
+| 5 (L) | **Insight strip★**: up to three sentence cards (5.6), each with "Lihat" |
+| Right panel | **Terbaru** (grouped by day, time and account on each row — ref) and **Mendatang** (next 7 days: bills, installments, dated goals) |
+
+**Mobile:** order of 2.2 (P0). The donut and the goals card are not shown; dated goals stay
+in Mendatang.
+
+- **Actions:** record; tap a card to open its page (Saldo / Akun → Akun, Sisa aman → Rencana,
+  a slice → Riwayat filtered, a goal → goal page, an insight → its drill-down, a row → edit);
+  undo from the toast.
+- **Flow:** open app → see where you stand in 3 seconds → type "makan 15k" → Enter → toast
+  "Tercatat" → numbers update in place.
+- **Empty:** first run shows the welcome card (one mascot, "Atur sekarang"). Negative saldo:
+  neutral sentence + "Catat pemasukan". Fewer than one complete period: the insight strip
+  says when insights start (8.9).
+- **API:** summary, budgets, net worth, goals exist. **New★:** previous-period and usual
+  (average) totals in `GET /analytics/summary`; per-account period totals (section 4);
+  `GET /analytics/insights?limit=3` (5.6).
+
+### 3.3 Riwayat — find and tidy up (kerja)
+
+**Desktop**
+
+- **Filter bar** above the table: type chips *Semua / Pengeluaran / Pemasukan / Transfer* ·
+  categories (several) · accounts (several)★ · date or range★ · amount min–max★ · source
+  (bot / web / struk / berulang)★ · text. Active filters show as removable chips.
+- **Result strip★:** "23 transaksi · masuk Rp3,0 jt · keluar Rp1,1 jt · selisih +Rp1,9 jt"
+  (as separate blocks, not a mid-dot line); tapping "masuk" or "keluar" filters to it (ref).
+- **Table** (8.6): date and time · title · category · account · source · amount; sortable
+  columns; "Muat lebih" at the end.
+- **Multi-select★:** checkboxes, then an action bar "3 dipilih" with *Ubah kategori*, *Ubah
+  akun*, *Hapus* (confirm, then one toast with Urungkan for the batch). Changing the
+  category teaches the categorizer like a single edit.
+- **Right panel = the selected transaction**: the edit form, the **receipt photo**★ (FR-1.7),
+  and **"Lihat perubahan"**★, the stored revisions (D-27).
+- Export CSV of the current filter.
+
+**Mobile:** search + type chips at the top; the other filters in a sheet; list grouped by day;
+swipe to edit / delete; the edit opens as a bottom sheet with the same form and photo.
+
+- **Flow:** open (or arrive from a slice, an account, a calendar day, a matrix cell, with the
+  filters already set) → find → edit or delete → toast.
+- **Empty:** "Belum ada catatan di sini" + "Hapus filter" when a filter caused it; "Catat
+  yang pertama" when there is nothing at all.
+- **API:** `GET /transactions` exists with `type`, `account_id`, `q`, `category_id`, `month`.
+  **New★:** `from` / `to`, several categories and accounts, amount range, source, sort; a
+  totals block (`total_in`, `total_out`) in the list response; `receipt_id` in
+  `TransactionOut`; `GET /transactions/{id}/revisions`; a bulk endpoint (change category or
+  account, delete) that checks every id belongs to the caller and writes a revision for
+  each row.
+
+### 3.4 Catat — record (ringkas)
+
+**Desktop:** left, the four tabs **Cepat**, **Form**, **Struk**, **Transfer**; right, "Baru
+saja dicatat".
+
+- **Cepat:** one box; chips for amount, category, day and **account**★, each editable (tap a
+  chip, change it). A **default account**★ (Pengaturan) decides when the chip is untouched,
+  which removes "quick add always uses the first account".
+- **Form:** type, amount, category tiles, account, date, title, **note**★ (long text, ref),
+  "Ulangi" switch that creates a recurring item (with its frequency, 6.3). Prefilled from
+  elsewhere: `/catat?kategori=…&akun=…`.
+- **Struk:** photo and draft side by side, so the draft can be checked against the picture.
+  Unreadable: say so and offer the Form tab.
+- **Transfer:** from, to, amount, note.
+- **Catat banyak★** (desktop only): paste several lines (`makan 15k`, `kemarin gojek 24rb`, …)
+  → a preview table, one row per line, each cell editable, unreadable lines marked → "Simpan
+  semua". For catching up at the weekend. Uses the same parser as quick add.
+
+**Mobile:** the four tabs, Cepat open first; no batch entry.
+
+- **Flow:** any tab → Simpan → toast "Tercatat" + "Urungkan" → the form clears, focus on the
+  first field.
+- **API:** exists, except **new★**: account in the quick-add preview and request, a default
+  account on the user, `note`, a batch preview / save for Catat banyak.
+
+### 3.5 Akun — accounts (ringkas)
+
+**Desktop**
+
+| Row | Content |
+|---|---|
+| 1 (4 × S) | Total saldo · masuk · keluar · selisih for the period |
+| 2 (M + M) | **Share of spending per account**★ (bars with amount and percent) · **Spending per account over 6 periods**★ (stacked bars) |
+| 3 (M cards) | One card per account: name, type, saldo, this period's in, out and net, change against the usual, a saldo sparkline. Sorted by spending, most first, so the order already answers "where does the money go" without a label |
+
+**Account page★:** saldo line over the period; in and out per week; top categories on the
+account; **pattern** block (section 4); the account's rows (Riwayat's table with the account
+fixed). Actions: "Sesuaikan saldo", archive, "Catat di akun ini", "Transfer dari / ke akun
+ini", set as default.
+
+**Mobile:** total saldo, the share-of-spending bars, one card per account (saldo, out,
+share). The account page shows saldo, top categories and rows; the pattern charts are
+folded.
+
+- **Actions:** add (name, type, opening saldo); edit; **archive** instead of delete (deleting
+  leaves rows without an account, which breaks totals; archived accounts keep history and
+  leave the pickers); adjust saldo (records a visible adjustment row, category
+  "Penyesuaian").
+- **Flow:** Akun → reads the share and trend charts → opens the account with the biggest
+  bar → pattern charts → a category in it → Riwayat filtered by account + category.
+- **Empty:** "Tambah akun pertamamu" with Cash, Bank, E-wallet as buttons.
+- **API:** accounts CRUD and net worth exist. **New★:** `GET /accounts/overview?periode=`,
+  `GET /accounts/{id}/pattern?periode=`, `archived_at`, an adjustment row
+  (`source: "adjustment"`).
+
+### 3.6 Rencana — plan (kerja on desktop)
+
+**Desktop: five tabs**, each with its own URL (`/rencana/budget`, `/rencana/tagihan`,
+`/rencana/target`, `/rencana/perkiraan`, `/rencana/tutup-buku`). Definitions in section 6.
+
+| Tab | Content |
+|---|---|
+| **Budget★** (workspace, 6.1) | Header (4 × S): "Pemasukan yang diharapkan" (editable) · "Total rencana" · "Belum dialokasikan" · "Sisa aman per hari". Table: category · usual (average of 3 periods) · previous period · spent so far · **plan (edited in the cell)** · left · status · "Sisa ikut ke periode berikutnya" (rollover switch). Rows at the bottom: "Tanpa budget" (spending in categories without a limit), "Dana sisihan & target" (6.4), total. Buttons: "Isi dari rata-rata" (one row or all), "Salin dari periode lalu". A switch for the whole table: "Berlaku: seterusnya / hanya periode ini". Period picker: this period or the next. Under the table: **Siklus budget** (start day 1–28) with a one-line explanation |
+| **Tagihan** | 30-day bill calendar★; table of recurring items: description · amount · **frequency**★ (weekly / monthly / yearly) · next date · account · active / paused; **installments**★ with "ke-3 dari 12" and the amount still to pay. Add, edit, pause, delete |
+| **Target & dana sisihan** | Grid of goal cards: icon★, ring, saved of target, **left**★, **needed per period**★, **estimated date**★, priority★. Two kinds (6.4): *Tabungan* and *Dana sisihan* (Lebaran, school fees, insurance, motor tax). Goal page: amount, saved, ring, deposit history★, "Tambah tabungan", "Tarik" |
+| **Perkiraan★** (6.5) | 90-day saldo chart: solid line for the past 30 days, dashed for the forecast, markers for income and bills, a zero line. Sentences: "Saldo diperkirakan di bawah nol pada 25 Des" or "Saldo cukup sampai gajian 1 Jan". **Dana darurat** card: "Saldomu cukup untuk 2,3 bulan pengeluaran" (6.6) |
+| **Tutup buku★** (6.7) | For the last finished period: plan vs actual per category, expected vs actual income, goal deposits vs need, three highlights (5.6). Button "Susun periode berikutnya" opens the Budget tab on the next period. A moment for the mascot when it is done |
+
+**Mobile (Rencana ringan):** one scrolling page, no tabs: sisa aman → progress per category
+(tap a row → sheet to change its limit, with the same "seterusnya / hanya periode ini"
+choice) → bills in the next 7 days → goal rings with "Tambah tabungan" → one forecast
+sentence → period close as three sentences after a period ends. The workspace table, the
+forecast chart and the full close show "Lengkapnya di layar lebar".
+
+- **Flow (desktop):** a period ends → bell "Periode Nov selesai, yuk tutup buku" → Tutup buku
+  → reads plan vs actual → "Susun periode berikutnya" → Budget tab, next period → "Isi dari
+  rata-rata" → adjusts two cells → "Belum dialokasikan" reaches zero → toast "Budget
+  Desember tersimpan".
+- **Flow (mobile):** Beranda "Atur budget" → Rencana ringan → tap Makan → type the amount →
+  Simpan → back on Beranda the safe amount per day has changed (the toast says so).
+- **Low data:** "Isi dari rata-rata" needs one complete period; the forecast needs recurring
+  income to be meaningful ("Tambahkan gaji sebagai pemasukan berulang supaya perkiraannya
+  lebih tepat").
+- **API:** budgets, cycle, recurring, goals exist. **New★:** `GET /budgets/workspace?period=`
+  (rows with usual, previous, spent, plan), expected income per user (and per-period
+  override), recurring `frequency` and end (`ends_after` or `end_date`), goal `kind`,
+  `priority`, `icon`, `reserve_in_safe`, and server-side `remaining`, `need_per_period`,
+  `eta`; `GET /goals/{id}/deposits`; `GET /plan/forecast?days=90`;
+  `GET /plan/close?period=`. Names are candidates; they are fixed in `docs/api.md` when
+  built.
+
+### 3.7 Analitik (desktop) and Insight (mobile) — analysis (kerja on desktop)
+
+**Desktop:** a **toolbar** under the title, shared by every tab (8.6): period or free range★ ·
+**"Bandingkan dengan"**★ *periode lalu / rata-rata 3 periode / rata-rata 6 periode / periode
+yang sama tahun lalu* · accounts★. Then **six tabs**, each with its own URL
+(`/analitik/ringkasan`, …). Definitions in section 5.
+
+| Tab | Content |
+|---|---|
+| **Ringkasan** | 4 × S: masuk · keluar · selisih · **savings rate**★, each with Δ against the chosen comparison. In vs out chart with granularity *Hari / Minggu / Bulan / Tahun*★ (ref): grid lines, a few axis values, a value bubble on hover or tap. Insight list★ (5.6), up to eight sentences |
+| **Kategori** | Donut + bar list with amount and Δ ("Makan Rp770 rb, +20% dari biasanya"). **Category × period matrix★** (12 periods; cells coloured on the spending scale; a cell opens Riwayat for that category and period). Trend of one chosen category★. **Tetap vs fleksibel**★ (5.4) |
+| **Arus kas & kekayaan★** | Net (in − out) per period; total saldo over time; savings rate over time |
+| **Akun** | Share per account over time, link to each account page (section 4) |
+| **Pola** | Calendar (8.4; a day opens a sheet with its rows); spending per weekday★; per day of the cycle★; small expenses★ (count and share); **unusual transactions★** (5.5); top merchants; subscriptions (recurring) |
+| **Tahunan★** | Twelve periods on one screen; total per category for the year; the most expensive period; seasons (Lebaran, school year) as notes on the chart |
+
+**Mobile (Insight):** one scrolling page, no tabs, no toolbar beyond the shared period:
+sentence cards (5.6) → donut of the period with names → 6-period mini trend → calendar → top
+merchants. The matrix, Tahunan, free ranges and the comparison picker are desktop only (2.3).
+
+- **Actions:** change tab, period, range, comparison, accounts; tap a bar → Riwayat of its
+  range; a slice or matrix cell → Riwayat of the category; a calendar day → day sheet; an
+  account → its page; an insight → its drill-down.
+- **Flow:** Analitik → Kategori → the matrix shows Jajan darker for three periods → click the
+  latest cell → Riwayat filtered → sort by amount → finds the big rows.
+- **Low data:** every block that needs more periods than exist shows the low-data state (8.9)
+  instead of an empty chart.
+- **API:** summary, trend, comparison, heatmap, top merchants exist. **New★:**
+  `compare=prev|avg3|avg6|last_year`, `from` / `to` and `account_id` on the analytics
+  endpoints; `?by=day|week|month|year` on trend; `GET /analytics/category-matrix?periods=`;
+  `GET /analytics/cashflow?periods=`; `GET /analytics/patterns`; `GET /analytics/insights`;
+  `GET /analytics/year?year=`.
+
+### 3.8 Pengaturan — settings (ringkas)
+
+- **Desktop:** a sub-menu on the left: **Profil & keamanan** (username, admin or not, "Ganti
+  password", signed-in devices★ with "Keluar dari semua perangkat"); **Kategori** (table:
+  name, icon, type; the *limit* lives in Rencana); **Akun utama**★ (default account for quick
+  add); **Telegram** (link, unlink); **Data** (export everything★: transactions now, accounts,
+  budgets and goals next; backup status once it exists; "versi dan data" line); **Kelola
+  user** (admins).
+- **Mobile:** the same sections stacked; Keluar at the bottom.
+- **Flow:** section → change → toast. Deleting a category or unlinking Telegram asks first
+  and says what happens to the data.
+- **API:** exists except sessions listing and full export (**new★**).
+
+### 3.9 Pemberitahuan — notifications★
+
+- **Desktop:** a panel that drops from the bell. **Mobile:** a sheet.
+- **On it:** budget at 80% and 100%, a recurring item or installment recorded, a goal
+  reached, a sinking fund due, "Periode selesai, yuk tutup buku", the weekly insight,
+  "Telegram tertaut". Newest first, unread marked.
+- **Actions:** open one (goes to its page), "Tandai semua dibaca".
+- **API:** a `notifications` table written where alerts and digests are already produced
+  (`services/alerts.py`, `digest.py`, recurring), `GET /notifications`,
+  `POST /notifications/read`. The same events still go to Telegram.
+
+### 3.10 Kelola user — admin
+
+- **On it:** add-user form; users with transaction count and Telegram state.
+- **Actions:** create, reset password (sheet), delete (confirm), "Matikan"★ (disable sign-in
+  without deleting).
+
+## 4. "Which account is the biggest drain, and what is the pattern?"
+
+**Charts, not a verdict** (D2, agreed 2026-11-29: "enough as graphs, more analytical"). The
+app shows the numbers and charts below and lets the user read them; it does not name a
+"paling boncos" account or rank accounts with a combined rule. For an account and a period,
+transfers between the user's own accounts left out:
+
+- **Pengeluaran** = expenses on the account; **Pemasukan** = income.
+- **Share** = its expenses ÷ all expenses (the one percentage helper, rounded down, D-25).
+- **Net** = income − expenses; **Burn** = expenses per day (rounded down); **Habis dalam** =
+  saldo ÷ net burn when the net is negative and the saldo positive ("saldo cukup ±9 hari").
+- **Change** = expenses against the usual (5.1).
+
+Charts: share of spending per account (bars), spending per account over 6 periods (stacked
+bars), saldo per account over the period (lines). The cards are sorted by spending, which is
+an order, not a judgement.
+
+Pattern charts on the account page:
+
+- **Per weekday** and **per day of the cycle**. *Not per hour*: web forms and receipts store
+  noon, so the hour is not reliable; the page says so.
+- **Top categories** on this account.
+- **Small expenses**: how many under a threshold (default Rp25 rb) and their share ("68
+  transaksi kecil = 31%").
+- **Trend over 6 periods** of its spending.
+
+## 5. Analysis definitions
+
+Every number below is computed in `backend/app/services/`; the web only formats. Integer
+rupiah; every division rounds down; percentages use the one helper (D-25).
+
+### 5.1 "Usual" — the comparison baseline
+
+- **Usual** = the average of the last *N* **complete** periods (the current one is never in
+  it), N = 3 by default, 6 on request. Periods before the user's first transaction do not
+  count, so a new user is not compared against zeros.
+- Fewer complete periods than N: use the ones there are and say so ("rata-rata 2 periode").
+  None: the low-data state (8.9).
+- During a period, the current period is compared **to the same day of the cycle**: spending
+  to day 12 of this cycle against the usual spending to day 12. Comparing an unfinished
+  period with whole ones would always say "down".
+- "Periode yang sama tahun lalu" = the cycle that started 12 months earlier.
+
+### 5.2 Savings rate and net
+
+- **Net** = income − expenses of the period (transfers excluded).
+- **Savings rate** = net ÷ income, the percentage helper; empty when income is 0. Its
+  behaviour for a negative net is pinned by a test when built.
+
+### 5.3 Net worth over time
+
+Total of the computed balances (D-26) of non-archived accounts at the end of each period.
+Computable from transactions and opening balances; nothing new is stored.
+
+### 5.4 Fixed vs flexible
+
+**Fixed** = rows created by a recurring item or installment (`source: recurring`);
+**flexible** = every other expense. Simple and explainable; a category can be "fixed" in
+practice without being recurring (open D7).
+
+### 5.5 Unusual
+
+*(proposal, thresholds to tune after a month of use, open D6)*
+
+- **Unusual transaction:** an expense at least **3×** the median expense of its category over
+  the last 3 complete periods **and** at least Rp100 rb. At most five are listed.
+- **Rising category:** spending to this day of the cycle at least **30%** and at least
+  Rp100 rb above the usual to the same day.
+- **New subscription:** a recurring item created in this period.
+
+### 5.6 Insight sentences
+
+- Produced by one service; the web (Beranda, Analitik, Insight) and the bot's weekly insight
+  use the same sentences, so the two never disagree.
+- Each item returns the sentence, the numbers in it and a link target (the filtered Riwayat
+  or the page it is about). The web does not build sentences from numbers.
+- **Order:** warnings first (forecast below zero, budget over), then unusual transactions,
+  rising categories, bills due, then good news (savings rate up, a goal reached). Beranda
+  shows three, Analitik eight, Insight all.
+- **Tone:** facts, never judgement. "Jajan 30% di atas biasanya", not "kamu boros". At most one
+  emoji per screen (DESIGN.md section 12).
+
+## 6. Planning definitions
+
+### 6.1 Budget workspace
+
+- Rows: every expense category. Columns: **usual** (5.1), **previous period**, **spent so far**,
+  **plan** (the effective budget: override, else default, plus rollover when on), **left**,
+  **status** (ok / warn / over from the exact rule, D-25).
+- **"Isi dari rata-rata"** writes the usual into the plan, rounded down like every average. No
+  "round to Rp10 rb": that would be a second rounding rule.
+- **"Salin dari periode lalu"** copies the previous period's effective budgets.
+- **"Berlaku: seterusnya"** writes the category default; **"hanya periode ini"** writes an
+  override for the chosen period (both exist today, D-15).
+- A cell saves on Enter or leaving it, with a toast and "Urungkan"; nothing is lost when the
+  page is left.
+
+### 6.2 Expected income and "belum dialokasikan"
+
+- **Expected income** for a period = a value the user sets (default for new periods), or,
+  when unset, the usual income (5.1), shown as "perkiraan dari rata-rata".
+- **Belum dialokasikan** = expected income − total plan − the per-period need of goals and
+  sinking funds (6.4). Below zero is shown neutrally: "Rencanamu Rp200 rb di atas pemasukan".
+
+### 6.3 Recurring items and installments
+
+- **Frequency:** weekly (a weekday), monthly (day 1–28, as today), yearly (a date).
+- **Installment** = a recurring expense with an end (`ends_after` a count, or `end_date`). It
+  shows "ke-3 dari 12" and the amount still to pay (amount × payments left). After the last
+  payment it stops by itself and the bell says so.
+- Catch-up works as today: missed runs are recorded on the next daily job.
+
+### 6.4 Goals and sinking funds
+
+- Two kinds: **Tabungan** (save up to a target, optionally by a date) and **Dana sisihan**
+  (money set aside for a known cost on a date: Lebaran, school fees, insurance, motor tax).
+- **Left** = target − saved. **Needed per period** = left ÷ periods until the date, rounded
+  down; in the last period it is simply what is left, so the target is still reached.
+- **Estimated date** = the first period in which saved + k × pace ≥ target, where pace is the
+  average deposit of the last 3 complete periods. This is an integer comparison, not a new
+  rounding rule. No pace yet: "Belum bisa diperkirakan, setor dulu sekali".
+- **Reserve in sisa aman** (switch per goal, on by default for a dana sisihan): the part of
+  this period's need not yet deposited is held back from the safe amount per day, exactly
+  like recurring bills not yet due today. *Caveat for the build:* this only makes sense when
+  the total budget includes that money; the workspace shows the "Dana sisihan & target" row so
+  the user sees it.
+- When a dana sisihan's date arrives, the bell asks "Pakai dana Lebaran?" and offers to set
+  up the next one. Nothing happens on its own.
+
+### 6.5 Forecast
+
+- Daily points from tomorrow to +90 days. Start: today's total saldo of non-archived
+  accounts. Add recurring income on its dates; subtract recurring expenses and installments
+  on theirs; subtract the **flexible daily spend** (5.4), the average flexible expense per
+  day over the last 3 complete periods, rounded down, every day.
+- Output: the points, the first day below zero (if any), and the next income date.
+- It is labelled "perkiraan" everywhere and drawn dashed. It ignores budgets on purpose: it
+  shows what the habits say, not what the plan hopes.
+
+### 6.6 Emergency fund
+
+Months covered = total saldo of the accounts the user marks as savings (default: all) ÷ the
+usual monthly expenses, rounded down to one decimal ("2,3 bulan").
+
+### 6.7 Period close
+
+A **view**, not a state: nothing is locked, past rows stay editable, nothing is stored. It
+reads the finished period: plan vs actual per category, expected vs actual income, goal
+deposits vs need, and three highlights (5.6). The bell reminds once when a period ends.
+
+## 7. What stays out (for now)
+
+- **A combined family view** (everyone's spending together). Each user keeps their own data
+  (D-18). Agreed: not now.
+- Investments, bank connections, iOS / native apps (requirements, "Out of scope").
+- Scenarios ("what if I cut Jajan 20%"): the workspace already lets you try numbers before
+  saving; a separate simulator is not needed yet.
+
+## 8. Design-system changes
+
+The intended design is `redesignUI/DESIGN.md` (D-41). The changes below need to go into it
+when the first milestone of this rebuild starts: section 4 (navigation: Akun in the sidebar,
+the new pill), section 5 (fixed sidebar, page types), section 8 (the new components), section
+11 (charts, low data, deltas) and section 15 (checklist). Note: DESIGN.md is ignored by git
+(architecture.md, gap U4).
+
+### 8.1 Text system (F1)
+
+Every block: **label** (13 px, grey) → **value** (one of three sizes) → **caption** (13 px,
+at most one line, only when it adds something). Number sizes: *hero* (Fraunces, one per page
+area), *card value* (22–24), *row value* (15–18). Table cells use DM Sans, 14 px (8.6). A
+number never appears without a label. Copy: "kamu", sentence case, no mid-dot lists, no
+jargon ("proyeksi" and "rollover" become plain words).
+
+### 8.2 Card grid (F2)
+
+12-column grid; cards **S** (3 columns), **M** (6), **L** (12); a row of cards shares one
+height (CSS grid rows). Content that does not fit is cut to a summary and "Lihat semua",
+never grown. Same padding, title style and empty shape everywhere.
+
+### 8.3 Deltas and status colour
+
+- Up and down are written with a sign and words ("+12% dari biasanya", "−5%"), **without
+  colour**. Spending going up is not red.
+- Colour is for **real status** only: budget warn (honey), budget over (tomato), saldo
+  forecast below zero (tomato + a sentence). The expense series in charts is not red. This
+  answers the old D5.
+
+### 8.4 Calendar (F5, F6)
+
+- Colour = total spent that day, in absolute levels against a reference: the daily allowance
+  when a budget exists, the usual per day otherwise. Levels: none, up to half, up to the
+  reference, up to 1.5×, above 1.5×.
+- The legend prints the ranges in rupiah; the caption says "Warna = total pengeluaran hari
+  itu".
+- Today = a small dot under the number. Selected = a tomato outline; a tap opens the day's
+  rows.
+- The same cream → honey → tomato scale colours the category × period matrix, so the colour
+  always means "how much was spent".
+
+### 8.5 Layout shell and page types (F4)
+
+- Sidebar fixed to the window's left edge, full height. The 1440 px centred box goes.
+- **Ringkas** pages (Beranda, Catat, Akun, Pengaturan, Kelola user): content up to 880 px with
+  a panel, up to 1200 px without, as today.
+- **Kerja** pages (Riwayat, Rencana, Analitik): content uses the whole width right of the
+  sidebar, up to 1440 px.
+- Every page keeps the **same left edge**; only the right edge differs by type.
+- Right panel: Beranda (Terbaru, Mendatang) and Riwayat (the selected transaction). Rencana
+  and Analitik have no panel; they need the width.
+
+### 8.6 New components
+
+| Component | Rules |
+|---|---|
+| **Data table** | Sticky header and first column; numbers right-aligned and tabular; sortable headers; selected row highlighted. Cells show `1.250.000` with "Rp" in the column header. On a tablet the table scrolls sideways **inside its box**; the page never does |
+| **Editable cell** | Enter saves, Esc cancels, Tab moves to the next row; toast with Urungkan. Scope ("seterusnya / hanya periode ini") is one switch for the table, not per cell |
+| **Tabs** | Under the page header; each tab is a URL so Back and links work. Not used on mobile, where the light pages are one scroll |
+| **Toolbar** | Period or range, "Bandingkan dengan", accounts; sticky under the header |
+| **Range picker** | Two months side by side on desktop, a sheet on mobile; presets "Periode ini", "3 periode", "Tahun ini" |
+| **Insight card** | Icon tile + one sentence with the key number in bold + "Lihat". No chart inside |
+| **Multi-select bar** | Appears when rows are checked: "3 dipilih" + actions; Esc clears |
+| **Desktop-only line** | One neutral line "Lengkapnya di layar lebar", same style everywhere |
+
+**Density.** DESIGN.md forbids shrinking text to fit more; that stays. Tables get a written
+exception: rows 40–44 px (transaction rows stay 56 / 60 px), 14 px text, and 36 px inputs
+inside cells **only at ≥ 1280 px with a mouse** (`pointer: fine`), the same kind of
+exception the donut legend already has. Touch screens keep 44 px targets (agreed).
+
+### 8.7 Charts (F3)
+
+- **Hand-drawn SVG, no chart library** (D-17 stays; agreed). Shared building blocks (axis,
+  line, bar, area) once a third chart needs them (rule of three).
+- **Palette:** 8 clearly different hues for categories (separate from the soft tile pairs),
+  top five + one grey "Lainnya", names and amounts beside the marks. Checked for colour-blind
+  safety with the dataviz validator at build time.
+- **Kinds needed:** donut, bars (exists); line (saldo, net worth); line with forecast (solid
+  then dashed, paler fill, labelled "perkiraan"); stacked bars (per account); matrix cells;
+  sparkline; weekday bars.
+- **Marks:** a "today" line, markers for income and bills, a zero line when a forecast goes
+  below it.
+- **Interaction:** hover on desktop shows a guide line and the value; tap on mobile. A bar, a
+  slice or a cell opens Riwayat filtered to it.
+
+### 8.8 Mascot
+
+New success moments: "Tutup buku selesai" and a goal reached. No mascot on Analitik.
+
+### 8.9 Low-data state
+
+Many new blocks need complete periods (usual, matrix, forecast, close). The database is new
+and empty, so **this is the first thing the owner will see**. One pattern everywhere: a ghost
+chart in the block's real shape + one sentence ("Muncul setelah 3 periode data, kamu baru
+punya 1") + one action when there is one ("Tambahkan gaji sebagai pemasukan berulang").
+Never an empty chart or a row of zeros.
+
+## 9. Production readiness (the old M12, plus what the rebuild adds)
+
+Split over two milestones (section 11): what must hold before real data goes online is in
+M14, the rest in M20. From [architecture.md](architecture.md), "Planned and not done": nightly backup with a
+restore drill (D-35, S3); dependency upgrades, each approved (S12); webhook refuses when no
+secret (S1); `/link` code length and attempt limit (S2); ownership checks for `receipt_id`,
+`parent_id`, budget `category_id` (S4); CSP and security headers (S5); login rate limit (S6);
+non-root container, photo cleanup (S7); CSV formula escaping (S8); streaming upload limit
+(S9); string bounds (M4); `/docs` closed (S10); Android host check (S11); `httpx`, Vite proxy,
+build output out of git (O2–O4); Caddy + Tailscale (D-33).
+
+Added by this rebuild: automated browser tests for the main flows (sign in, record, undo,
+filter, account page, budget workspace) in CI; PNG icons 192 / 512 / maskable and an offline
+page; error, empty and low-data states for every page; the bot's wording updated to the new
+page names (U1); a "versi dan data" line in Pengaturan; the new bulk endpoint checks every id
+(S4 style).
+
+## 10. Decisions
+
+### 10.1 Agreed with the owner (2026-11-29)
+
+| # | Agreed | Was |
+|---|---|---|
+| A1 | Device roles of section 2: mobile = record, check, light insight; desktop = planning and analysis workspace ([D-44](decisions.md)) | F13 |
+| A2 | Mobile pill: Beranda, Riwayat, Catat, Akun, Insight; Rencana from Beranda and the top bar | old D4 |
+| A3 | No combined family view for now | — |
+| A4 | Installments in scope, as recurring items with an end (6.3) | — |
+| A5 | Sinking funds are a kind of goal; their need can be held back from sisa aman, switch per goal (6.4) | — |
+| A6 | Expected income is part of planning, so "belum dialokasikan" can be shown (6.2) | — |
+| A7 | The mobile analysis page is called **Insight** | — |
+| A8 | Deltas carry no colour; colour only for real status; the expense series is not red (8.3) | old D5 |
+| A9 | 36 px inputs in table cells only at ≥ 1280 px with a mouse (8.6) | — |
+| A10 | Charts stay hand-drawn SVG, no library (8.7, D-17) | — |
+| A11 | Per-account analysis is charts and numbers only; no "paling boncos" label or ranking rule (section 4) | old D2 |
+| A12 | Milestones "online first": minimal hardening, then shell, Catat and Riwayat, Akun, Rencana, Analitik, and the rest of hardening last (section 11) | old D3 |
+
+Each of these gets its own [decisions.md](decisions.md) entry when the milestone that builds
+it starts; D-44 records the device split now.
+
+### 10.2 Still open
+
+- **D1** What exactly looked bad in "the writing": the text layout and hierarchy (assumed),
+  the digits' shape, or the wording?
+- **D6** The thresholds for "unusual" and "rising" (5.5): 3× median and Rp100 rb; 30% and
+  Rp100 rb.
+- **D7** "Fixed" spending = recurring rows only (5.4), or also a "tetap" switch per category?
+
+## 11. Milestones — "online first" (D3, agreed 2026-11-29)
+
+**Why this order.** Most new analysis and planning needs complete periods of real data:
+the usual needs 3, the matrix 12, the forecast 3, the period close 1. Production is down and
+the database is empty, so the app goes back online first and starts collecting data with
+the M13 UI; the pages that need the most data come last, when the data exists. Each
+milestone ends in something that runs end to end; the "Done when" lines are rough and are
+sharpened when the milestone becomes active in [roadmap.md](roadmap.md).
+
+**Components arrive with their first page**, not in a milestone of their own (YAGNI, rule of
+three): the data table with Riwayat, tabs and the toolbar with Rencana, the matrix and range
+picker with Analitik.
+
+1. **M14 — Safe to go online (minimal).** Nightly backup off the machine and one restore
+   drill (D-35, S3); webhook refuses without a secret (S1); `/link` code length and attempt
+   limit (S2); ownership checks for `receipt_id`, `parent_id`, budget `category_id` (S4);
+   login limit per IP and username (S6); vulnerable dependencies upgraded, each approved
+   (S12); Caddy on the VPS + Tailscale (D-33).
+   *Done when:* last night's backup restored into an empty data directory gives the same
+   totals; a webhook call without the secret header gets 403; the HTTPS site works on a
+   phone through the VPS; `pip-audit` and `npm audit` are clean or every finding is written
+   down. **From here real data is recorded every day.**
+2. **M15 — Shell and navigation.** Sidebar fixed to the left edge, page types *ringkas* /
+   *kerja* (8.5), navigation with Akun in the sidebar and Beranda, Riwayat, Catat, Akun,
+   Insight in the pill (2.4), context strip and shared period, text system (8.1), card grid
+   (8.2), chart palette (8.7), low-data state (8.9). Akun starts as the existing accounts
+   card on its own page; Insight starts as today's Analitik on mobile. DESIGN.md sections 4,
+   5, 8, 11 and 15 updated, and DESIGN.md put in git (gap U4, the owner chooses how).
+   *Done when:* at 390 / 768 / 1280 / 1536 px the sidebar touches the window's left edge, the
+   pill shows the five items, every page has the same left edge, and the updated DESIGN.md
+   checklist passes.
+3. **M16 — Catat and Riwayat (data quality).** Account in the Catat Cepat chips and a default
+   account (FR-6.8), note field, Catat banyak (FR-3.13); Riwayat filter bar, totals, desktop
+   table with the detail panel, receipt photo, revisions view, multi-select (FR-3.11, 3.12).
+   It comes before the analysis because per-account numbers are only right when every row is
+   on the right account; Catat banyak is also the way to re-enter old data.
+   *Done when:* a quick add with the chip set to GoPay lands on GoPay; Riwayat filtered by two
+   categories and a range shows totals equal to a hand sum; changing three rows at once
+   writes three revisions; five pasted lines become five rows; a receipt row shows its photo.
+4. **M17 — Akun.** Overview and pattern endpoints, the charts of section 4, archive (FR-6.6),
+   visible balance adjustment (FR-6.7). About one to two periods of data exist by now.
+   *Done when:* the per-account spending adds up to the period total (tested); an archived
+   account leaves the pickers but keeps its history; an adjustment shows as its own row.
+5. **M18 — Rencana.** Tabs and toolbar; budget workspace and expected income (6.1, 6.2);
+   recurring frequencies and installments (6.3); goals with left, need, estimated date,
+   sinking funds and the reserve (6.4); forecast and emergency fund (6.5, 6.6); period close
+   (6.7); Rencana ringan on mobile.
+   *Done when:* "Isi dari rata-rata" equals a hand-computed average; a "hanya periode ini"
+   edit changes only that period; an installment of 12 stops after the 12th (tested); the
+   forecast's first day below zero matches a hand example (tested); the close shows the last
+   finished period.
+6. **M19 — Analitik and Insight.** Section 5: the usual, savings rate, net worth over time,
+   matrix, fixed vs flexible, patterns and unusual, Tahunan, insight sentences shared with the
+   bot's weekly insight; the full Analitik tabs on desktop and Insight on mobile. Ideally three
+   or more complete periods exist by now.
+   *Done when:* a matrix cell equals Riwayat's total for that category and period; an
+   unfinished period is compared at the same day of the cycle (tested); the bot's weekly
+   insight and the web show the same sentences; blocks with too few periods show the
+   low-data state.
+7. **M20 — Notifications, Pengaturan and the rest of hardening.** Notifications (3.9), profile
+   and signed-in devices, full export; CSP and security headers (S5), non-root container and
+   photo cleanup (S7), CSV escaping (S8), streaming upload limit (S9), string bounds (M4),
+   `/docs` closed (S10), Android host check (S11), O2–O4, browser tests in CI.
+   *Done when:* a budget alert at 80% appears under the bell and in Telegram; "Keluar dari
+   semua perangkat" ends the other sessions; responses carry a CSP header; an exported
+   description starting with `=` opens as text.
+
+**Old data.** If the owner has three or more months of old records, re-entering them right
+after M16 (with Catat banyak) gives M17–M19 real history at once. A CSV import would be
+faster but needs the duplicate-detection decision first (roadmap, "After the MVP").

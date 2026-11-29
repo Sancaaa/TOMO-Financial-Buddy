@@ -28,7 +28,21 @@ The app talks to people in Indonesian; the code and docs are in English.
 All the logic lives in the backend; the bot, the web app and the Android
 wrapper are thin clients. Details: [architecture](docs/architecture.md).
 
+## Where each device fits
+
+| Channel | Job |
+|---|---|
+| **Telegram bot** | The fastest way to record; alerts and digests |
+| **Mobile** (phone browser, PWA, Android app) | Record, see where you stand, correct, a few insight sentences |
+| **Desktop** (wide browser) | Plan and analyse: budgets, forecasts, period close, tables and drill-down |
+
+The same data and the same server behind all three; the phone shows a lighter
+version of the desktop pages, never different numbers (decision D-44).
+
 ## Features
+
+What is **built today**. The web is one responsive app, so "Web" means phone
+and desktop alike for now.
 
 | Feature | Where | What it does |
 |---|---|---|
@@ -45,6 +59,16 @@ wrapper are thin clients. Details: [architecture](docs/architecture.md).
 | Export | Web | CSV of transactions |
 | Family accounts | Web | Each person has their own data; an admin manages users |
 
+**Planned, not built** (proposal in [pages](docs/pages.md), not scheduled):
+
+| Feature | Where | What it will do |
+|---|---|---|
+| Accounts page | Mobile, desktop | Charts of where the money goes per account, and each account's pattern |
+| Insight | Mobile | A few plain sentences: what is above usual, what is unusual, what is due |
+| Analysis workspace | Desktop | Compare with the usual, savings rate, net worth over time, category × period table, fixed vs flexible, patterns, a yearly view |
+| Planning workspace | Desktop | Budget table filled from your averages, expected income, installments, sinking funds (Lebaran, school fees), a 90-day saldo forecast, period close |
+| History table | Desktop | Many filters, totals, change many rows at once, paste many entries at once |
+
 Status of every requirement: [requirements](docs/requirements.md). What is
 built, active and next: [roadmap](docs/roadmap.md).
 
@@ -60,6 +84,7 @@ built, active and next: [roadmap](docs/roadmap.md).
 | [docs/design.md](docs/design.md) | Colours, type, layout, components |
 | [docs/deploy.md](docs/deploy.md) | Running locally, how production ran, backups |
 | [docs/requirements.md](docs/requirements.md) | Product requirements and their status |
+| [docs/pages.md](docs/pages.md) | Proposal for the rebuild: every page on mobile and desktop, analysis and planning definitions |
 | [CLAUDE.md](CLAUDE.md) | Rules for AI assistants working in this repo |
 
 ## Run it for development

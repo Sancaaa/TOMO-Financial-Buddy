@@ -431,6 +431,11 @@ former milestone M12 was closed unbuilt, see "Planned and not done" below).
 37. **U3 — PWA icons.** The manifest has one 600 px PNG tile and the logo SVG; no
     192 / 512 PNG and no maskable icon, so Android may fall back to a generic
     install icon *(inferred, not tested on a device)*. Needs an image tool.
+38. **U4 — The design source of truth is not in git.** `redesignUI/DESIGN.md` is the
+    intended design (D-41) and `docs/design.md` points to it, but `.gitignore` line 34
+    (`redesignUI/*`) excludes the whole folder, so the file has no history and is not in
+    a fresh clone. Found on 2026-11-29 while revising pages.md; not changed. Either move
+    DESIGN.md into `docs/` or un-ignore that one file.
 
 ### Planned and not done (formerly milestone M12)
 
