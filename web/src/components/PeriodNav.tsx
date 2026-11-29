@@ -10,7 +10,14 @@ import { useCycle, useSummary } from "../lib/queries";
  * ones the server sent. With `heading` the name is the page's h1 (Beranda); without it the
  * name is plain text next to the page title.
  */
-export function PeriodNav({ heading = false }: { heading?: boolean }) {
+export function PeriodNav({
+  heading = false,
+  range,
+}: {
+  heading?: boolean;
+  /** A free range or all time is on (Riwayat): show its text and a way back instead of ‹ › */
+  range?: { text: string; onReset: () => void };
+}) {
   const { period, canNext, prev, next, setPeriod } = usePeriod();
   const cycle = useCycle();
   const summary = useSummary(period); // only for the dates of the period
@@ -28,6 +35,15 @@ export function PeriodNav({ heading = false }: { heading?: boolean }) {
     } catch {
       el.focus(); // browsers without showPicker(): the focused input still takes typing
     }
+  }
+
+  if (range) {
+    return (
+      <div className="periodnav">
+        <span className="periodnav-range">{range.text}</span>
+        <button type="button" className="btn btn-sm" onClick={range.onReset}>Kembali ke periode</button>
+      </div>
+    );
   }
 
   const label = (

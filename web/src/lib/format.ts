@@ -80,7 +80,42 @@ export function dayKey(iso: string): string {
 }
 
 export function todayInput(): string {
-  const d = new Date();
-  const off = d.getTimezoneOffset();
-  return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10);
+  return dateInput(new Date().toISOString());
+}
+
+// The local calendar day of an API time, for <input type="date">. The API sends UTC (D-36), so
+// slicing the text would give the UTC day: "kemarin" typed at 06.00 WIB would show two days ago.
+export function dateInput(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// A free date range for the period control (pages.md 2.5): "1 Agu – 27 Nov 2026". The year is
+// written once when both ends share it, twice when they do not; one open end reads "Sejak …" /
+// "Sampai …". Both arguments are YYYY-MM-DD; "" means open.
+export function rangeLabel(from: string, to: string): string {
+  const year = (d: string) => d.split("-")[0];
+  if (from && to) {
+    const first = year(from) === year(to) ? shortDate(from) : `${shortDate(from)} ${year(from)}`;
+    return `${first} – ${shortDate(to)} ${year(to)}`;
+  }
+  if (from) return `Sejak ${shortDate(from)} ${year(from)}`;
+  if (to) return `Sampai ${shortDate(to)} ${year(to)}`;
+  return "Semua waktu";
+}
+
+// "28 Nov 14.02" in the browser's local time. A time without an offset (some revision
+// timestamps) is UTC, so a "Z" is added before parsing.
+export function dateTimeLabel(iso: string): string {
+  const d = new Date(/(Z|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : iso + "Z");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${d.getDate()} ${MONTHS[d.getMonth() + 1]} ${hh}.${mm}`;
+}
+
+// "14.02" for the time column of the table.
+export function timeLabel(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}`;
 }

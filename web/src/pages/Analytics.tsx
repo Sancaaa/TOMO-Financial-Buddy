@@ -43,7 +43,7 @@ export function Analytics() {
   function toHistory(categoryId?: number) {
     const qs = new URLSearchParams();
     if (month) qs.set("periode", month);
-    if (categoryId) qs.set("category_id", String(categoryId));
+    if (categoryId) qs.set("kategori", String(categoryId));
     navigate(`/riwayat?${qs}`);
   }
   const drilldown = (name: string) => toHistory(catMap.get(name));

@@ -12,18 +12,21 @@ export function PageHead({
   title,
   right,
   period = false,
+  range,
   strip = false,
 }: {
   title?: string;
   right?: ReactNode;
   period?: boolean;
+  /** replaces the period control with a range's text and "Kembali ke periode" (Riwayat) */
+  range?: { text: string; onReset: () => void };
   strip?: boolean;
 }) {
   return (
     <>
       <header className="pagehead">
         {title && <h1>{title}</h1>}
-        {period && <PeriodNav heading={!title} />}
+        {period && <PeriodNav heading={!title} range={range} />}
         {right && <div className="pagehead-right">{right}</div>}
       </header>
       {strip && <ContextStrip />}

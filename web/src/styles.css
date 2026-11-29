@@ -742,3 +742,103 @@ a { color: var(--tomato-700); text-decoration: none; }
   .toast { animation: toast-fade 150ms linear; }
   @keyframes toast-fade { from { opacity: 0; } to { opacity: 1; } }
 }
+
+/* --- Catat Cepat: the account chip is a button (M16) --- */
+.chip-btn { cursor: pointer; font: inherit; font-weight: 500; }
+.chip-btn:hover { background: var(--tomato-100); border-color: var(--tomato-100); color: var(--tomato-700); }
+.pill.pill-warn { background: var(--honey-100); color: var(--honey-700); }
+.btn-ghost { border-color: transparent; background: transparent; color: var(--text-2); }
+.btn-on { background: var(--tomato-100); border-color: var(--tomato-100); color: var(--tomato-700); }
+.field-label { font-size: 13px; line-height: 18px; color: var(--text-2); }
+
+/* --- Riwayat: filter bar, result strip, table, multi-select bar (pages.md 3.3, 8.6) --- */
+.fbar { display: flex; flex-direction: column; gap: var(--s-2); }
+.fbar-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); }
+.fbar-row .chips { flex: none; }
+.fsearch { flex: 1; min-width: 200px; }
+.fsearch input { min-height: 44px; }
+/* a filter chip: 44px for a finger, 36px where there is a mouse (the same exception as the legend) */
+.fchip { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+@media (min-width: 1280px) and (hover: hover) and (pointer: fine) { .fchip { min-height: 36px; } .fsearch input { min-height: 36px; } }
+.fchip.removable { padding-right: var(--s-2); }
+.fchips { align-items: center; }
+/* the compact bar's type chips scroll sideways inside their own row, never the page */
+.fscroll { overflow-x: auto; scrollbar-width: none; }
+.fscroll::-webkit-scrollbar { display: none; }
+.fscroll .chips { flex-wrap: nowrap; }
+.fscroll .chip { white-space: nowrap; }
+.fmenu { position: relative; }
+.fmenu-pop {
+  position: absolute; z-index: 20; top: calc(100% + var(--s-1)); left: 0; min-width: 260px; max-height: 340px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-2);
+  padding: var(--s-3);
+}
+.checks { display: flex; flex-direction: column; }
+.fmenu-pop .row .field { min-width: 120px; }
+
+.rstrip {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2) var(--s-4);
+  padding: var(--s-3) var(--s-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
+}
+@media (min-width: 768px) { .rstrip { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.stat-btn { border: 1px solid transparent; background: none; text-align: left; font: inherit; color: inherit; border-radius: var(--r-sm); padding: var(--s-1) var(--s-2); margin: calc(-1 * var(--s-1)) calc(-1 * var(--s-2)); cursor: pointer; }
+.stat-btn:hover { background: var(--surface-sunken); }
+.stat-btn.on { background: var(--tomato-100); }
+
+.histcard { padding: var(--s-3); }
+@media (min-width: 768px) { .histcard { padding: var(--s-4); } }
+/* the panel of Riwayat only exists as a column from 1280 px; below that it would be an empty block */
+.panel:empty { display: none; }
+
+.table-box { overflow: auto; max-height: 68vh; border-radius: var(--r-sm); }
+.dtable { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; line-height: 20px; min-width: 640px; }
+.dtable th {
+  position: sticky; top: 0; z-index: 2; background: var(--surface); text-align: left; font-weight: 500; font-size: 13px;
+  color: var(--text-3); padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--border-strong); white-space: nowrap;
+}
+.dtable td { height: 44px; padding: var(--s-1) var(--s-3); border-bottom: 1px solid var(--border); vertical-align: middle; }
+.dtable .num { text-align: right; white-space: nowrap; }
+.dtable td.inc { color: var(--income); }
+.dtable .nowrap { white-space: nowrap; }
+.dtable .cell-title { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dtable .col-check { width: 44px; padding-inline: var(--s-2); text-align: center; position: sticky; left: 0; z-index: 1; background: var(--surface); }
+.dtable th.col-check { z-index: 3; }
+.dtable .col-check input { width: 18px; height: 18px; accent-color: var(--tomato-600); }
+.dtable tbody tr { cursor: pointer; }
+.dtable tbody tr:hover td { background: var(--surface-sunken); }
+.dtable tbody tr.selected td { background: var(--tomato-100); }
+.dtable tbody tr.checked td { background: var(--surface-sunken); }
+.dtable tbody tr:focus-visible { outline: 2px solid var(--tomato-500); outline-offset: -2px; }
+.th-sort { border: none; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.th-sort:hover { color: var(--tomato-700); }
+.dtable th.num .th-sort { text-align: right; }
+
+.bulkbar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); position: sticky; top: var(--s-2); z-index: 5;
+  padding: var(--s-2) var(--s-3); background: var(--surface); border: 1px solid var(--tomato-500); border-radius: var(--r-md); box-shadow: var(--shadow-1);
+}
+.bulkbar strong { margin-right: var(--s-2); }
+.bulkbar-err { flex-basis: 100%; }
+
+/* the period control while a range is on: its text, then the way back */
+.periodnav-range { font-size: 15px; font-weight: 500; color: var(--text); padding: 0 var(--s-2); }
+
+/* the receipt photo and the kept versions in the edit form */
+.receipt-photo { display: block; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; background: var(--surface-sunken); }
+.receipt-photo img { display: block; width: 100%; max-height: 220px; object-fit: contain; }
+.revlist { margin: 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-2); font-size: 13px; line-height: 18px; color: var(--text-2); }
+
+/* --- Catat banyak: an editable table, one row per pasted line (desktop only) --- */
+.batch-acc { flex: 1; max-width: 280px; }
+.batch-read { align-self: flex-end; }
+.batch-table { min-width: 980px; }
+.batch-table tr.unread td { background: var(--honey-100); }
+.batch-line { max-width: 200px; }
+.batch-line span:first-child { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cell-input {
+  width: 100%; min-height: 36px; border: 1px solid var(--border-strong); border-radius: var(--r-sm);
+  background: var(--surface); color: var(--text); padding: 0 var(--s-2); font: inherit; font-size: 14px;
+}
+.cell-input.num { text-align: right; font-variant-numeric: lining-nums tabular-nums; min-width: 96px; }
+.cell-input:focus { outline: 2px solid var(--tomato-500); outline-offset: 1px; }
+.batch-table .btn { min-height: 36px; }

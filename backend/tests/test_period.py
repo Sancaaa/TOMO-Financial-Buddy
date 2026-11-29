@@ -138,7 +138,7 @@ def test_history_and_export_use_the_same_window(cycle5):
 
         resp = cycle5.get("/export", params={"month": month})
         rows = list(csv.reader(io.StringIO(resp.text)))[1:]
-        assert sorted(int(r[5]) for r in rows) == expected
+        assert sorted(int(r[6]) for r in rows) == expected
 
 
 def test_comparison_compares_two_cycles(cycle5):

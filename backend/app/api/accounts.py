@@ -6,7 +6,9 @@ from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models import Account, User
 from app.schemas.account import AccountCreate, AccountOut, AccountUpdate, NetWorthOut
+from app.schemas.account import DefaultAccountIn
 from app.services.ledger import account_balance, account_balances
+from app.services.transactions import set_default_account
 
 router = APIRouter(
     prefix="/accounts", tags=["accounts"], dependencies=[Depends(get_current_user)]
@@ -60,6 +62,19 @@ def create_account(
     db.commit()
     db.refresh(account)
     return _out(account, account.opening_balance)
+
+
+@router.put("/default", status_code=status.HTTP_204_NO_CONTENT)
+def put_default_account(
+    payload: DefaultAccountIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> None:
+    """The account quick add and the bot use when none is named (FR-6.8)."""
+    try:
+        set_default_account(db, user, payload.account_id)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc))
 
 
 @router.patch("/{account_id}", response_model=AccountOut)

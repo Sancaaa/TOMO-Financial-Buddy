@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
+import { txQueryString, type TxFilters } from "./txFilter";
 import type {
   Account,
   AdminUser,
@@ -8,12 +9,14 @@ import type {
   Category,
   Comparison,
   Cycle,
+  BatchPreviewItem,
   Heatmap,
   LinkCode,
   NetWorth,
   OCRResult,
   QuickPreview,
   Recurring,
+  Revision,
   SavingGoal,
   Summary,
   TopMerchants,
@@ -43,25 +46,38 @@ export function useNetWorth() {
   });
 }
 
-export interface TxFilters {
-  month?: string;
-  category_id?: number;
-  type?: string;
-  q?: string;
-  limit?: number;
-  offset?: number;
-}
+export type { TxFilters };
 
 export function useTransactions(filters: TxFilters, enabled = true) {
-  const params = new URLSearchParams();
-  for (const [k, v] of Object.entries(filters)) {
-    if (v !== undefined && v !== "") params.set(k, String(v));
-  }
-  const qs = params.toString();
   return useQuery({
     queryKey: ["transactions", filters],
-    queryFn: () => api.get<TransactionList>(`/transactions${qs ? "?" + qs : ""}`),
+    queryFn: () => api.get<TransactionList>(`/transactions${txQueryString(filters)}`),
     enabled, // callers wait for the cycle's `current_period` before asking for "this month"
+  });
+}
+
+const PAGE = 50;
+
+// Riwayat: pages of PAGE rows added with "Muat lebih" (offset paging). The totals are the same
+// on every page (they cover the whole filter), so the first page's are used. Same "transactions"
+// key prefix as above, so every edit that invalidates the list refreshes this too.
+export function useTransactionPages(filters: TxFilters, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: ["transactions", "pages", filters],
+    queryFn: ({ pageParam }) =>
+      api.get<TransactionList>(`/transactions${txQueryString({ ...filters, limit: PAGE, offset: pageParam })}`),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.offset + last.items.length < last.total ? last.offset + PAGE : undefined),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useRevisions(id: number | null) {
+  return useQuery({
+    queryKey: ["revisions", id],
+    queryFn: () => api.get<Revision[]>(`/transactions/${id}/revisions`),
+    enabled: id !== null,
   });
 }
 
@@ -109,6 +125,7 @@ function useInvalidateData() {
   const qc = useQueryClient();
   return () => {
     qc.invalidateQueries({ queryKey: ["transactions"] });
+    qc.invalidateQueries({ queryKey: ["revisions"] });
     qc.invalidateQueries({ queryKey: ["summary"] });
     qc.invalidateQueries({ queryKey: ["trend"] });
     qc.invalidateQueries({ queryKey: ["comparison"] });
@@ -191,8 +208,8 @@ export function useDeleteRecurring() {
 export function useQuickAdd() {
   const invalidate = useInvalidateData();
   return useMutation({
-    mutationFn: (text: string) =>
-      api.post<Transaction>("/transactions/quick", { text }),
+    mutationFn: ({ text, accountId }: { text: string; accountId: number | null }) =>
+      api.post<Transaction>("/transactions/quick", { text, ...(accountId ? { account_id: accountId } : {}) }),
     onSuccess: invalidate,
   });
 }
@@ -201,7 +218,7 @@ export function useQuickAdd() {
 // request is not made per keystroke. Each text has its own query key, so a slow answer for
 // an older text can never replace the answer for the current one; the previous answer stays
 // on screen (marked `stale`) until the new one arrives, so the chips do not blink.
-export function useQuickPreview(text: string) {
+export function useQuickPreview(text: string, accountId: number | null = null) {
   const [settled, setSettled] = useState(text);
   useEffect(() => {
     const t = setTimeout(() => setSettled(text), 300);
@@ -210,8 +227,9 @@ export function useQuickPreview(text: string) {
   const current = text.trim();
   const asked = settled.trim();
   const query = useQuery({
-    queryKey: ["quick-preview", asked],
-    queryFn: () => api.post<QuickPreview>("/transactions/quick/preview", { text: asked }),
+    queryKey: ["quick-preview", asked, accountId],
+    queryFn: () =>
+      api.post<QuickPreview>("/transactions/quick/preview", { text: asked, ...(accountId ? { account_id: accountId } : {}) }),
     enabled: asked.length > 0,
     staleTime: 0,
     placeholderData: keepPreviousData,
@@ -228,6 +246,50 @@ export function useCreateTransaction() {
     mutationFn: (body: Record<string, unknown>) =>
       api.post<Transaction>("/transactions", body),
     onSuccess: invalidate,
+  });
+}
+
+// Catat banyak (M16): the server reads every pasted line; nothing is saved by asking.
+export function usePreviewBatch() {
+  return useMutation({
+    mutationFn: ({ lines, accountId }: { lines: string[]; accountId: number | null }) =>
+      api.post<{ items: BatchPreviewItem[] }>("/transactions/quick/preview-batch", {
+        lines,
+        ...(accountId ? { account_id: accountId } : {}),
+      }),
+  });
+}
+
+// All or nothing, 1..100 items (D-47). Used by "Simpan semua" and to undo a bulk delete.
+export function useBatchCreate() {
+  const invalidate = useInvalidateData();
+  return useMutation({
+    mutationFn: (items: Record<string, unknown>[]) => api.post<Transaction[]>("/transactions/batch", { items }),
+    onSuccess: invalidate,
+  });
+}
+
+export type BulkBody =
+  | { ids: number[]; action: "set_category"; category_id: number | null }
+  | { ids: number[]; action: "set_account"; account_id: number }
+  | { ids: number[]; action: "delete" };
+
+// All or nothing; `count` is the rows that really changed (D-47).
+export function useBulk() {
+  const invalidate = useInvalidateData();
+  return useMutation({
+    mutationFn: (body: BulkBody) => api.post<{ count: number }>("/transactions/bulk", body),
+    onSuccess: invalidate,
+  });
+}
+
+// "Akun utama untuk catat cepat". /auth/me carries the resolved id, so callers refresh the user.
+export function useSetDefaultAccount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (account_id: number) => api.put<void>("/accounts/default", { account_id }),
+    // the chips of Catat Cepat show the default account until one is picked
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["quick-preview"] }),
   });
 }
 

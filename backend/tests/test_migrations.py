@@ -14,6 +14,7 @@ def test_all_migrations_recorded_and_rerun_is_a_noop(fresh_db):
         names = [r[0] for r in conn.execute(text("SELECT name FROM schema_migrations"))]
     assert names[0] == "0001_init.sql"
     assert "0003_transaction_revisions.sql" in names
+    assert "0005_transaction_note.sql" in names
 
 
 def test_sqlite_settings_on_every_connection(fresh_db):

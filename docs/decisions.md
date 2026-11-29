@@ -1277,3 +1277,48 @@ an amount follows `CLAUDE.md`: the web does no money maths beyond formatting
 for all pairs, so it is not for scatter plots or maps; gold is below 3:1 against
 the surface and relies on the written names. Gap M10 (total-budget percentage in
 the browser) now has one more user, `ContextStrip`.
+
+### D-47 — M16: default account, filters and totals on the server, bulk and batch all or nothing · accepted · 2026-11-29
+
+**What.**
+- The **default account** for quick add is `users.settings["default_account_id"]`,
+  read through one service function used by web quick add, the bot and every other
+  path that used to take "the first account". A missing or foreign id falls back to
+  the first account (today's behaviour). Set with `PUT /accounts/default`.
+- A transaction has a **note** (`transactions.note`, migration 0005), separate from
+  the one-line description.
+- `GET /transactions` filters by several categories and accounts, a date range,
+  an amount range, source and sort, and returns **`total_in`, `total_out`, `net`
+  for the whole filter**, summed in SQL. An account filter matches both sides of
+  a transfer. A period (`month`) and a range (`from` / `to`) are exclusive; with
+  neither, the list is all time. The CSV export uses the same filter function.
+- `POST /transactions/bulk` (change category, change account, delete) and
+  `POST /transactions/batch` (save many) are **all or nothing**: one foreign id or
+  one bad item and nothing is written. Each changed or deleted row gets its own
+  revision (D-27).
+- Undo of a bulk delete posts the rows back through `/transactions/batch` (new
+  ids, as the single undo already does); undo of a bulk change calls `bulk` again,
+  once per old value.
+
+**Why.** The owner wants per-account analysis (M17), which is only right when every
+row is on the right account; "always the first account" put GoPay spending on the
+cash account *(confirmed: FR-6.8, pages.md 3.4)*. Totals on the server follow
+`CLAUDE.md`: the web does no money maths *(confirmed rule)*. All or nothing,
+because a half-applied change to 30 rows cannot be explained or undone
+*(inferred)*.
+
+**Rejected.**
+- A `users.default_account_id` column with a foreign key: needs a migration and a
+  rebuild of `users` for the `ON DELETE SET NULL`; the settings JSON plus a
+  fallback gives the same behaviour *(inferred)*.
+- Totals of the loaded page summed in the browser: wrong as soon as there is a
+  "Muat lebih", and money maths in the web.
+- Skipping the rows that fail in a bulk change: the toast could not say what
+  happened, and undo would have to know which rows were skipped.
+- A restore endpoint for undo: one more write path; re-posting is what the single
+  undo already does.
+
+**Consequence.** Undo of a bulk delete gives the rows new ids, so their old
+revisions stay under the old ids. The settings JSON can hold an id of an account
+that was deleted; the fallback hides it, nothing cleans it up. Gap U5 is closed:
+Riwayat can show all time again.

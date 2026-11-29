@@ -1,7 +1,7 @@
-﻿from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import PeriodQuery, get_current_user
@@ -11,8 +11,17 @@ from app.core.database import get_db
 from app.models import Account, Category, Receipt, Transaction, User
 from app.schemas.receipt import OCRDraft, OCRItem, OCRResult
 from app.schemas.transaction import (
+    BatchCreate,
+    BulkChange,
+    BulkResult,
+    QuickBatchIn,
+    QuickBatchItem,
+    QuickBatchOut,
     QuickPreview,
     QuickPreviewIn,
+    RevisionOut,
+    SortKey,
+    Source,
     TransactionCreate,
     TransactionList,
     TransactionOut,
@@ -21,17 +30,37 @@ from app.schemas.transaction import (
     TransferCreate,
 )
 from app.services.categorizer import learn_from_correction, suggest_category
-from app.services.budget import resolve_period
+from app.services.money import MAX_AMOUNT
 from app.services.parser import parse_quick_input
-from app.services.period import period_bounds
 from app.services.receipts import build_draft, process_receipt
 from app.services.revisions import record_revision
+from app.services.transactions import (
+    TxFilter,
+    bulk_change,
+    default_account,
+    filtered_query,
+    list_revisions,
+    totals,
+)
 
 router = APIRouter(
     prefix="/transactions",
     tags=["transactions"],
     dependencies=[Depends(get_current_user)],
 )
+
+
+def _build_checked(db: Session, user: User, item: TransactionCreate) -> Transaction:
+    """A Transaction from a create payload, after every id in it is proven to be the caller's."""
+    data = item.model_dump()
+    if data.get("occurred_at") is None:
+        data["occurred_at"] = now_local()
+    _assert_owned(db, Account, data.get("account_id"), user.id, "Akun")
+    _assert_owned(db, Account, data.get("dest_account_id"), user.id, "Akun tujuan")
+    _assert_owned(db, Category, data.get("category_id"), user.id, "Kategori")
+    # a receipt of another user would leak its merchant into this user's top merchants
+    _assert_owned(db, Receipt, data.get("receipt_id"), user.id, "Struk")
+    return Transaction(user_id=user.id, **data)
 
 
 def _assert_owned(db: Session, model, obj_id: int | None, user_id: int, label: str) -> None:
@@ -43,44 +72,55 @@ def _assert_owned(db: Session, model, obj_id: int | None, user_id: int, label: s
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{label} tidak ditemukan")
 
 
-@router.get("", response_model=TransactionList)
-def list_transactions(
+def tx_filter(
     month: PeriodQuery = None,
-    category_id: int | None = None,
-    account_id: int | None = None,
+    category_id: Annotated[list[int] | None, Query(max_length=50)] = None,
+    account_id: Annotated[list[int] | None, Query(max_length=50)] = None,
     type: str | None = None,
     q: str | None = None,
+    date_from: Annotated[date | None, Query(alias="from")] = None,
+    date_to: Annotated[date | None, Query(alias="to")] = None,
+    amount_min: Annotated[int | None, Query(ge=1, le=MAX_AMOUNT)] = None,
+    amount_max: Annotated[int | None, Query(ge=1, le=MAX_AMOUNT)] = None,
+    source: Annotated[list[Source] | None, Query(max_length=10)] = None,
+) -> TxFilter:
+    """Query string -> TxFilter. Shared with GET /export so both obey the same rules."""
+    f = TxFilter(
+        month=month,
+        category_ids=category_id or [],
+        account_ids=account_id or [],
+        type=type,
+        q=q,
+        date_from=date_from,
+        date_to=date_to,
+        amount_min=amount_min,
+        amount_max=amount_max,
+        sources=list(source or []),
+    )
+    try:
+        f.validate()
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc))
+    return f
+
+
+@router.get("", response_model=TransactionList)
+def list_transactions(
+    f: TxFilter = Depends(tx_filter),
+    sort: SortKey = "date_desc",
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> TransactionList:
-    filters = [Transaction.user_id == user.id]
-    if month is not None:
-        # The same cycle window as analytics and budgets (D-32).
-        period, day = resolve_period(db, user.id, month)
-        start, end = period_bounds(period, day)
-        filters.append(Transaction.occurred_at >= start)
-        filters.append(Transaction.occurred_at <= end)
-    if category_id is not None:
-        filters.append(Transaction.category_id == category_id)
-    if account_id is not None:
-        filters.append(Transaction.account_id == account_id)
-    if type is not None:
-        filters.append(Transaction.type == type)
-    if q:
-        filters.append(Transaction.description.ilike(f"%{q}%"))
-
-    total = db.scalar(select(func.count()).select_from(Transaction).where(*filters))
-    stmt = (
-        select(Transaction)
-        .where(*filters)
-        .order_by(Transaction.occurred_at.desc(), Transaction.id.desc())
-        .limit(limit)
-        .offset(offset)
+    count, total_in, total_out = totals(db, user, f)
+    items = list(
+        db.scalars(filtered_query(db, user, f, sort).limit(limit).offset(offset)).all()
     )
-    items = list(db.scalars(stmt).all())
-    return TransactionList(items=items, total=total or 0, limit=limit, offset=offset)
+    return TransactionList(
+        items=items, total=count, limit=limit, offset=offset,
+        total_in=total_in, total_out=total_out, net=total_in - total_out,
+    )
 
 
 @router.post("", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)
@@ -89,15 +129,7 @@ def create_transaction(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> Transaction:
-    data = payload.model_dump()
-    if data.get("occurred_at") is None:
-        data["occurred_at"] = now_local()
-    _assert_owned(db, Account, data.get("account_id"), user.id, "Akun")
-    _assert_owned(db, Account, data.get("dest_account_id"), user.id, "Akun tujuan")
-    _assert_owned(db, Category, data.get("category_id"), user.id, "Kategori")
-    # a receipt of another user would leak its merchant into this user's top merchants
-    _assert_owned(db, Receipt, data.get("receipt_id"), user.id, "Struk")
-    tx = Transaction(user_id=user.id, **data)
+    tx = _build_checked(db, user, payload)
     db.add(tx)
     db.flush()
     db.commit()
@@ -105,34 +137,39 @@ def create_transaction(
     return tx
 
 
-def _resolve_quick(db: Session, user: User, text: str):
+@router.post("/batch", response_model=list[TransactionOut], status_code=status.HTTP_201_CREATED)
+def create_batch(
+    payload: BatchCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[Transaction]:
+    """Save many at once (Catat banyak; also undoes a bulk delete). All or nothing."""
+    # every item is checked before anything is added, and there is one commit
+    txs = [_build_checked(db, user, item) for item in payload.items]
+    db.add_all(txs)
+    db.flush()
+    db.commit()
+    for tx in txs:
+        db.refresh(tx)
+    return txs
+
+
+def _resolve_quick(db: Session, user: User, text: str, account_id: int | None = None):
     """The one place that turns free text into (parsed, category, account).
 
-    Used by `quick_add` (saves) and `quick_preview` (does not), so the chips the web shows
-    while typing can never differ from what Enter saves (D-42).
+    Used by `quick_add` (saves), `quick_preview` and `preview-batch` (do not), so the chips
+    the web shows while typing can never differ from what Enter saves (D-42). A named
+    `account_id` replaces the default account; the caller has checked it is the user's.
     """
     parsed = parse_quick_input(text, now_local())
     if parsed is None:
         return None, None, None
     category = suggest_category(db, parsed.description, parsed.type, user.id)
-    account = db.scalars(
-        select(Account).where(Account.user_id == user.id).order_by(Account.id)
-    ).first()
+    account = db.get(Account, account_id) if account_id is not None else default_account(db, user)
     return parsed, category, account
 
 
-@router.post("/quick/preview", response_model=QuickPreview)
-def quick_preview(
-    payload: QuickPreviewIn,
-    db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-) -> QuickPreview:
-    """Guess for the Catat Cepat chips. Saves nothing and learns nothing.
-
-    Unreadable text is a normal state while typing, so it is 200 with `readable: false`,
-    not a 422. POST, not GET, so the text stays out of URLs and access logs.
-    """
-    parsed, category, account = _resolve_quick(db, user, payload.text)
+def _preview(parsed, category, account) -> QuickPreview:
     if parsed is None:
         return QuickPreview(readable=False)
     return QuickPreview(
@@ -146,6 +183,36 @@ def quick_preview(
     )
 
 
+@router.post("/quick/preview", response_model=QuickPreview)
+def quick_preview(
+    payload: QuickPreviewIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> QuickPreview:
+    """Guess for the Catat Cepat chips. Saves nothing and learns nothing.
+
+    Unreadable text is a normal state while typing, so it is 200 with `readable: false`,
+    not a 422. POST, not GET, so the text stays out of URLs and access logs.
+    """
+    _assert_owned(db, Account, payload.account_id, user.id, "Akun")
+    return _preview(*_resolve_quick(db, user, payload.text, payload.account_id))
+
+
+@router.post("/quick/preview-batch", response_model=QuickBatchOut)
+def quick_preview_batch(
+    payload: QuickBatchIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> QuickBatchOut:
+    """Catat banyak: the same guess as `quick/preview`, one per line, same order. Saves nothing."""
+    _assert_owned(db, Account, payload.account_id, user.id, "Akun")
+    items = []
+    for line in payload.lines:
+        guess = _preview(*_resolve_quick(db, user, line, payload.account_id))
+        items.append(QuickBatchItem(line=line, **guess.model_dump()))
+    return QuickBatchOut(items=items)
+
+
 @router.post("/quick", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)
 def quick_add(
     payload: TransactionQuick,
@@ -153,7 +220,8 @@ def quick_add(
     user: User = Depends(get_current_user),
 ) -> Transaction:
     """Quick-add via teks bebas (mis. "makan 15k") — parser sama dengan bot."""
-    parsed, category, account = _resolve_quick(db, user, payload.text)
+    _assert_owned(db, Account, payload.account_id, user.id, "Akun")
+    parsed, category, account = _resolve_quick(db, user, payload.text, payload.account_id)
     if parsed is None:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -197,6 +265,7 @@ def create_transfer(
         account_id=payload.account_id,
         dest_account_id=payload.dest_account_id,
         description=payload.description,
+        note=payload.note,
         occurred_at=payload.occurred_at or now_local(),
         source="web",
     )
@@ -260,6 +329,34 @@ def _get_owned_tx(db: Session, tx_id: int, user_id: int) -> Transaction:
     if tx is None or tx.user_id != user_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Transaksi tidak ditemukan")
     return tx
+
+
+@router.post("/bulk", response_model=BulkResult)
+def bulk(
+    payload: BulkChange,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> BulkResult:
+    """Change the category or account of, or delete, many rows. All or nothing."""
+    try:
+        count = bulk_change(
+            db, user, payload.ids, payload.action, payload.category_id, payload.account_id
+        )
+    except LookupError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc))
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc))
+    return BulkResult(count=count)
+
+
+@router.get("/{tx_id}/revisions", response_model=list[RevisionOut])
+def transaction_revisions(
+    tx_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> list[dict]:
+    try:
+        return list_revisions(db, user, tx_id)
+    except LookupError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc))
 
 
 @router.get("/{tx_id}", response_model=TransactionOut)

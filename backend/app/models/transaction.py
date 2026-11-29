@@ -34,6 +34,8 @@ class Transaction(Base):
     )
     # asal transaksi: web | telegram | ocr | recurring | import
     source: Mapped[str] = mapped_column(String(20), default="web")
+    # longer free text, searched by the history filter; description stays the short label
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
     # input mentah (mis. "makan 15k") — disimpan agar bisa di-reparse jika parser membaik
     raw_input: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(

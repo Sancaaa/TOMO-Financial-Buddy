@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { BatchAdd } from "../components/BatchAdd";
 import { CategoryPicker } from "../components/CategoryPicker";
 import { Icon } from "../components/Icon";
 import { PageHead } from "../components/PageHead";
@@ -16,9 +17,10 @@ import {
   useTransactions,
   useTransfer,
 } from "../lib/queries";
+import { useMediaQuery } from "../lib/useMediaQuery";
 import type { OCRResult, Transaction } from "../lib/types";
 
-type Mode = "quick" | "form" | "ocr" | "transfer";
+type Mode = "quick" | "form" | "ocr" | "transfer" | "batch";
 
 /** Reports a saved row with a toast that can undo it (the same pattern as Catat Cepat). */
 function useSaved() {
@@ -29,7 +31,10 @@ function useSaved() {
 }
 
 export function Add() {
-  const [mode, setMode] = useState<Mode>("quick");
+  const [picked, setMode] = useState<Mode>("quick");
+  // Catat banyak is a table: it is offered where the table fits (pages.md 3.4), as a fifth tab.
+  const wide = useMediaQuery("(min-width: 1280px)");
+  const mode: Mode = picked === "batch" && !wide ? "quick" : picked;
   const recent = useTransactions({ limit: 6 });
   const [selected, setSelected] = useState<Transaction | null>(null);
 
@@ -42,6 +47,7 @@ export function Add() {
         <button role="tab" aria-selected={mode === "form"} className={mode === "form" ? "active" : ""} onClick={() => setMode("form")}>Form</button>
         <button role="tab" aria-selected={mode === "ocr"} className={mode === "ocr" ? "active" : ""} onClick={() => setMode("ocr")}>Struk</button>
         <button role="tab" aria-selected={mode === "transfer"} className={mode === "transfer" ? "active" : ""} onClick={() => setMode("transfer")}>Transfer</button>
+        {wide && <button role="tab" aria-selected={mode === "batch"} className={mode === "batch" ? "active" : ""} onClick={() => setMode("batch")}>Banyak</button>}
       </div>
 
       <div className="cols">
@@ -50,6 +56,7 @@ export function Add() {
           {mode === "form" && <FormMode />}
           {mode === "ocr" && <OcrMode />}
           {mode === "transfer" && <TransferMode />}
+          {mode === "batch" && <BatchAdd />}
         </div>
         <div className="col">
           <div className="card">
@@ -76,6 +83,7 @@ function FormMode() {
   const [accountId, setAccountId] = useState("");
   const [date, setDate] = useState(todayInput());
   const [description, setDescription] = useState("");
+  const [note, setNote] = useState("");
 
   const catOptions = (categories ?? []).filter((c) => c.type === type);
 
@@ -87,12 +95,14 @@ function FormMode() {
       category_id: categoryId,
       account_id: accountId ? Number(accountId) : null,
       description: description || null,
+      note: note || null,
       occurred_at: new Date(date + "T12:00:00").toISOString(),
       source: "web",
     });
     saved(tx, `Tercatat: ${rupiah(tx.amount)}`);
     setAmount("");
     setDescription("");
+    setNote("");
     setCategoryId(null);
   }
 
@@ -127,7 +137,11 @@ function FormMode() {
       </div>
       <div className="field">
         <label htmlFor="f-desc">Deskripsi</label>
-        <input id="f-desc" value={description} onChange={(e) => setDescription(e.target.value)} />
+        <input id="f-desc" maxLength={255} value={description} onChange={(e) => setDescription(e.target.value)} />
+      </div>
+      <div className="field">
+        <label htmlFor="f-note">Catatan</label>
+        <textarea id="f-note" rows={3} maxLength={2000} placeholder="opsional" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       <button className="btn btn-primary btn-block" disabled={create.isPending || !amount}>
         {create.isPending ? "Menyimpan…" : "Simpan"}
@@ -256,6 +270,7 @@ function TransferMode() {
   const [to, setTo] = useState("");
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
+  const [note, setNote] = useState("");
   const [err, setErr] = useState("");
 
   async function submit(e: React.FormEvent) {
@@ -271,11 +286,13 @@ function TransferMode() {
         account_id: Number(from),
         dest_account_id: Number(to),
         description: description || null,
+        note: note || null,
       });
       const names = (accounts ?? []).reduce<Record<string, string>>((m, a) => ((m[a.id] = a.name), m), {});
       saved(tx, `${rupiah(tx.amount)} dipindah dari ${names[from]} ke ${names[to]}`);
       setAmount("");
       setDescription("");
+      setNote("");
     } catch (e2) {
       setErr(e2 instanceof Error ? e2.message : "Belum berhasil dipindah. Coba lagi ya.");
     }
@@ -304,8 +321,12 @@ function TransferMode() {
         <input id="t-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
       </div>
       <div className="field">
-        <label htmlFor="t-desc">Catatan</label>
-        <input id="t-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="opsional" />
+        <label htmlFor="t-desc">Deskripsi</label>
+        <input id="t-desc" maxLength={255} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="opsional" />
+      </div>
+      <div className="field">
+        <label htmlFor="t-note">Catatan</label>
+        <textarea id="t-note" rows={3} maxLength={2000} placeholder="opsional" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       {err && <div className="err">{err}</div>}
       <button className="btn btn-primary btn-block" disabled={transfer.isPending || !amount || !from || !to}>

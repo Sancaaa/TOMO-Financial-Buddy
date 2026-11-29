@@ -1,3 +1,5 @@
+import { txQueryString, type TxFilters } from "./txFilter";
+
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? "";
 
 // Before D-30 the login token lived here. It is a dead JWT now; remove the junk.
@@ -65,9 +67,10 @@ export const api = {
   del: (path: string) => req<void>(path, { method: "DELETE" }),
 };
 
-export async function downloadCsv(month?: string): Promise<void> {
-  const qs = month ? `?month=${month}` : "";
-  const res = await fetch(BASE + `/export${qs}`, { credentials: "same-origin" });
+// Export the rows the current Riwayat filter shows (same filter as the list, minus paging and sort).
+export async function downloadCsv(filters: TxFilters = {}): Promise<void> {
+  const { limit: _l, offset: _o, sort: _s, ...rest } = filters;
+  const res = await fetch(BASE + `/export${txQueryString(rest)}`, { credentials: "same-origin" });
   if (res.status === 401) {
     unauthorizedListeners.forEach((fn) => fn());
     throw new ApiError(401, "Sesi berakhir, silakan login lagi.");
@@ -77,11 +80,18 @@ export async function downloadCsv(month?: string): Promise<void> {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `tomo-${month || "semua"}.csv`;
+  // the server names the file after the filter (Content-Disposition); this is the fallback
+  const named = /filename="?([^";]+)"?/.exec(res.headers.get("Content-Disposition") ?? "");
+  a.download = named?.[1] ?? "tomo.csv";
   document.body.appendChild(a);
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+// The photo behind a receipt. Same origin, so the session cookie goes with a plain <img src>.
+export function receiptImageUrl(id: number): string {
+  return `${BASE}/receipts/${id}/image`;
 }
 
 export async function login(username: string, password: string): Promise<void> {

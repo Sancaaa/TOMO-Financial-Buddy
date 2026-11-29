@@ -38,3 +38,7 @@ class NetWorthOut(BaseModel):
 
     total: int
     accounts: list[AccountOut]
+
+
+class DefaultAccountIn(BaseModel):
+    account_id: int

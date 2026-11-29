@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ConfirmButton } from "../components/ConfirmSheet";
 import { Sheet } from "../components/Sheet";
 import { PageHead } from "../components/PageHead";
+import { useAuth } from "../lib/auth";
 import { rupiah, rupiahSigned } from "../lib/format";
 import { useAccounts, useDeleteAccount, useNetWorth, useSaveAccount } from "../lib/queries";
 import type { Account } from "../lib/types";
@@ -11,6 +12,7 @@ import type { Account } from "../lib/types";
 export function Accounts() {
   const { data: accounts } = useAccounts();
   const netWorth = useNetWorth();
+  const { user } = useAuth();
   const [editAcc, setEditAcc] = useState<Partial<Account> | null>(null);
 
   return (
@@ -40,7 +42,10 @@ export function Accounts() {
             {(accounts ?? []).map((a) => (
               <button key={a.id} className="tx" onClick={() => setEditAcc(a)}>
                 <span className="body">
-                  <span className="desc">{a.name}</span>
+                  <span className="desc">
+                    {a.name}
+                    {a.id === user?.default_account_id && <span className="pill ml">utama</span>}
+                  </span>
                   <span className="meta">{a.type === "ewallet" ? "E-wallet" : a.type === "bank" ? "Bank" : "Cash"}</span>
                 </span>
                 <span className="amt tabular">{rupiah(a.balance)}</span>

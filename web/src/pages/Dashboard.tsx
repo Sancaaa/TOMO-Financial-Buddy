@@ -47,7 +47,7 @@ export function Dashboard() {
     const id = catMap.get(name);
     const qs = new URLSearchParams();
     if (month) qs.set("periode", month);
-    if (id) qs.set("category_id", String(id));
+    if (id) qs.set("kategori", String(id));
     navigate(`/riwayat?${qs}`);
   }
   const analyticsPath = `/analitik${month ? `?periode=${month}` : ""}`;

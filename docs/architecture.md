@@ -379,8 +379,7 @@ former milestone M12 was closed unbuilt, see "Planned and not done" below).
     backend rounding.
 16. **M4 — Missing bounds.** *(The amount part is fixed in M11: every amount is
     `1…10^15`, D-25; the rest below still holds.)* No upper limit on amounts (above 10¹² → 500);
-    `source` and `raw_input` unbounded (`source` longer than 20 → 500 on
-    Postgres); negative budgets and balances accepted; OCR total not checked
+    `raw_input` unbounded *(`source` fixed in M16: one of five values, D-47)*; negative budgets and balances accepted; OCR total not checked
     for sign. *(`GET /budgets?period=abc` → 500 is fixed: a bad period label is a 422, D-40.)*
 17. **M5 — Tests never touch Postgres.** *(Fixed in M11: there is no Postgres;
     tests run on migrated SQLite databases, D-28, D-29.)* `schema_sync` and
@@ -472,7 +471,7 @@ former milestone M12 was closed unbuilt, see "Planned and not done" below).
     `api/categories.py` and `api/budgets.py` import it from `api/transactions.py`, and
     `api/recurring.py` has its own copy. By the rule of three it now belongs in one
     place; left as is in M14 to keep the change small.
-44. **U5 — Riwayat has no "all periods" any more.** Since M15 the shared period
+44. **U5 — Riwayat has no "all periods" any more.** *(Fixed in M16: Riwayat has "Semua waktu" and a free range, `?semua=1` / `?dari=&sampai=`, and the CSV export follows the filter, D-47.)* Since M15 the shared period
     (`?periode=`) always holds one cycle, so Riwayat's search and its CSV export cover one
     period; the old empty month input meant "everything". `GET /export` without `month`
     still exports everything, but no screen calls it. A date range in Riwayat (M16) and

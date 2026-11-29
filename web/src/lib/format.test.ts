@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateLabel, dayHeading, dayKey, monthLong, monthShort, periodLabel, rupiah, rupiahShort, rupiahSigned, shortDate } from "./format";
+import { dateInput, dateLabel, dayHeading, dayKey, monthLong, monthShort, periodLabel, rangeLabel, rupiah, rupiahShort, rupiahSigned, shortDate } from "./format";
 
 describe("rupiah", () => {
   it("format ribuan gaya Indonesia", () => {
@@ -92,5 +92,29 @@ describe("dayHeading", () => {
     expect(dayKey(new Date(2026, 10, 27, 1, 0).toISOString())).toBe(
       dayKey(new Date(2026, 10, 27, 23, 0).toISOString()),
     );
+  });
+});
+
+describe("rangeLabel", () => {
+  it("writes the year once when both ends share it", () => {
+    expect(rangeLabel("2026-08-01", "2026-11-27")).toBe("1 Agu – 27 Nov 2026");
+  });
+  it("writes both years across New Year", () => {
+    expect(rangeLabel("2025-12-20", "2026-01-05")).toBe("20 Des 2025 – 5 Jan 2026");
+  });
+  it("handles an open end and no end at all", () => {
+    expect(rangeLabel("2026-08-01", "")).toBe("Sejak 1 Agu 2026");
+    expect(rangeLabel("", "2026-11-27")).toBe("Sampai 27 Nov 2026");
+    expect(rangeLabel("", "")).toBe("Semua waktu");
+  });
+});
+
+describe("dateInput", () => {
+  it("gives the local day, not the UTC day of the text", () => {
+    // built from local parts, so the test holds in any time zone the runner uses
+    const early = new Date(2026, 10, 28, 0, 30); // 28 Nov, 00.30 local
+    expect(dateInput(early.toISOString())).toBe("2026-11-28");
+    const late = new Date(2026, 10, 28, 23, 30);
+    expect(dateInput(late.toISOString())).toBe("2026-11-28");
   });
 });

@@ -16,7 +16,7 @@ from app.services.revisions import record_revision
 RESTORE_SQL = """
 INSERT INTO transactions
     (id, user_id, amount, type, category_id, account_id, dest_account_id, receipt_id,
-     description, occurred_at, source, raw_input, created_at)
+     description, note, occurred_at, source, raw_input, created_at)
 SELECT
     r.transaction_id, r.user_id,
     json_extract(r.old_row, '$.amount'),
@@ -26,6 +26,7 @@ SELECT
     (SELECT id FROM accounts   WHERE id = json_extract(r.old_row, '$.dest_account_id')),
     (SELECT id FROM receipts   WHERE id = json_extract(r.old_row, '$.receipt_id')),
     json_extract(r.old_row, '$.description'),
+    json_extract(r.old_row, '$.note'),
     replace(substr(json_extract(r.old_row, '$.occurred_at'), 1, 26), 'T', ' '),
     json_extract(r.old_row, '$.source'),
     json_extract(r.old_row, '$.raw_input'),

@@ -16,6 +16,7 @@ class UserOut(BaseModel):
     username: str
     is_admin: bool = False
     telegram_chat_id: str | None = None
+    default_account_id: int | None = None
 
     model_config = {"from_attributes": True}
 

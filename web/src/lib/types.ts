@@ -5,6 +5,8 @@ export interface CurrentUser {
   username: string;
   is_admin: boolean;
   telegram_chat_id: string | null;
+  // the account quick add uses when none is named: the chosen one, else the first, else null (M16)
+  default_account_id: number | null;
 }
 
 export interface AdminUser {
@@ -53,6 +55,8 @@ export interface Transaction {
   account_id: number | null;
   dest_account_id: number | null;
   description: string | null;
+  note: string | null;
+  receipt_id: number | null;
   occurred_at: string;
   source: string;
   created_at: string;
@@ -83,11 +87,39 @@ export interface SavingGoal {
   achieved: boolean;
 }
 
+// `total`, `total_in`, `total_out` and `net` cover every row the filter matches, not just this
+// page; the server adds them up (the web does no money maths).
 export interface TransactionList {
   items: Transaction[];
   total: number;
   limit: number;
   offset: number;
+  total_in: number;
+  total_out: number;
+  net: number;
+}
+
+// One kept old version of a transaction (D-27), newest first from the API.
+export interface Revision {
+  id: number;
+  action: "update" | "delete";
+  changed_at: string;
+  source: string;
+  old: {
+    amount: number | null;
+    type: string | null;
+    category_id: number | null;
+    account_id: number | null;
+    dest_account_id: number | null;
+    description: string | null;
+    note: string | null;
+    occurred_at: string | null;
+  };
+}
+
+// One line of Catat banyak after the server has read it (same fields as QuickPreview).
+export interface BatchPreviewItem extends QuickPreview {
+  line: string;
 }
 
 // `start` / `end` (YYYY-MM-DD, local) are the first and last day of the cycle behind a

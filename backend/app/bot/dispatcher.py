@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.bot import format as fmt
 from app.core.clock import LOCAL_TZ, now_local
-from app.models import Account, Category, Transaction, User
+from app.models import Category, Transaction, User
 from app.services.budget import (
     cycle_start_day,
     overview,
@@ -31,6 +31,7 @@ from app.services.period import period_bounds
 from app.services.receipts import build_draft, process_receipt
 from app.services.revisions import record_revision
 from app.services.summary import period_summary, spending_comparison
+from app.services.transactions import default_account
 
 # Kode /link berlaku singkat; disimpan di User.settings oleh endpoint web.
 LINK_CODE_TTL = timedelta(minutes=15)
@@ -164,12 +165,6 @@ def _handle_link(text: str, chat_id, db: Session, tg) -> None:
     tg.send_message(chat_id, "Kode tidak valid. Cek lagi di web ya.")
 
 
-def _default_account(db: Session, user_id: int) -> Account | None:
-    return db.scalars(
-        select(Account).where(Account.user_id == user_id).order_by(Account.id)
-    ).first()
-
-
 def _handle_quick_add(text: str, chat_id, db: Session, tg, user: User) -> None:
     now = now_local()
     parsed = parse_quick_input(text, now)
@@ -182,7 +177,7 @@ def _handle_quick_add(text: str, chat_id, db: Session, tg, user: User) -> None:
         return
 
     category = suggest_category(db, parsed.description, parsed.type, user.id)
-    account = _default_account(db, user.id)
+    account = default_account(db, user)
     tx = Transaction(
         user_id=user.id,
         amount=parsed.amount,
@@ -338,7 +333,7 @@ def _handle_photo(msg: dict, chat_id, db: Session, tg, user: User) -> None:
         return
 
     draft = build_draft(db, extraction, user.id)
-    account = _default_account(db, user.id)
+    account = default_account(db, user)
     now = now_local()
     tx = Transaction(
         user_id=user.id,

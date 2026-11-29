@@ -1,6 +1,6 @@
 # Roadmap
 
-**Active milestone: M15 — Shell and navigation** (activated by the owner on 2026-11-29). M14 is paused with its code written and its server steps open (below). The order is in [pages.md](pages.md), section 11.
+**Active milestone: M16 — Catat and Riwayat** (started 2026-11-29 on the owner's "lanjut"). M15 is written and waits for the owner's check; M14 is paused with its code written and its server steps open (below). The order is in [pages.md](pages.md), section 11.
 
 Work only on the active milestone (see `CLAUDE.md`). Past milestones were
 reconstructed on 2026-11-28 from the git log, the code and the earlier
@@ -187,7 +187,33 @@ every remaining finding is written down as not applicable.
 
 ---
 
-## M15 — Shell and navigation · active
+## M16 — Catat and Riwayat (data quality) · active
+
+From [pages.md](pages.md) sections 3.3, 3.4 and 11 (A12). It comes before the
+analysis because per-account numbers are only right when every row is on the
+right account; Catat banyak is also the way to re-enter old data. Started
+2026-11-29 on the owner's "lanjut", with M15 written and waiting for its check.
+
+- [ ] Default account (Pengaturan) used by web quick add **and** the bot when no account is chosen; account chip in Catat Cepat (FR-6.8)
+- [ ] Note field on a transaction: Form tab, edit form, search (pages.md 3.4)
+- [ ] Riwayat filters: date range, several categories and accounts, amount min–max, source, sort; no period and no range = all time (FR-3.11, closes gap U5)
+- [ ] Totals for the filter: masuk, keluar, selisih, computed by the server (FR-3.11)
+- [ ] Desktop table with the detail panel: edit form, receipt photo, "Lihat perubahan" (FR-1.7, D-27)
+- [ ] Multi-select: change category, change account, delete; one revision per row; one toast with Urungkan (FR-3.12)
+- [ ] Catat banyak (desktop): paste lines → preview table → Simpan semua, same parser as quick add (FR-3.13)
+- [ ] CSV export follows the current filter
+- [ ] [api.md](api.md) updated; tests for the totals, the bulk change and the batch save
+*All items above written on 2026-11-30 (D-47): `pytest -q` (324), `npm run typecheck`, `npm run test` (68) and `npm run build` pass for the coordinator. The browser check was not finished (the Playwright tool hung), so nothing has been seen in a browser yet. Waiting for the owner's check before ticking.*
+- [ ] `pytest -q`, `npm run typecheck`, `npm run test`, `npm run build` pass (owner)
+
+**Done when:** a quick add with the chip set to GoPay lands on GoPay; Riwayat
+filtered by two categories and a range shows totals equal to a hand sum;
+changing three rows at once writes three revisions; five pasted lines become
+five rows; a receipt row shows its photo.
+
+---
+
+## M15 — Shell and navigation · written 2026-11-29, waiting for the owner's check
 
 From [pages.md](pages.md) section 11 (A12). UI only; no API change. D1 answered
 by the owner on 2026-11-29: "the writing" meant the **text layout** (hierarchy and

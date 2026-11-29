@@ -13,6 +13,7 @@ from app.core.database import get_db
 from app.core.security import hash_password, verify_password
 from app.models import User
 from app.schemas.auth import LinkCodeOut, PasswordChange, UserOut
+from app.services.transactions import default_account
 from app.services.sessions import (
     SESSION_LIFETIME,
     create_session,
@@ -132,8 +133,18 @@ def change_password(
 
 
 @router.get("/me", response_model=UserOut)
-def me(current_user: User = Depends(get_current_user)) -> User:
-    return current_user
+def me(
+    current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> UserOut:
+    # the resolved account (what quick add would use), not just the stored id
+    account = default_account(db, current_user)
+    return UserOut(
+        id=current_user.id,
+        username=current_user.username,
+        is_admin=current_user.is_admin,
+        telegram_chat_id=current_user.telegram_chat_id,
+        default_account_id=account.id if account else None,
+    )
 
 
 @router.post("/telegram/link-code", response_model=LinkCodeOut)

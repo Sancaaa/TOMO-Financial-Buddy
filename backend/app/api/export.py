@@ -3,38 +3,39 @@ import io
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import PeriodQuery, get_current_user
+from app.api.deps import get_current_user
+from app.api.transactions import tx_filter
 from app.core.database import get_db
-from app.models import Transaction, User
-from app.services.budget import resolve_period
-from app.services.period import period_bounds
+from app.models import User
+from app.services.transactions import TxFilter, filtered_query
 
 router = APIRouter(tags=["export"], dependencies=[Depends(get_current_user)])
 
 
+def _filename(f: TxFilter) -> str:
+    if f.month:
+        return f"tomo-{f.month}.csv"
+    if f.date_from or f.date_to:
+        return f"tomo-{f.date_from or ''}_{f.date_to or ''}.csv"
+    return "tomo-semua.csv"
+
+
 @router.get("/export")
 def export_csv(
-    month: PeriodQuery = None,
+    f: TxFilter = Depends(tx_filter),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> StreamingResponse:
-    stmt = (
-        select(Transaction)
-        .where(Transaction.user_id == user.id)
-        .order_by(Transaction.occurred_at)
-    )
-    if month is not None:
-        period, day = resolve_period(db, user.id, month)
-        start, end = period_bounds(period, day)
-        stmt = stmt.where(Transaction.occurred_at >= start, Transaction.occurred_at <= end)
-    rows = db.scalars(stmt).all()
+    # the same filter rules as the history list; the file stays oldest first
+    rows = db.scalars(filtered_query(db, user, f, "date_asc")).all()
 
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(["tanggal", "tipe", "kategori", "akun", "deskripsi", "jumlah", "sumber"])
+    writer.writerow(
+        ["tanggal", "tipe", "kategori", "akun", "deskripsi", "catatan", "jumlah", "sumber"]
+    )
     for tx in rows:
         writer.writerow([
             tx.occurred_at.isoformat(),
@@ -42,13 +43,13 @@ def export_csv(
             tx.category.name if tx.category else "",
             tx.account.name if tx.account else "",
             tx.description or "",
+            tx.note or "",
             tx.amount,  # plain integer rupiah
             tx.source,
         ])
     buffer.seek(0)
-    filename = f"tomo-{month or 'semua'}.csv"
     return StreamingResponse(
         iter([buffer.getvalue()]),
         media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": f'attachment; filename="{_filename(f)}"'},
     )
