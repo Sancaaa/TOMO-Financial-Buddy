@@ -68,3 +68,22 @@ class TransactionList(BaseModel):
 
 class TransactionQuick(BaseModel):
     text: str = Field(min_length=1)
+
+
+class QuickPreviewIn(BaseModel):
+    # Bounded because this is called on every pause while the user types (D-42).
+    text: str = Field(max_length=255)
+
+
+class QuickPreview(BaseModel):
+    """What POST /transactions/quick would save for this text. Nothing is saved."""
+
+    readable: bool
+    amount: int | None = None
+    type: Literal["expense", "income"] | None = None
+    description: str | None = None
+    occurred_at: datetime | None = None
+    category: CategoryOut | None = None
+    account: AccountBrief | None = None
+
+    model_config = {"from_attributes": True}

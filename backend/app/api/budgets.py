@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import PeriodQuery, get_current_user
 from app.core.database import get_db
 from app.models import User
 from app.schemas.budget import (
@@ -15,11 +15,12 @@ from app.schemas.budget import (
 )
 from app.services.alerts import preview_budget_alerts
 from app.services.budget import (
-    cycle_start_day,
     overview,
+    resolve_period,
     set_budget,
     set_cycle_start_day,
 )
+from app.services.period import period_bounds
 
 router = APIRouter(
     prefix="/budgets", tags=["budgets"], dependencies=[Depends(get_current_user)]
@@ -48,7 +49,7 @@ def _to_overview_out(ov) -> BudgetOverviewOut:
 
 @router.get("", response_model=BudgetOverviewOut)
 def get_budgets(
-    period: str | None = None,
+    period: PeriodQuery = None,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> BudgetOverviewOut:
@@ -57,7 +58,7 @@ def get_budgets(
 
 @router.get("/safe-to-spend", response_model=SafeToSpendOut)
 def get_safe_to_spend(
-    period: str | None = None,
+    period: PeriodQuery = None,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> SafeToSpendOut:
@@ -76,7 +77,7 @@ def get_safe_to_spend(
 
 @router.get("/alerts", response_model=AlertsOut)
 def get_alerts(
-    period: str | None = None,
+    period: PeriodQuery = None,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> AlertsOut:
@@ -98,7 +99,11 @@ def get_cycle(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> CycleOut:
-    return CycleOut(cycle_start_day=cycle_start_day(db, user.id))
+    period, day = resolve_period(db, user.id, None)
+    start, end = period_bounds(period, day)
+    return CycleOut(
+        cycle_start_day=day, current_period=period, start=start.date(), end=end.date()
+    )
 
 
 @router.put("/cycle", status_code=status.HTTP_204_NO_CONTENT)

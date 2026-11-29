@@ -19,7 +19,7 @@ def test_change_password_flow(auth_client):
     new = auth_client.post(
         "/auth/login", data={"username": "admin", "password": "rahasia-baru-123"}
     )
-    assert new.status_code == 200, new.text
+    assert new.status_code == 204, new.text
 
 
 def test_change_password_wrong_old(auth_client):

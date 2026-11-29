@@ -1,0 +1,103 @@
+/*
+ * TOMO design tokens. Source of truth: redesignUI/DESIGN.md sections 4–7 (D-41).
+ * Every colour, radius, shadow, spacing step, font and layout size lives HERE.
+ * Components use var(--…) only; `grep -rnE "#[0-9a-fA-F]{3,8}\b" web/src` must
+ * find nothing outside this file.
+ *
+ * Contrast (WCAG, measured 2026-11-29): text tokens below are >= 4.5:1 on the
+ * surface they are meant for. Four values were corrected from DESIGN.md's first
+ * draft: --tomato-700 (new), --text-3, --leaf-700, sidebar active text.
+ */
+:root {
+  /* Brand (read from the logo SVG) */
+  --tomato-500: #df4e42;
+  --tomato-600: #c93f35;   /* solid button, white text 4.95:1. Not for small text on cream. */
+  --tomato-700: #b2352b;   /* tomato TEXT on cream 5.23:1, on --tomato-100 4.75:1 */
+  --tomato-100: #fbdcd6;
+  --blush-400:  #f36b57;
+  --leaf-500:   #43b074;
+  --leaf-700:   #27704a;   /* income text on cream 5.13:1, on surface 5.67:1 */
+  --leaf-100:   #ddf0e0;
+  --honey-500:  #f2b544;
+  --honey-700:  #7a5200;
+  --honey-100:  #fcebc8;
+
+  /* Warm neutrals */
+  --bg:             #f6ecdd;
+  --bg-glow:        #fbe6e0;   /* the one faint glow, top right */
+  --surface:        #fdf8ef;
+  --surface-sunken: #f1e5d2;   /* right panel, inactive input, progress track */
+  --border:         #e6d6bf;
+  --border-strong:  #d6c2a5;
+  --text:           #2b1a12;
+  --text-2:         #6a5143;
+  --text-3:         #72594a;   /* smallest secondary text, never lighter */
+  --on-brand:       #ffffff;
+
+  /* Semantic */
+  --income:  var(--leaf-700);
+  --expense: var(--text);       /* spending is NOT red */
+  --danger:  var(--tomato-700); /* used as text and border, so the 700 step */
+  --warn:    var(--honey-700);
+  --ok:      var(--leaf-700);
+
+  /* Category tiles: soft background + darker icon (DESIGN section 6). lib/colors.ts maps
+     a category name to one of these pairs; unknown names rotate through them. */
+  --cat-makan-bg: #fbd9d3;      --cat-makan-fg: #c93f35;
+  --cat-transport-bg: #ebd9c6;  --cat-transport-fg: #8a5a33;
+  --cat-jajan-bg: #fce5c4;      --cat-jajan-fg: #c07a12;
+  --cat-hiburan-bg: #f1dce8;    --cat-hiburan-fg: #a64b7b;
+  --cat-kesehatan-bg: #fbdcdd;  --cat-kesehatan-fg: #d2495a;
+  --cat-kos-bg: #e8dfd4;        --cat-kos-fg: #7a6350;
+  --cat-kuliah-bg: #ddebd6;     --cat-kuliah-fg: #4b7f3a;
+  --cat-kuota-bg: #d9ede6;      --cat-kuota-fg: #2f8a6f;
+  --cat-lainnya-bg: #ede5d8;    --cat-lainnya-fg: #7f6858;
+  --cat-income-bg: #ddf0e0;     --cat-income-fg: #2e7d4f;
+
+  /* Charts: spending is neutral, income is leaf (DESIGN section 6: spending is not red) */
+  --series-expense: var(--text-2);
+  --series-income: var(--leaf-500);
+
+  /* Calendar heat scale, five levels: cream, honey, tomato (DESIGN section 11) */
+  --heat-0: var(--surface-sunken);
+  --heat-1: var(--honey-100);
+  --heat-2: var(--honey-500);
+  --heat-3: var(--blush-400);
+  --heat-4: var(--tomato-600);
+
+  /* Radius */
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 24px;
+  --r-pill: 999px;
+
+  /* Shadows are brown, never grey or black */
+  --shadow-1: 0 1px 2px rgba(110, 60, 30, 0.06), 0 4px 12px rgba(110, 60, 30, 0.06);
+  --shadow-2: 0 8px 24px rgba(110, 60, 30, 0.1);
+  --shadow-float: 0 10px 30px rgba(110, 60, 30, 0.16);
+
+  /* Spacing (4 scale) */
+  --s-1: 4px;  --s-2: 8px;  --s-3: 12px; --s-4: 16px;
+  --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px; --s-12: 48px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 150ms;
+  --dur: 220ms;
+
+  /* Layout */
+  --container-max: 1440px;
+  --content-max: 880px;
+  --sidebar-w: 220px;
+  --rail-w: 72px;
+  --panel-w: 320px;
+  --nav-pill-h: 64px;
+  --nav-pill-gap: 12px;
+
+  /* Fonts */
+  --ff-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --ff-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* Overlay scrim for sheets (brown, not black) */
+  --scrim: rgba(43, 26, 18, 0.45);
+}

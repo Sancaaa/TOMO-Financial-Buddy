@@ -6,6 +6,7 @@ one place:
 - every later division rounds DOWN, so the app never promises more than there is.
 """
 
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Annotated
 
@@ -61,6 +62,22 @@ def percent(part: int, whole: int) -> int:
 def rupiah(value: int) -> str:
     """Rp15.000 style. The TypeScript twin is `rupiah()` in web/src/lib/format.ts."""
     return "Rp" + f"{int(value):,}".replace(",", ".")
+
+
+_MONTHS_SHORT = [
+    "", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
+]
+
+
+def range_label(start: date, end: date) -> str:
+    """"5 Okt – 4 Nov 2026"; both years when the cycle crosses New Year.
+
+    The TypeScript twin is `periodLabel()` in web/src/lib/format.ts.
+    """
+    first = f"{start.day} {_MONTHS_SHORT[start.month]}"
+    if start.year != end.year:
+        first += f" {start.year}"
+    return f"{first} – {end.day} {_MONTHS_SHORT[end.month]} {end.year}"
 
 
 def month_label(period: str) -> str:

@@ -221,16 +221,18 @@ def test_category_exhaust_day(auth_client):
 
 def test_cycle_bounds_default_unchanged():
     # T3.4: day=1 harus identik dengan bulan kalender (regresi).
-    from app.services.budget import _bounds
-    s, e, clen = _bounds("2026-02", 1)
+    from app.services.period import cycle_length, period_bounds
+    s, e = period_bounds("2026-02", 1)
+    clen = cycle_length("2026-02", 1)
     assert s.day == 1 and s.month == 2
     assert e.month == 2 and e.day == 28
     assert clen == 28
 
 
 def test_cycle_bounds_custom_day():
-    from app.services.budget import _bounds
-    start, end, clen = _bounds("2026-07", 5)
+    from app.services.period import cycle_length, period_bounds
+    start, end = period_bounds("2026-07", 5)
+    clen = cycle_length("2026-07", 5)
     assert (start.month, start.day) == (7, 5)
     assert (end.month, end.day) == (8, 4)  # sampai sebelum 5 Agu
     assert clen == 31  # 5 Jul .. 4 Agu

@@ -24,6 +24,7 @@ from app.services.digest import (
     build_period_review,
     build_weekly_insight,
 )
+from app.services.period import prev_period
 from app.services.recurring import run_due_recurring
 
 log = logging.getLogger("scheduler")
@@ -38,11 +39,7 @@ def due_period_review(today: date, cycle_day: int) -> str | None:
     """
     if today.day != cycle_day:
         return None
-    year, mon = today.year, today.month - 1
-    if mon == 0:
-        mon = 12
-        year -= 1
-    return f"{year:04d}-{mon:02d}"
+    return prev_period(f"{today.year:04d}-{today.month:02d}")
 
 
 def _send(chat_id: str, messages: list[str]) -> None:

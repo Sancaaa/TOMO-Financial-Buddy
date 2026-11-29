@@ -1,11 +1,7 @@
-from calendar import monthrange
-from datetime import datetime
-
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
-from app.core.clock import LOCAL_TZ, now_local
+from app.api.deps import PeriodQuery, get_current_user
 from app.core.database import get_db
 from app.models import User
 from app.schemas.analytics import (
@@ -19,6 +15,8 @@ from app.schemas.analytics import (
     TrendOut,
     TrendPoint,
 )
+from app.services.budget import resolve_period
+from app.services.period import period_bounds
 from app.services.summary import (
     daily_expense,
     monthly_trend,
@@ -27,39 +25,26 @@ from app.services.summary import (
     top_merchants,
 )
 
+# Every `month` below is a budget-cycle label (D-32): the window comes from
+# `period_bounds` with the caller's cycle day, never from the calendar.
 router = APIRouter(
     prefix="/analytics", tags=["analytics"], dependencies=[Depends(get_current_user)]
 )
 
 
-def _month_range(month: str | None) -> tuple[str, datetime, datetime]:
-    now = now_local()
-    if month is None:
-        year, mon = now.year, now.month
-    else:
-        try:
-            year, mon = (int(x) for x in month.split("-"))
-            datetime(year, mon, 1)
-        except (ValueError, IndexError):
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY, "Format month harus YYYY-MM"
-            )
-    start = datetime(year, mon, 1, 0, 0, 0, tzinfo=LOCAL_TZ)
-    last = monthrange(year, mon)[1]
-    end = datetime(year, mon, last, 23, 59, 59, 999999, tzinfo=LOCAL_TZ)
-    return f"{year:04d}-{mon:02d}", start, end
-
-
 @router.get("/summary", response_model=SummaryOut)
 def summary(
-    month: str | None = None,
+    month: PeriodQuery = None,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> SummaryOut:
-    label, start, end = _month_range(month)
+    period, day = resolve_period(db, user.id, month)
+    start, end = period_bounds(period, day)
     s = period_summary(db, start, end, user.id)
     return SummaryOut(
-        month=label,
+        month=period,
+        start=start.date(),
+        end=end.date(),
         total_expense=s.total_expense,
         total_income=s.total_income,
         count=s.count,
@@ -70,32 +55,38 @@ def summary(
 @router.get("/trend", response_model=TrendOut)
 def trend(
     months: int = Query(6, ge=1, le=24),
-    month: str | None = None,
+    month: PeriodQuery = None,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> TrendOut:
-    # `month` (YYYY-MM) menganchor tren agar berakhir di bulan yang dipilih di UI.
-    _, _, end = _month_range(month) if month else (None, None, now_local())
-    points = monthly_trend(db, months, end, user.id)
+    # `month` anchors the trend: the last point is the cycle selected in the UI.
+    period, day = resolve_period(db, user.id, month)
+    points = monthly_trend(db, months, period, day, user.id)
     return TrendOut(
         points=[
-            TrendPoint(month=p.month, expense=p.expense, income=p.income) for p in points
+            TrendPoint(
+                month=p.month, start=p.start, end=p.end, expense=p.expense, income=p.income
+            )
+            for p in points
         ]
     )
 
 
 @router.get("/comparison", response_model=ComparisonOut)
 def comparison(
-    month: str | None = None,
+    month: PeriodQuery = None,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> ComparisonOut:
-    label, _, _ = _month_range(month)
-    year, mon = (int(x) for x in label.split("-"))
-    c = spending_comparison(db, year, mon, user.id)
+    period, day = resolve_period(db, user.id, month)
+    c = spending_comparison(db, period, day, user.id)
     return ComparisonOut(
         month=c.month,
         prev_month=c.prev_month,
+        start=c.start,
+        end=c.end,
+        prev_start=c.prev_start,
+        prev_end=c.prev_end,
         total_expense=c.total_expense,
         prev_total_expense=c.prev_total_expense,
         pct=c.pct,
@@ -107,33 +98,35 @@ def comparison(
 
 @router.get("/heatmap", response_model=HeatmapOut)
 def heatmap(
-    month: str | None = None,
+    month: PeriodQuery = None,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> HeatmapOut:
-    label, _, _ = _month_range(month)
-    year, mon = (int(x) for x in label.split("-"))
-    first_weekday, days_in_month = monthrange(year, mon)
-    totals = daily_expense(db, year, mon, user.id)
+    period, day = resolve_period(db, user.id, month)
+    start, end = period_bounds(period, day)
+    days = daily_expense(db, period, day, user.id)
     return HeatmapOut(
-        month=label,
-        days_in_month=days_in_month,
-        first_weekday=first_weekday,
-        days=[HeatmapDay(day=d, total=totals.get(d, 0)) for d in range(1, days_in_month + 1)],
+        month=period,
+        start=start.date(),
+        end=end.date(),
+        first_weekday=start.weekday(),
+        days=[HeatmapDay(date=d.date, total=d.total) for d in days],
     )
 
 
 @router.get("/top-merchants", response_model=TopMerchantsOut)
 def top_merchants_endpoint(
-    month: str | None = None,
+    month: PeriodQuery = None,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> TopMerchantsOut:
-    label, _, _ = _month_range(month)
-    year, mon = (int(x) for x in label.split("-"))
-    merchants = top_merchants(db, year, mon, user.id)
+    period, day = resolve_period(db, user.id, month)
+    start, end = period_bounds(period, day)
+    merchants = top_merchants(db, period, day, user.id)
     return TopMerchantsOut(
-        month=label,
+        month=period,
+        start=start.date(),
+        end=end.date(),
         merchants=[
             MerchantStatOut(merchant=m.merchant, total=m.total, count=m.count)
             for m in merchants

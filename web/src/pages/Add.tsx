@@ -1,89 +1,78 @@
 import { useRef, useState } from "react";
-import { PageHead } from "../components/PageHead";
+import { CategoryPicker } from "../components/CategoryPicker";
 import { Icon } from "../components/Icon";
+import { PageHead } from "../components/PageHead";
+import { QuickAdd } from "../components/QuickAdd";
+import { TxEditSheet } from "../components/TxEditSheet";
+import { TxList } from "../components/TxList";
+import { useToast } from "../components/Toast";
 import { rupiah, todayInput } from "../lib/format";
 import {
   useAccounts,
   useCategories,
   useCreateTransaction,
+  useDeleteTransaction,
   useOcr,
-  useQuickAdd,
+  useTransactions,
   useTransfer,
 } from "../lib/queries";
-import type { OCRResult } from "../lib/types";
+import type { OCRResult, Transaction } from "../lib/types";
 
 type Mode = "quick" | "form" | "ocr" | "transfer";
 
+/** Reports a saved row with a toast that can undo it (the same pattern as Catat Cepat). */
+function useSaved() {
+  const toast = useToast();
+  const del = useDeleteTransaction();
+  return (tx: Transaction, message: string) =>
+    toast({ message, actions: [{ label: "Urungkan", onClick: () => del.mutate(tx.id) }] });
+}
+
 export function Add() {
   const [mode, setMode] = useState<Mode>("quick");
-  const [flash, setFlash] = useState("");
+  const recent = useTransactions({ limit: 6 });
+  const [selected, setSelected] = useState<Transaction | null>(null);
 
   return (
-    <div className="narrow-sm">
-      <PageHead eyebrow="catat pengeluaran" title="Tambah" />
-      <div className="seg">
-        <button className={mode === "quick" ? "active" : ""} onClick={() => setMode("quick")}>Cepat</button>
-        <button className={mode === "form" ? "active" : ""} onClick={() => setMode("form")}>Form</button>
-        <button className={mode === "ocr" ? "active" : ""} onClick={() => setMode("ocr")}>
-          <span className="ico-txt" style={{ justifyContent: "center" }}><Icon name="camera" size={15} /> Struk</span>
-        </button>
-        <button className={mode === "transfer" ? "active" : ""} onClick={() => setMode("transfer")}>Transfer</button>
+    <>
+      <PageHead title="Catat" />
+
+      <div className="seg" role="tablist" aria-label="Cara mencatat">
+        <button role="tab" aria-selected={mode === "quick"} className={mode === "quick" ? "active" : ""} onClick={() => setMode("quick")}>Cepat</button>
+        <button role="tab" aria-selected={mode === "form"} className={mode === "form" ? "active" : ""} onClick={() => setMode("form")}>Form</button>
+        <button role="tab" aria-selected={mode === "ocr"} className={mode === "ocr" ? "active" : ""} onClick={() => setMode("ocr")}>Struk</button>
+        <button role="tab" aria-selected={mode === "transfer"} className={mode === "transfer" ? "active" : ""} onClick={() => setMode("transfer")}>Transfer</button>
       </div>
 
-      {flash && (
-        <div className="card pad-sm ico-txt" style={{ color: "var(--leaf-dark)" }}>
-          <Icon name="check" size={18} /> {flash}
+      <div className="cols">
+        <div className="col">
+          {mode === "quick" && <QuickAdd />}
+          {mode === "form" && <FormMode />}
+          {mode === "ocr" && <OcrMode />}
+          {mode === "transfer" && <TransferMode />}
         </div>
-      )}
-
-      {mode === "quick" && <QuickMode onDone={setFlash} />}
-      {mode === "form" && <FormMode onDone={setFlash} />}
-      {mode === "ocr" && <OcrMode onDone={setFlash} />}
-      {mode === "transfer" && <TransferMode onDone={setFlash} />}
-    </div>
-  );
-}
-
-function QuickMode({ onDone }: { onDone: (s: string) => void }) {
-  const quick = useQuickAdd();
-  const [text, setText] = useState("");
-  const [err, setErr] = useState("");
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setErr("");
-    try {
-      const tx = await quick.mutateAsync(text);
-      onDone(`${rupiah(tx.amount)} — ${tx.category?.name ?? "tercatat"}`);
-      setText("");
-    } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : "Gagal");
-    }
-  }
-
-  return (
-    <form className="card stack" onSubmit={submit}>
-      <div className="field">
-        <label>Ketik cepat</label>
-        <input placeholder="makan 15k / gojek 24rb / dapet 50k" value={text} onChange={(e) => setText(e.target.value)} />
-        <span className="hint">Nominal, kategori, dan tanggal ditebak otomatis.</span>
+        <div className="col">
+          <div className="card">
+            <h2 className="card-title">Baru saja dicatat</h2>
+            <TxList items={recent.data?.items ?? []} onSelect={setSelected} loading={recent.isLoading} />
+          </div>
+        </div>
       </div>
-      {err && <div className="err">{err}</div>}
-      <button className="btn btn-primary btn-block" disabled={quick.isPending || !text.trim()}>
-        {quick.isPending ? "Menyimpan…" : "Catat"}
-      </button>
-    </form>
+
+      {selected && <TxEditSheet tx={selected} onClose={() => setSelected(null)} />}
+    </>
   );
 }
 
-function FormMode({ onDone }: { onDone: (s: string) => void }) {
+function FormMode() {
   const { data: categories } = useCategories();
   const { data: accounts } = useAccounts();
   const create = useCreateTransaction();
+  const saved = useSaved();
 
   const [type, setType] = useState<"expense" | "income">("expense");
   const [amount, setAmount] = useState("");
-  const [categoryId, setCategoryId] = useState("");
+  const [categoryId, setCategoryId] = useState<number | null>(null);
   const [accountId, setAccountId] = useState("");
   const [date, setDate] = useState(todayInput());
   const [description, setDescription] = useState("");
@@ -92,59 +81,53 @@ function FormMode({ onDone }: { onDone: (s: string) => void }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    await create.mutateAsync({
+    const tx = await create.mutateAsync({
       type,
       amount: Number(amount),
-      category_id: categoryId ? Number(categoryId) : null,
+      category_id: categoryId,
       account_id: accountId ? Number(accountId) : null,
       description: description || null,
       occurred_at: new Date(date + "T12:00:00").toISOString(),
       source: "web",
     });
-    onDone(`${rupiah(Number(amount))} tercatat`);
+    saved(tx, `Tercatat: ${rupiah(tx.amount)}`);
     setAmount("");
     setDescription("");
+    setCategoryId(null);
   }
 
   return (
     <form className="card stack" onSubmit={submit}>
       <div className="seg">
-        <button type="button" className={type === "expense" ? "active" : ""} onClick={() => setType("expense")}>Pengeluaran</button>
-        <button type="button" className={type === "income" ? "active" : ""} onClick={() => setType("income")}>Pemasukan</button>
+        <button type="button" className={type === "expense" ? "active" : ""} onClick={() => { setType("expense"); setCategoryId(null); }}>Pengeluaran</button>
+        <button type="button" className={type === "income" ? "active" : ""} onClick={() => { setType("income"); setCategoryId(null); }}>Pemasukan</button>
       </div>
       <div className="field">
-        <label>Jumlah (Rp)</label>
-        <input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
+        <label htmlFor="f-amount">Jumlah (Rp)</label>
+        <input id="f-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
+      </div>
+      <div className="field">
+        <label>Kategori</label>
+        <CategoryPicker categories={catOptions} value={categoryId} onChange={setCategoryId} income={type === "income"} />
       </div>
       <div className="row">
         <div className="field">
-          <label>Kategori</label>
-          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-            <option value="">— tanpa —</option>
-            {catOptions.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
+          <label htmlFor="f-date">Tanggal</label>
+          <input id="f-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <div className="field">
-          <label>Akun</label>
-          <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-            <option value="">— tanpa —</option>
+          <label htmlFor="f-acc">Akun</label>
+          <select id="f-acc" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+            <option value="">Akun pertama</option>
             {(accounts ?? []).map((a) => (
               <option key={a.id} value={a.id}>{a.name}</option>
             ))}
           </select>
         </div>
       </div>
-      <div className="row">
-        <div className="field">
-          <label>Tanggal</label>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </div>
-        <div className="field">
-          <label>Deskripsi</label>
-          <input value={description} onChange={(e) => setDescription(e.target.value)} />
-        </div>
+      <div className="field">
+        <label htmlFor="f-desc">Deskripsi</label>
+        <input id="f-desc" value={description} onChange={(e) => setDescription(e.target.value)} />
       </div>
       <button className="btn btn-primary btn-block" disabled={create.isPending || !amount}>
         {create.isPending ? "Menyimpan…" : "Simpan"}
@@ -153,9 +136,10 @@ function FormMode({ onDone }: { onDone: (s: string) => void }) {
   );
 }
 
-function OcrMode({ onDone }: { onDone: (s: string) => void }) {
+function OcrMode() {
   const ocr = useOcr();
   const create = useCreateTransaction();
+  const saved = useSaved();
   const { data: accounts } = useAccounts();
   const fileRef = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<OCRResult | null>(null);
@@ -179,7 +163,7 @@ function OcrMode({ onDone }: { onDone: (s: string) => void }) {
         setCategoryId(res.draft.category_id);
       }
     } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : "Gagal membaca struk");
+      setErr(e2 instanceof Error ? e2.message : "Struk belum terbaca. Coba foto lagi dengan cahaya lebih terang.");
     }
   }
 
@@ -187,7 +171,7 @@ function OcrMode({ onDone }: { onDone: (s: string) => void }) {
     if (!result?.draft) return;
     // account_id wajib ada agar saldo ikut berkurang (tanpa akun, transaksi tidak masuk ke saldo mana pun).
     const resolvedAccount = accountId ? Number(accountId) : accounts?.[0]?.id ?? null;
-    await create.mutateAsync({
+    const tx = await create.mutateAsync({
       type: "expense",
       amount: Number(amount),
       category_id: categoryId,
@@ -197,7 +181,7 @@ function OcrMode({ onDone }: { onDone: (s: string) => void }) {
       source: "ocr",
       receipt_id: result.receipt_id,
     });
-    onDone(`${rupiah(Number(amount))} dari struk`);
+    saved(tx, `Tercatat dari struk: ${rupiah(tx.amount)}`);
     setResult(null);
     if (fileRef.current) fileRef.current.value = "";
   }
@@ -207,7 +191,7 @@ function OcrMode({ onDone }: { onDone: (s: string) => void }) {
       <input ref={fileRef} type="file" accept="image/*" capture="environment" onChange={onFile} hidden />
       <button className="btn btn-primary btn-block" onClick={() => fileRef.current?.click()} disabled={ocr.isPending}>
         {ocr.isPending ? "Membaca struk…" : (
-          <span className="ico-txt" style={{ justifyContent: "center" }}><Icon name="camera" size={18} /> Pilih / foto struk</span>
+          <><Icon name="camera" size={18} /> Pilih atau foto struk</>
         )}
       </button>
       {ocr.isPending && <div className="center"><span className="spinner" /><span className="hint">Tomo lagi baca strukmu…</span></div>}
@@ -224,16 +208,17 @@ function OcrMode({ onDone }: { onDone: (s: string) => void }) {
             <span className="pill">yakin {Math.round(result.confidence * 100)}%</span>
           </div>
           <div className="field">
-            <label>Jumlah (Rp)</label>
-            <input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
+            <label htmlFor="o-amount">Jumlah (Rp)</label>
+            <input id="o-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
           </div>
           <div className="field">
-            <label>Deskripsi</label>
-            <input value={description} onChange={(e) => setDescription(e.target.value)} />
+            <label htmlFor="o-desc">Deskripsi</label>
+            <input id="o-desc" value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
           <div className="field">
-            <label>Akun</label>
+            <label htmlFor="o-acc">Akun</label>
             <select
+              id="o-acc"
               value={accountId || (accounts?.[0] ? String(accounts[0].id) : "")}
               onChange={(e) => setAccountId(e.target.value)}
             >
@@ -244,7 +229,7 @@ function OcrMode({ onDone }: { onDone: (s: string) => void }) {
             <span className="hint">Saldo akun ini yang akan berkurang.</span>
           </div>
           {result.items.length > 0 && (
-            <div className="stack" style={{ gap: 4 }}>
+            <div className="stack-xs">
               <span className="hint">Item terbaca ({result.items.length}):</span>
               {result.items.map((it, i) => (
                 <div key={i} className="between">
@@ -263,9 +248,10 @@ function OcrMode({ onDone }: { onDone: (s: string) => void }) {
   );
 }
 
-function TransferMode({ onDone }: { onDone: (s: string) => void }) {
+function TransferMode() {
   const { data: accounts } = useAccounts();
   const transfer = useTransfer();
+  const saved = useSaved();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [amount, setAmount] = useState("");
@@ -280,18 +266,18 @@ function TransferMode({ onDone }: { onDone: (s: string) => void }) {
       return;
     }
     try {
-      await transfer.mutateAsync({
+      const tx = await transfer.mutateAsync({
         amount: Number(amount),
         account_id: Number(from),
         dest_account_id: Number(to),
         description: description || null,
       });
       const names = (accounts ?? []).reduce<Record<string, string>>((m, a) => ((m[a.id] = a.name), m), {});
-      onDone(`${rupiah(Number(amount))} dipindah ${names[from]} → ${names[to]}`);
+      saved(tx, `${rupiah(tx.amount)} dipindah dari ${names[from]} ke ${names[to]}`);
       setAmount("");
       setDescription("");
     } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : "Gagal");
+      setErr(e2 instanceof Error ? e2.message : "Belum berhasil dipindah. Coba lagi ya.");
     }
   }
 
@@ -299,27 +285,27 @@ function TransferMode({ onDone }: { onDone: (s: string) => void }) {
     <form className="card stack" onSubmit={submit}>
       <div className="row">
         <div className="field">
-          <label>Dari akun</label>
-          <select value={from} onChange={(e) => setFrom(e.target.value)}>
-            <option value="">— pilih —</option>
+          <label htmlFor="t-from">Dari akun</label>
+          <select id="t-from" value={from} onChange={(e) => setFrom(e.target.value)}>
+            <option value="">Pilih akun</option>
             {(accounts ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </div>
         <div className="field">
-          <label>Ke akun</label>
-          <select value={to} onChange={(e) => setTo(e.target.value)}>
-            <option value="">— pilih —</option>
+          <label htmlFor="t-to">Ke akun</label>
+          <select id="t-to" value={to} onChange={(e) => setTo(e.target.value)}>
+            <option value="">Pilih akun</option>
             {(accounts ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </div>
       </div>
       <div className="field">
-        <label>Jumlah (Rp)</label>
-        <input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
+        <label htmlFor="t-amount">Jumlah (Rp)</label>
+        <input id="t-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
       </div>
       <div className="field">
-        <label>Catatan</label>
-        <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="opsional" />
+        <label htmlFor="t-desc">Catatan</label>
+        <input id="t-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="opsional" />
       </div>
       {err && <div className="err">{err}</div>}
       <button className="btn btn-primary btn-block" disabled={transfer.isPending || !amount || !from || !to}>

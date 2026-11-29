@@ -2,8 +2,8 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -26,35 +26,17 @@ from app.api import (
 from app.core.config import settings
 from app.core.database import SessionLocal, engine
 from app.core.migrate import run_migrations
-from app.core.security import verify_password
+from app.core.security import origin_allowed, verify_password
 from app.models import User
 from app.seed import seed
 
 log = logging.getLogger("tomo.security")
 
-_DEFAULT_JWT_SECRET = "change-me-in-production"
 _DEFAULT_PASSWORD = "changeme"
 
 
 def _check_security(db: Session) -> None:
-    """Cegah deploy dengan kredensial/secret default.
-
-    - JWT_SECRET default + STATIC_DIR di-set (menyajikan PWA publik) → gagalkan startup.
-      Tanpa STATIC_DIR (mis. dev/test) cukup peringatan.
-    - User pertama masih pakai password default 'changeme' → peringatan.
-    """
-    if settings.jwt_secret == _DEFAULT_JWT_SECRET:
-        msg = (
-            "JWT_SECRET masih memakai nilai default yang tidak aman. Set JWT_SECRET "
-            'yang kuat di .env. Contoh: python -c "import secrets; '
-            'print(secrets.token_urlsafe(48))"'
-        )
-        if settings.static_dir:
-            raise RuntimeError(
-                msg + " — wajib karena STATIC_DIR di-set (akses publik)."
-            )
-        log.warning(msg)
-
+    """Peringatkan jika user pertama masih memakai password default 'changeme'."""
     user = db.scalar(select(User).order_by(User.id))
     if user is not None and verify_password(_DEFAULT_PASSWORD, user.password_hash):
         log.warning(
@@ -103,13 +85,27 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origin_list,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+_STATE_CHANGING = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+@app.middleware("http")
+async def check_origin(request: Request, call_next):
+    """Origin check (D-30). The session lives in a cookie, which a browser sends
+    along with requests started by other sites (CSRF). A browser always sends
+    Origin on POST/PUT/PATCH/DELETE, so a missing or foreign one is refused here,
+    before any endpoint runs. The Telegram webhook is not sent by a browser; it is
+    authenticated by its secret header instead.
+    """
+    if (
+        request.method in _STATE_CHANGING
+        and request.url.path != "/telegram/webhook"
+        and not origin_allowed(request.headers.get("origin"), settings.public_origin)
+    ):
+        return JSONResponse(
+            status_code=403,
+            content={"detail": "Permintaan ditolak: asal permintaan tidak dikenal."},
+        )
+    return await call_next(request)
 
 app.include_router(auth.router)
 app.include_router(transactions.router)

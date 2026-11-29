@@ -1,6 +1,5 @@
-from calendar import monthrange
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -8,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.clock import LOCAL_TZ
 from app.models import Category, Receipt, Transaction
 from app.services.money import percent
+from app.services.period import period_bounds, prev_period
 
 
 def _to_local(dt: datetime) -> datetime:
@@ -67,10 +67,19 @@ def period_summary(
     return summary
 
 
+# The functions below take (period, day): the period label and the user's cycle start
+# day (D-32), so every one of them uses the same window as the budget. `period_summary`
+# above takes plain bounds because /hariini and /minggu use it for days too.
+
+
 @dataclass
 class SpendingComparison:
     month: str
     prev_month: str
+    start: date
+    end: date
+    prev_start: date
+    prev_end: date
     total_expense: int
     prev_total_expense: int
     pct: int | None  # whole percent, rounded down; None bila bulan lalu Rp0 (tak bisa dibandingkan)
@@ -79,16 +88,14 @@ class SpendingComparison:
     driver_delta: int | None  # selisih kategori itu (bertanda)
 
 
-def _prev_ym(year: int, mon: int) -> tuple[int, int]:
-    return (year, mon - 1) if mon > 1 else (year - 1, 12)
-
-
-def spending_comparison(db: Session, year: int, mon: int, user_id: int) -> SpendingComparison:
-    """Bandingkan pengeluaran bulan (year, mon) vs bulan sebelumnya, plus kategori
+def spending_comparison(db: Session, period: str, day: int, user_id: int) -> SpendingComparison:
+    """Bandingkan pengeluaran siklus `period` vs siklus sebelumnya, plus kategori
     pendorong perubahan (pergerakan terbesar searah dengan perubahan total)."""
-    p_year, p_mon = _prev_ym(year, mon)
-    cur = period_summary(db, *_month_bounds(year, mon), user_id)
-    prev = period_summary(db, *_month_bounds(p_year, p_mon), user_id)
+    previous = prev_period(period)
+    start, end = period_bounds(period, day)
+    prev_start, prev_end = period_bounds(previous, day)
+    cur = period_summary(db, start, end, user_id)
+    prev = period_summary(db, prev_start, prev_end, user_id)
 
     cur_map = {c.name: c.total for c in cur.per_category}
     prev_map = {c.name: c.total for c in prev.per_category}
@@ -107,8 +114,12 @@ def spending_comparison(db: Session, year: int, mon: int, user_id: int) -> Spend
         pct = percent(cur.total_expense - prev.total_expense, prev.total_expense)
 
     return SpendingComparison(
-        month=f"{year:04d}-{mon:02d}",
-        prev_month=f"{p_year:04d}-{p_mon:02d}",
+        month=period,
+        prev_month=previous,
+        start=start.date(),
+        end=end.date(),
+        prev_start=prev_start.date(),
+        prev_end=prev_end.date(),
         total_expense=cur.total_expense,
         prev_total_expense=prev.total_expense,
         pct=pct,
@@ -120,33 +131,25 @@ def spending_comparison(db: Session, year: int, mon: int, user_id: int) -> Spend
 
 @dataclass
 class MonthPoint:
-    month: str  # YYYY-MM
+    month: str  # YYYY-MM label of the cycle
+    start: date
+    end: date
     expense: int
     income: int
 
 
-def _month_bounds(year: int, mon: int) -> tuple[datetime, datetime]:
-    start = datetime(year, mon, 1, 0, 0, 0, tzinfo=LOCAL_TZ)
-    last = monthrange(year, mon)[1]
-    end = datetime(year, mon, last, 23, 59, 59, 999999, tzinfo=LOCAL_TZ)
-    return start, end
-
-
-def monthly_trend(db: Session, months: int, ref: datetime, user_id: int) -> list[MonthPoint]:
-    """Tren `months` bulan terakhir sampai bulan `ref` (kronologis menaik)."""
-    year, mon = ref.year, ref.month
-    seq: list[tuple[int, int]] = []
-    for _ in range(months):
-        seq.append((year, mon))
-        mon -= 1
-        if mon == 0:
-            mon = 12
-            year -= 1
-    seq.reverse()
+def monthly_trend(
+    db: Session, months: int, period: str, day: int, user_id: int
+) -> list[MonthPoint]:
+    """Trend of `months` cycles ending at the cycle `period` (oldest first)."""
+    labels = [period]
+    for _ in range(months - 1):
+        labels.append(prev_period(labels[-1]))
+    labels.reverse()
 
     points: list[MonthPoint] = []
-    for y, m in seq:
-        start, end = _month_bounds(y, m)
+    for label in labels:
+        start, end = period_bounds(label, day)
         rows = db.execute(
             select(Transaction.type, func.coalesce(func.sum(Transaction.amount), 0))
             .where(
@@ -159,7 +162,9 @@ def monthly_trend(db: Session, months: int, ref: datetime, user_id: int) -> list
         totals = {t: int(v) for t, v in rows}
         points.append(
             MonthPoint(
-                month=f"{y:04d}-{m:02d}",
+                month=label,
+                start=start.date(),
+                end=end.date(),
                 expense=totals.get("expense", 0),
                 income=totals.get("income", 0),
             )
@@ -167,9 +172,18 @@ def monthly_trend(db: Session, months: int, ref: datetime, user_id: int) -> list
     return points
 
 
-def daily_expense(db: Session, year: int, mon: int, user_id: int) -> dict[int, int]:
-    """Total pengeluaran per tanggal (1..akhir bulan) untuk heatmap kalender."""
-    start, end = _month_bounds(year, mon)
+@dataclass
+class DayTotal:
+    date: date
+    total: int
+
+
+def daily_expense(db: Session, period: str, day: int, user_id: int) -> list[DayTotal]:
+    """Expense per local date for every day of the cycle, in order (heatmap).
+
+    A cycle can cross two calendar months, so the entries carry real dates.
+    """
+    start, end = period_bounds(period, day)
     rows = db.execute(
         select(Transaction.occurred_at, Transaction.amount).where(
             Transaction.user_id == user_id,
@@ -178,11 +192,13 @@ def daily_expense(db: Session, year: int, mon: int, user_id: int) -> dict[int, i
             Transaction.occurred_at <= end,
         )
     ).all()
-    out: dict[int, int] = {}
+    by_date: dict[date, int] = {}
     for occurred_at, amount in rows:
-        d = _to_local(occurred_at).day
-        out[d] = out.get(d, 0) + int(amount)
-    return out
+        d = _to_local(occurred_at).date()
+        by_date[d] = by_date.get(d, 0) + int(amount)
+    n_days = (end.date() - start.date()).days + 1
+    days = (start.date() + timedelta(days=i) for i in range(n_days))
+    return [DayTotal(date=d, total=by_date.get(d, 0)) for d in days]
 
 
 @dataclass
@@ -193,10 +209,10 @@ class MerchantStat:
 
 
 def top_merchants(
-    db: Session, year: int, mon: int, user_id: int, limit: int = 8
+    db: Session, period: str, day: int, user_id: int, limit: int = 8
 ) -> list[MerchantStat]:
     """Merchant terbanyak dari transaksi yang punya struk (data OCR)."""
-    start, end = _month_bounds(year, mon)
+    start, end = period_bounds(period, day)
     rows = db.execute(
         select(
             Receipt.merchant,

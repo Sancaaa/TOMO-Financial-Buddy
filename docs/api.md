@@ -8,10 +8,22 @@ exists in the code**. Change this file in the same commit as any API change
 
 - **Base URL**: same origin as the web app (`https://tomo.sanca.site` when
   production is up; `http://127.0.0.1:8737` locally).
-- **Auth**: `Authorization: Bearer <JWT>` from `POST /auth/login`. Every
-  endpoint needs it except the ones marked **public**. A missing or invalid
-  token → `401 {"detail": "Kredensial tidak valid"}` with
-  `WWW-Authenticate: Bearer`.
+- **Auth** (D-30): `POST /auth/login` sets the cookie `tomo_session`
+  (`HttpOnly; Secure; SameSite=Lax; Path=/`, 30 days); the browser sends it
+  back by itself. There is no `Authorization` header and no token in any
+  response body. Every endpoint needs a valid session except the ones marked
+  **public**. A missing, unknown, expired or logged-out cookie →
+  `401 {"detail": "Kredensial tidak valid"}`.
+- **Origin check** (D-30): every `POST`, `PUT`, `PATCH` and `DELETE` must carry
+  an `Origin` header equal to `PUBLIC_ORIGIN` (`https://tomo.sanca.site` in
+  production). When `PUBLIC_ORIGIN` is empty (local development),
+  `http://localhost:<port>` and `http://127.0.0.1:<port>` are accepted
+  instead. A missing, `null` or other origin →
+  `403 {"detail": "Permintaan ditolak: asal permintaan tidak dikenal."}`
+  before the endpoint runs. Browsers always send `Origin` on these methods; a
+  script (`curl`) must add it. `GET` is not checked. `POST /telegram/webhook` is
+  exempt (it has its own secret header). There is **no CORS**: no
+  `Access-Control-*` header is ever sent, because the web app is same-origin.
 - **Ownership**: a row that belongs to another user behaves exactly like a
   missing row (404 or 422 "… tidak ditemukan").
 - **Money** (D-25): every amount is **whole rupiah, a JSON integer**, on input
@@ -27,8 +39,15 @@ exists in the code**. Change this file in the same commit as any API change
   percentage) are rounded **down** to whole numbers. The web client does no
   money maths beyond formatting.
 - **Dates**: `occurred_at` is ISO 8601 with offset. `month` and `period`
-  query parameters are `YYYY-MM`. Month boundaries use the server's local
-  offset (`TZ_OFFSET_HOURS`).
+  query parameters are `YYYY-MM` (anything else, such as `2026-13`, is a 422).
+  Period boundaries use the server's local offset (`TZ_OFFSET_HOURS`).
+- **Period (D-32, D-40)**: a label `YYYY-MM` means *the budget cycle that
+  starts in that month*. With cycle day 5, `2026-10` is 5 Oct 00:00 to 4 Nov
+  23:59:59 local. With day 1 (the default) it is the calendar month. Every
+  endpoint that takes `month` or `period` (`/transactions`, `/export`,
+  `/analytics/*`, `/budgets*`) uses this same window, and when it is omitted it
+  means the cycle that holds today. Responses that cover a period carry
+  `start` and `end`: local dates `YYYY-MM-DD`, `end` is the last day included.
 - **Errors**: `{"detail": "<Indonesian message>"}`; validation errors are
   FastAPI's standard `422 {"detail": [{"loc": …, "msg": …}]}`.
 - **Messages** in `detail` are user-facing Indonesian text; clients show them
@@ -46,9 +65,10 @@ exists in the code**. Change this file in the same commit as any API change
 
 | Method | Path | Request | Response | Errors |
 |---|---|---|---|---|
-| POST | `/auth/login` (**public**) | Form fields `username`, `password` (`application/x-www-form-urlencoded`) | `{"access_token", "token_type": "bearer"}` — JWT, 30 days | 401 wrong credentials · 429 after 5 failures for that username within 5 min · 422 missing field |
-| POST | `/auth/change-password` | `{"old_password", "new_password" (≥8)}` | 204 | 400 old password wrong · 422 too short |
-| GET | `/auth/me` | — | `{"id", "username", "is_admin", "telegram_chat_id"}` | — |
+| POST | `/auth/login` (**public**) | Form fields `username`, `password` (`application/x-www-form-urlencoded`) | 204, no body; `Set-Cookie: tomo_session=…` (30 days, fixed, not extended by use) | 401 wrong credentials · 429 after 5 failures for that username within 5 min · 422 missing field · 403 Origin |
+| POST | `/auth/logout` | — | 204; this session is deleted and the cookie cleared | 401 no valid session |
+| POST | `/auth/change-password` | `{"old_password", "new_password" (≥8)}` | 204; every **other** session of this user is deleted, this one stays | 400 old password wrong · 422 too short |
+| GET | `/auth/me` | — | `{"id", "username", "is_admin", "telegram_chat_id"}` — the web calls it on start to learn whether a session exists | — |
 | POST | `/auth/telegram/link-code` | — | `{"code": "A1B2C3", "expires_at": ISO}` — 6 hex chars, valid 15 min, replaces any previous code | — |
 | POST | `/auth/telegram/unlink` | — | 204; clears this user's chat | — |
 
@@ -67,9 +87,10 @@ exists in the code**. Change this file in the same commit as any API change
 
 | Method | Path | Request | Response | Errors / notes |
 |---|---|---|---|---|
-| GET | `/transactions` | Query: `month`, `category_id`, `account_id` (source account only), `type`, `q` (description contains, case-insensitive), `limit` 1–200 (default 50), `offset` ≥0 | `{"items": [TransactionOut], "total", "limit", "offset"}`, newest first | 422 bad `month` |
+| GET | `/transactions` | Query: `month`, `category_id`, `account_id` (source account only), `type`, `q` (description contains, case-insensitive), `limit` 1–200 (default 50), `offset` ≥0 | `{"items": [TransactionOut], "total", "limit", "offset"}`, newest first | 422 bad `month`; the window is the cycle `month` names (see Period above) |
 | POST | `/transactions` | `{"amount" (1…10^15), "type" (expense\|income\|transfer, default expense), "category_id"?, "account_id"?, "dest_account_id"?, "description"? (≤255), "occurred_at"? (default now), "source"? (default "web"), "raw_input"?, "receipt_id"?}` | 201 `TransactionOut`; the account balances follow because they are computed (D-26) | 422 account / destination / category not yours · `receipt_id` is **not** checked (gap S4) · `source` >20 chars → 500 (gap M4) |
 | POST | `/transactions/quick` | `{"text": "makan 15k"}` | 201 `TransactionOut`; parsed by the same parser as the bot, category guessed, saved to the user's first account, `source` "web" | 422 "Nominal tidak terbaca…" |
+| POST | `/transactions/quick/preview` | `{"text"}` (0–255 characters) | 200 `{"readable": true, "amount", "type" (expense\|income), "description", "occurred_at", "category": CategoryOut\|null, "account": AccountBrief\|null}`, or `{"readable": false, …all other fields null}` when no amount can be read | **Saves nothing and teaches the categorizer nothing.** Same parser, categorizer and account choice as `POST /transactions/quick` (one shared function), so the web's Catat Cepat chips equal what Enter saves. Unreadable text is 200, not 422, because it is the normal state while typing. POST so the text stays out of URLs and access logs (D-42) · 422 text over 255 characters · 401 |
 | POST | `/transactions/transfer` | `{"amount" (1…10^15), "account_id", "dest_account_id", "description"?, "occurred_at"?}` | 201 `TransactionOut` with `type` transfer | 422 same account, or an account not yours |
 | POST | `/transactions/ocr` | Multipart field `file` (image) | `{"receipt_id", "ocr_status" (done\|failed), "merchant"?, "confidence", "items": [{"name","qty" (number, may be fractional),"price" (integer rupiah or null)}], "draft"?: {"amount" (integer),"type","category_id","category_name","description","occurred_at"}}`. The OCR total is rounded half up to whole rupiah; a total that is missing or outside `1…10^15` counts as not readable (`failed`, no draft). **Nothing is saved as a transaction**; confirm with `POST /transactions` and `receipt_id`. The photo and a `receipts` row are saved either way | 413 larger than `OCR_MAX_IMAGE_MB`. A Gemini failure returns `ocr_status: "failed"` with no draft |
 | GET | `/transactions/{id}` | — | `TransactionOut` | 404 |
@@ -108,22 +129,24 @@ exists in the code**. Change this file in the same commit as any API change
 
 ## Analytics — `/analytics`
 
-All take `month` (`YYYY-MM`, default: current calendar month) and use
-**calendar** months, not the budget cycle (D-15). Only `expense` and `income`
-count; transfers never do. Bad `month` → 422.
+All take `month` (`YYYY-MM`; default: the cycle that holds today) and cover
+that **budget cycle** (D-32, see Period above). Only `expense` and `income`
+count; transfers never do. Bad `month` → 422. Every response also carries
+`start` and `end` of the cycle, so the web prints real dates and never works
+them out itself.
 
 | Method | Path | Extra query | Response |
 |---|---|---|---|
-| GET | `/analytics/summary` | — | `{"month", "total_expense", "total_income", "count", "per_category": [{"name","total"}]}` — `per_category` covers expenses with a category only |
-| GET | `/analytics/trend` | `months` 1–24 (default 6) | `{"points": [{"month","expense","income"}]}`, oldest first, ending at `month` (or now) |
-| GET | `/analytics/comparison` | — | `{"month","prev_month","total_expense","prev_total_expense","pct" (whole percent, rounded down, or null if last month was 0),"up","driver_category","driver_delta"}` |
-| GET | `/analytics/heatmap` | — | `{"month","days_in_month","first_weekday" (0=Mon),"days": [{"day","total"}]}` — expense per day |
-| GET | `/analytics/top-merchants` | — | `{"month","merchants": [{"merchant","total","count"}]}` — top 8, from transactions linked to a receipt |
+| GET | `/analytics/summary` | — | `{"month","start","end", "total_expense", "total_income", "count", "per_category": [{"name","total"}]}` — `per_category` covers expenses with a category only |
+| GET | `/analytics/trend` | `months` 1–24 (default 6) | `{"points": [{"month","start","end","expense","income"}]}`, one point per cycle, oldest first, the last one is the cycle of `month` (default: the current one) |
+| GET | `/analytics/comparison` | — | `{"month","prev_month","start","end","prev_start","prev_end","total_expense","prev_total_expense","pct" (whole percent, rounded down, or null if the previous cycle was 0),"up","driver_category","driver_delta"}` |
+| GET | `/analytics/heatmap` | — | `{"month","start","end","first_weekday" (0=Mon, of `start`),"days": [{"date" (`YYYY-MM-DD`),"total"}]}` — expense per day, one entry for every day of the cycle in order (it can cross two calendar months). Replaces `days_in_month` and `days[].day` |
+| GET | `/analytics/top-merchants` | — | `{"month","start","end","merchants": [{"merchant","total","count"}]}` — top 8, from transactions linked to a receipt |
 
 ## Budgets — `/budgets`
 
 `period` is `YYYY-MM` (the month the cycle starts in); default is the current
-cycle. An invalid `period` string on the GET endpoints causes a 500 (gap M4).
+cycle. An invalid `period` string (query or `PUT /budgets` body) is a 422.
 
 | Method | Path | Request | Response | Notes |
 |---|---|---|---|---|
@@ -131,7 +154,7 @@ cycle. An invalid `period` string on the GET endpoints causes a 500 (gap M4).
 | GET | `/budgets/safe-to-spend` | Query `period`? | `{"period","total_budget","total_spent","safe_to_spend","days_left","exhaust_day","reserved_recurring","projected_month_total"}` | — |
 | GET | `/budgets/alerts` | Query `period`? | `{"alerts": ["🍅 Budget Makan sudah 85% …"]}` | Read-only: does not mark alerts as sent |
 | PUT | `/budgets` | `{"category_id"? (null = total), "amount"? (1…10^15; null = remove), "period"? (`YYYY-MM`, null = recurring default)}` | 204 | Category + no period → sets the category's `monthly_budget` (a category that is not yours is silently ignored). Otherwise inserts, updates or deletes the `budgets` row |
-| GET | `/budgets/cycle` | — | `{"cycle_start_day"}` (1 = calendar month) | — |
+| GET | `/budgets/cycle` | — | `{"cycle_start_day" (1 = calendar month),"current_period" (label of the cycle that holds today),"start","end" (local dates of that cycle)}` | The web takes "this month" from here |
 | PUT | `/budgets/cycle` | `{"cycle_start_day": 1–28}` | 204 | 1 removes the setting |
 
 ## Recurring — `/recurring`
@@ -163,7 +186,7 @@ With an `account_id`, `saved_amount` is that account's computed balance and `pct
 
 | Method | Path | Request | Response |
 |---|---|---|---|
-| GET | `/export` | Query `month`? (omit for everything) | `text/csv`, attachment `tomo-<month or "semua">.csv`. Columns: `tanggal, tipe, kategori, akun, deskripsi, jumlah, sumber`; `jumlah` is a plain integer. Values are not escaped against formulas (gap S8) |
+| GET | `/export` | Query `month`? (a cycle label, D-32; omit for everything) | `text/csv`, attachment `tomo-<month or "semua">.csv`. Columns: `tanggal, tipe, kategori, akun, deskripsi, jumlah, sumber`; `jumlah` is a plain integer. Values are not escaped against formulas (gap S8) |
 
 ## Admin — `/admin/users` (admin only; others get 403)
 
@@ -173,8 +196,8 @@ With an `account_id`, `saved_amount` is that account's computed balance and `pct
 |---|---|---|---|---|
 | GET | `/admin/users` | — | `[AdminUserOut]` | — |
 | POST | `/admin/users` | `{"username" (1–50), "password" (≥8), "is_admin"?}` | 201; the user gets the default categories and a "Cash" account | 409 username taken |
-| PATCH | `/admin/users/{id}` | `{"password"? (≥8), "is_admin"?, "unlink_telegram"?}` | `AdminUserOut` | 404 · 422 would remove the last admin |
-| DELETE | `/admin/users/{id}` | — | 204; all their data is deleted (photo files stay on disk) | 404 · 422 deleting yourself or the last admin |
+| PATCH | `/admin/users/{id}` | `{"password"? (≥8), "is_admin"?, "unlink_telegram"?}` | `AdminUserOut`; a new `password` deletes **all** of that user's sessions (they must log in again) | 404 · 422 would remove the last admin |
+| DELETE | `/admin/users/{id}` | — | 204; all their data, sessions included, is deleted (photo files stay on disk) | 404 · 422 deleting yourself or the last admin |
 
 ## Telegram webhook
 
@@ -198,7 +221,7 @@ gets its chat id and linking instructions, and only `/link` works.
 | `/start`, `/help` | — | Help text |
 | `/start <code>`, `/link <code>` | Link this chat to the user who created the code (unlinks it from anyone else) | "✅ Terhubung sebagai …", or expired / invalid |
 | `/hariini`, `/minggu` | Summary for today / the last 7 days (calendar days) | Totals and top categories |
-| `/bulan` | Summary for the current calendar month, plus a comparison with last month naming the category that drove it *(uncommitted work)* | Totals, top categories, "📈 15% lebih boros …" |
+| `/bulan` | Summary for the current budget cycle (D-32; the title shows its dates when the cycle day is not 1), plus a comparison with the previous cycle naming the category that drove it *(uncommitted work)* | Totals, top categories, "📈 15% lebih boros …" |
 | `/budget` | Budget overview for the current cycle: total, safe-to-spend, exhaustion day, reserved recurring, per-category bars, projection when there is no budget *(the extra lines are uncommitted work)* | Multi-line overview |
 | `/budget <category> <amount>` · `/budget total <amount>` | Set a category default / the total default budget | "✅ Budget … di-set" or unknown category |
 | `/siklus` · `/siklus <1–28>` | Show / set the cycle start day; 1 = calendar *(uncommitted work)* | Current or new setting |

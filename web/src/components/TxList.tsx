@@ -1,79 +1,120 @@
-import { categoryColor } from "../lib/colors";
-import { dateLabel, rupiah } from "../lib/format";
-import { useDeleteTransaction } from "../lib/queries";
-import { Icon, categoryIcon } from "./Icon";
+import { categoryIcon, Icon } from "./Icon";
 import { SwipeRow, type SwipeAction } from "./SwipeRow";
+import { categoryTone } from "../lib/colors";
+import { dayHeading, dayKey, rupiah } from "../lib/format";
+import { useDeleteTx } from "../lib/useDeleteTx";
 import type { Transaction } from "../lib/types";
 
+function tile(bg: string, fg: string) {
+  return { "--tile-bg": bg, "--tile-fg": fg } as React.CSSProperties;
+}
+
+/**
+ * Transactions grouped under day headings ("Hari ini", "Kemarin", "27 Nov"), newest first as
+ * the server sent them (DESIGN.md section 8). A row is: tile, title over category, amount
+ * on the right. The day is in the heading, so it is not repeated in each row.
+ */
 export function TxList({
   items,
   onSelect,
+  loading = false,
 }: {
   items: Transaction[];
   onSelect?: (tx: Transaction) => void;
+  /** true while the list is still being fetched: rows in the shape of the real ones, not a blank */
+  loading?: boolean;
 }) {
-  const del = useDeleteTransaction();
+  const deleteTx = useDeleteTx();
+
+  if (loading && items.length === 0) {
+    return (
+      <div className="txlist" aria-busy="true" aria-label="Memuat catatan">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="tx static skel-row" aria-hidden="true">
+            <span className="cat-badge skeleton" />
+            <span className="body">
+              <span className="skeleton skel-line" />
+              <span className="skeleton skel-line short" />
+            </span>
+            <span className="skeleton skel-amt" />
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   if (items.length === 0) {
-    return <p className="hint" style={{ padding: "8px 2px" }}>Belum ada transaksi.</p>;
+    return <p className="hint pad-y">Belum ada catatan. Yuk catat yang pertama.</p>;
+  }
+
+  const groups: { key: string; heading: string; rows: Transaction[] }[] = [];
+  for (const tx of items) {
+    const key = dayKey(tx.occurred_at);
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.rows.push(tx);
+    else groups.push({ key, heading: dayHeading(tx.occurred_at), rows: [tx] });
   }
 
   return (
     <div className="txlist">
-      {items.map((tx) => {
-        const actions: SwipeAction[] = [
-          { label: "Ubah", kind: "edit", onClick: () => onSelect?.(tx) },
-          { label: "Hapus", kind: "del", onClick: () => del.mutate(tx.id) },
-        ];
+      {groups.map((g) => (
+        <section key={g.key} className="day-group">
+          <h3 className="day-head">{g.heading}</h3>
+          {g.rows.map((tx) => {
+            const actions: SwipeAction[] = [
+              { label: "Ubah", kind: "edit", onClick: () => onSelect?.(tx) },
+              { label: "Hapus", kind: "del", onClick: () => deleteTx(tx) },
+            ];
 
-        let content;
-        if (tx.type === "transfer") {
-          content = (
-            <div className="tx">
-              <span className="cat-badge" style={{ "--c": "var(--ink-muted)" } as React.CSSProperties}>
-                <Icon name="swap" size={19} />
-              </span>
-              <span className="body">
-                <span className="desc">
-                  {tx.account?.name ?? "?"} → {tx.dest_account?.name ?? "?"}
-                </span>
-                <span className="meta">Transfer · {dateLabel(tx.occurred_at)}</span>
-              </span>
-              <span className="amt">{rupiah(tx.amount)}</span>
-            </div>
-          );
-        } else {
-          const income = tx.type === "income";
-          const catName = tx.category?.name ?? (income ? "Pemasukan" : "Lainnya");
-          const color = income ? "var(--leaf-dark)" : categoryColor(tx.category?.name);
-          content = (
-            <div className="tx">
-              <span className="cat-badge" style={{ "--c": color } as React.CSSProperties}>
-                <Icon name={categoryIcon(tx.category?.icon, tx.category?.name)} size={19} />
-              </span>
-              <span className="body">
-                <span className="desc ico-txt">
-                  {tx.description || catName}
-                  {tx.source === "ocr" && <Icon name="camera" size={13} />}
-                </span>
-                <span className="meta">
-                  {catName} · {dateLabel(tx.occurred_at)}
-                </span>
-              </span>
-              <span className={"amt " + (income ? "inc" : "exp")}>
-                {income ? "+" : ""}
-                {rupiah(tx.amount)}
-              </span>
-            </div>
-          );
-        }
+            let content;
+            if (tx.type === "transfer") {
+              const tone = categoryTone("Lainnya");
+              content = (
+                <div className="tx">
+                  <span className="cat-badge" style={tile(tone.bg, tone.fg)}>
+                    <Icon name="swap" size={20} />
+                  </span>
+                  <span className="body">
+                    <span className="desc">
+                      {tx.account?.name ?? "?"} → {tx.dest_account?.name ?? "?"}
+                    </span>
+                    <span className="meta">Transfer</span>
+                  </span>
+                  <span className="amt tabular">{rupiah(tx.amount)}</span>
+                </div>
+              );
+            } else {
+              const income = tx.type === "income";
+              const catName = tx.category?.name ?? (income ? "Pemasukan" : "Lainnya");
+              const tone = categoryTone(tx.category?.name, income);
+              content = (
+                <div className="tx">
+                  <span className="cat-badge" style={tile(tone.bg, tone.fg)}>
+                    <Icon name={categoryIcon(tx.category?.icon, tx.category?.name)} size={20} />
+                  </span>
+                  <span className="body">
+                    <span className="desc ico-txt">
+                      {tx.description || catName}
+                      {tx.source === "ocr" && <Icon name="camera" size={13} />}
+                    </span>
+                    <span className="meta">{catName}</span>
+                  </span>
+                  <span className={"amt tabular " + (income ? "inc" : "exp")}>
+                    {income ? "+" : ""}
+                    {rupiah(tx.amount)}
+                  </span>
+                </div>
+              );
+            }
 
-        return (
-          <SwipeRow key={tx.id} actions={actions} onTap={() => onSelect?.(tx)}>
-            {content}
-          </SwipeRow>
-        );
-      })}
+            return (
+              <SwipeRow key={tx.id} actions={actions} onTap={() => onSelect?.(tx)}>
+                {content}
+              </SwipeRow>
+            );
+          })}
+        </section>
+      ))}
     </div>
   );
 }

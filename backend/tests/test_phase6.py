@@ -4,7 +4,8 @@ from sqlalchemy import select
 
 from app.core.clock import LOCAL_TZ, now_local
 from app.models import Account, Category, Transaction
-from app.services.budget import _prev_period, current_period, overview
+from app.services.budget import overview
+from app.services.period import current_period, prev_period
 
 
 # ---------- Transfer antar akun ----------
@@ -94,7 +95,7 @@ def test_rollover_adds_prev_leftover(db, uid):
     makan.budget_rollover = True
     db.commit()
 
-    prev = _prev_period(current_period())
+    prev = prev_period(current_period())
     py, pm = (int(x) for x in prev.split("-"))
     _spend_at(db, "Makan", 30000, datetime(py, pm, 15, 12, 0, tzinfo=LOCAL_TZ), uid)  # sisa 70k
     _spend_at(db, "Makan", 20000, now_local(), uid)
@@ -109,7 +110,7 @@ def test_no_rollover_when_flag_off(db, uid):
     makan.monthly_budget = 100000
     makan.budget_rollover = False
     db.commit()
-    prev = _prev_period(current_period())
+    prev = prev_period(current_period())
     py, pm = (int(x) for x in prev.split("-"))
     _spend_at(db, "Makan", 30000, datetime(py, pm, 15, 12, 0, tzinfo=LOCAL_TZ), uid)
 

@@ -1,17 +1,18 @@
-﻿from calendar import monthrange
-from datetime import datetime, timezone
+﻿from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
-from app.core.clock import LOCAL_TZ, now_local
+from app.api.deps import PeriodQuery, get_current_user
+from app.core.clock import now_local
 from app.core.config import settings
 from app.core.database import get_db
 from app.models import Account, Category, Transaction, User
 from app.schemas.receipt import OCRDraft, OCRItem, OCRResult
 from app.schemas.transaction import (
+    QuickPreview,
+    QuickPreviewIn,
     TransactionCreate,
     TransactionList,
     TransactionOut,
@@ -20,7 +21,9 @@ from app.schemas.transaction import (
     TransferCreate,
 )
 from app.services.categorizer import learn_from_correction, suggest_category
+from app.services.budget import resolve_period
 from app.services.parser import parse_quick_input
+from app.services.period import period_bounds
 from app.services.receipts import build_draft, process_receipt
 from app.services.revisions import record_revision
 
@@ -29,26 +32,6 @@ router = APIRouter(
     tags=["transactions"],
     dependencies=[Depends(get_current_user)],
 )
-
-
-def _month_range(month: str) -> tuple[datetime, datetime]:
-    """Ubah 'YYYY-MM' menjadi rentang [awal, akhir] bulan tersebut (zona lokal).
-
-    Batas dihitung di LOCAL_TZ agar konsisten dengan analitik & budget
-    (lihat summary._month_bounds / budget._bounds), sehingga total di Riwayat
-    cocok dengan total di Analitik untuk transaksi di sekitar batas bulan.
-    """
-    try:
-        year, mon = (int(x) for x in month.split("-"))
-        start = datetime(year, mon, 1, tzinfo=LOCAL_TZ)
-        last_day = monthrange(year, mon)[1]
-        end = datetime(year, mon, last_day, 23, 59, 59, 999999, tzinfo=LOCAL_TZ)
-    except (ValueError, IndexError):
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
-            "Format month harus YYYY-MM, contoh 2026-07",
-        )
-    return start, end
 
 
 def _assert_owned(db: Session, model, obj_id: int | None, user_id: int, label: str) -> None:
@@ -62,7 +45,7 @@ def _assert_owned(db: Session, model, obj_id: int | None, user_id: int, label: s
 
 @router.get("", response_model=TransactionList)
 def list_transactions(
-    month: str | None = None,
+    month: PeriodQuery = None,
     category_id: int | None = None,
     account_id: int | None = None,
     type: str | None = None,
@@ -74,7 +57,9 @@ def list_transactions(
 ) -> TransactionList:
     filters = [Transaction.user_id == user.id]
     if month is not None:
-        start, end = _month_range(month)
+        # The same cycle window as analytics and budgets (D-32).
+        period, day = resolve_period(db, user.id, month)
+        start, end = period_bounds(period, day)
         filters.append(Transaction.occurred_at >= start)
         filters.append(Transaction.occurred_at <= end)
     if category_id is not None:
@@ -118,6 +103,47 @@ def create_transaction(
     return tx
 
 
+def _resolve_quick(db: Session, user: User, text: str):
+    """The one place that turns free text into (parsed, category, account).
+
+    Used by `quick_add` (saves) and `quick_preview` (does not), so the chips the web shows
+    while typing can never differ from what Enter saves (D-42).
+    """
+    parsed = parse_quick_input(text, now_local())
+    if parsed is None:
+        return None, None, None
+    category = suggest_category(db, parsed.description, parsed.type, user.id)
+    account = db.scalars(
+        select(Account).where(Account.user_id == user.id).order_by(Account.id)
+    ).first()
+    return parsed, category, account
+
+
+@router.post("/quick/preview", response_model=QuickPreview)
+def quick_preview(
+    payload: QuickPreviewIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> QuickPreview:
+    """Guess for the Catat Cepat chips. Saves nothing and learns nothing.
+
+    Unreadable text is a normal state while typing, so it is 200 with `readable: false`,
+    not a 422. POST, not GET, so the text stays out of URLs and access logs.
+    """
+    parsed, category, account = _resolve_quick(db, user, payload.text)
+    if parsed is None:
+        return QuickPreview(readable=False)
+    return QuickPreview(
+        readable=True,
+        amount=parsed.amount,
+        type=parsed.type,
+        description=parsed.description or None,
+        occurred_at=parsed.occurred_at,
+        category=category,
+        account=account,
+    )
+
+
 @router.post("/quick", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)
 def quick_add(
     payload: TransactionQuick,
@@ -125,16 +151,12 @@ def quick_add(
     user: User = Depends(get_current_user),
 ) -> Transaction:
     """Quick-add via teks bebas (mis. "makan 15k") — parser sama dengan bot."""
-    parsed = parse_quick_input(payload.text, now_local())
+    parsed, category, account = _resolve_quick(db, user, payload.text)
     if parsed is None:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
             "Nominal tidak terbaca. Contoh: makan 15k / gojek 24rb",
         )
-    category = suggest_category(db, parsed.description, parsed.type, user.id)
-    account = db.scalars(
-        select(Account).where(Account.user_id == user.id).order_by(Account.id)
-    ).first()
     tx = Transaction(
         user_id=user.id,
         amount=parsed.amount,

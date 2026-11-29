@@ -1,44 +1,78 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, getToken, onTokenChange, setToken } from "./api";
+import { useQueryClient } from "@tanstack/react-query";
+import { api, login as apiLogin, logout as apiLogout, onUnauthorized } from "./api";
 import type { CurrentUser } from "./types";
 
 interface AuthCtx {
+  // JS cannot read the HttpOnly cookie, so the first answer comes from /auth/me.
+  checking: boolean;
   authed: boolean;
   user: CurrentUser | null;
+  login: (username: string, password: string) => Promise<void>;
   refreshUser: () => void;
   logout: () => void;
 }
 
 const Ctx = createContext<AuthCtx>({
+  checking: true,
   authed: false,
   user: null,
+  login: async () => {},
   refreshUser: () => {},
   logout: () => {},
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [authed, setAuthed] = useState(() => Boolean(getToken()));
+  const qc = useQueryClient();
+  const [checking, setChecking] = useState(true);
   const [user, setUser] = useState<CurrentUser | null>(null);
 
-  function loadUser() {
-    if (!getToken()) {
-      setUser(null);
-      return;
+  // A 401 or a logout: forget the user and everything fetched for them, so the
+  // next person on this device never sees it.
+  function clearSession() {
+    setUser(null);
+    qc.clear();
+  }
+
+  async function loadUser() {
+    try {
+      setUser(await api.get<CurrentUser>("/auth/me"));
+    } catch {
+      setUser(null); // a 401 already went through onUnauthorized
+    } finally {
+      setChecking(false);
     }
-    api.get<CurrentUser>("/auth/me").then(setUser).catch(() => setUser(null));
   }
 
   useEffect(() => {
-    loadUser();
-    return onTokenChange((t) => {
-      setAuthed(Boolean(t));
-      loadUser();
-    });
+    void loadUser();
+    return onUnauthorized(clearSession);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function login(username: string, password: string) {
+    await apiLogin(username, password);
+    await loadUser();
+  }
+
+  async function logout() {
+    try {
+      await apiLogout();
+    } finally {
+      clearSession();
+    }
+  }
 
   return (
     <Ctx.Provider
-      value={{ authed, user, refreshUser: loadUser, logout: () => setToken(null) }}
+      value={{
+        checking,
+        authed: user !== null,
+        user,
+        login,
+        refreshUser: () => void loadUser(),
+        logout: () => void logout(),
+      }}
     >
       {children}
     </Ctx.Provider>

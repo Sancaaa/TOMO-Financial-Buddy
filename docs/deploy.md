@@ -3,15 +3,16 @@
 ## Where it runs today
 
 **Production is down** (as of 2026-11-28) and holds no real data. Everything
-runs **locally** on the development machine until milestone M12 brings it back
-online. The domain `tomo.sanca.site` and the Android app (which has that URL
+runs **locally** on the development machine until the work listed under "Planned and not done" in
+[architecture.md](architecture.md#planned-and-not-done-formerly-milestone-m12)
+brings it back online. The domain `tomo.sanca.site` and the Android app (which has that URL
 hard-coded) do not work meanwhile.
 
 ## Run it locally
 
 Configuration comes from environment variables; `pydantic-settings` also reads
 a `.env` file **from the current directory**. The repo-root `.env` (copied
-from `.env.example`, never committed) holds the secrets: JWT secret, initial
+from `.env.example`, never committed) holds the secrets: initial
 user, Telegram token, chat id and webhook secret, Gemini key.
 
 ### Option A — backend on a local SQLite file with the built web app (fastest, no Docker)
@@ -111,13 +112,17 @@ Home server: docker compose (api only, SQLite in the `data` volume), API on 127.
 - Webhook registered once with
   `docker compose exec api python -m scripts.telegram_admin set https://tomo.sanca.site/telegram/webhook`.
 - At startup the app applies any new `backend/migrations/*.sql` file (D-29),
-  seeds the first user if the database is empty, refuses to start if
-  `JWT_SECRET` is the default while serving the web app, and starts the
-  scheduler.
+  seeds the first user if the database is empty, warns if the first user still
+  has the default password, and starts the scheduler.
+- `PUBLIC_ORIGIN` must be `https://tomo.sanca.site` in the production `.env`
+  (D-30). Without it every `POST`/`PATCH`/`DELETE` from the real site is
+  answered 403 "Permintaan ditolak" — the app fails closed, not open. Leave it
+  unset locally. The old `JWT_SECRET` and `CORS_ORIGINS` lines in an existing
+  `.env` are ignored; delete them.
 - No backups, no monitoring, no log retention beyond Docker's defaults. Disk
   encryption on the host: unknown.
 
-## Planned (D-33, accepted; built in milestone M12)
+## Planned (D-33, accepted; not built, not scheduled)
 
 ```
 Phone / browser / Telegram ──HTTPS──► VPS: Caddy (auto TLS for tomo.sanca.site)
@@ -214,7 +219,7 @@ the restore itself is not done.)
 ## Backups and restore
 
 **There are none today**, and no restore has ever been tested (gap S3).
-Proposal D-35 (milestone M12): nightly consistent copy of the database plus a
+Proposal D-35 (not built, not scheduled): nightly consistent copy of the database plus a
 tar of the photos, copied off the machine and encrypted, 14 daily + 6 monthly,
 a backup before every deploy, and a monthly restore drill:
 
@@ -235,7 +240,7 @@ a backup before every deploy, and a monthly restore drill:
   startup schema changes run without a backup (O6, D-21).
 - Tests run on the host's Python, not inside the image that ships.
 - The container runs as root (S7).
-- `CORS_ORIGINS` value in production unknown; default is `*` (S5).
+- `PUBLIC_ORIGIN` must be set in the production `.env` (see above); forgetting it breaks every write from the site until it is set.
 - The webhook accepts unsigned updates if the secret is missing (S1).
 - Single worker is required but not enforced or written in the Dockerfile
   (O5).

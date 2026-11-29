@@ -1,27 +1,29 @@
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import decode_access_token
 from app.models import User
+from app.services.period import PERIOD_PATTERN
+from app.services.sessions import user_for_token
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
+SESSION_COOKIE = "tomo_session"
+
+# A `YYYY-MM` period label in the query string (D-32). A bad one is a 422 from FastAPI.
+PeriodQuery = Annotated[str | None, Query(pattern=PERIOD_PATTERN)]
 
 _credentials_error = HTTPException(
     status_code=status.HTTP_401_UNAUTHORIZED,
     detail="Kredensial tidak valid",
-    headers={"WWW-Authenticate": "Bearer"},
 )
 
 
-def get_current_user(
-    token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
-) -> User:
-    subject = decode_access_token(token)
-    if subject is None:
+def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token:
         raise _credentials_error
-    user = db.get(User, int(subject))
+    user = user_for_token(db, token)
     if user is None:
         raise _credentials_error
     return user

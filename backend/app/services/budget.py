@@ -7,14 +7,15 @@ Sumber budget:
 """
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.clock import LOCAL_TZ, now_local
+from app.core.clock import now_local
 from app.models import Budget, Category, RecurringTx, Transaction, User
 from app.services.money import percent
+from app.services.period import current_period, cycle_length, period_bounds, prev_period
 
 
 @dataclass
@@ -69,36 +70,16 @@ def set_cycle_start_day(db: Session, user_id: int, day: int | None) -> None:
     db.commit()
 
 
-def current_period(day: int = 1) -> str:
-    """Label periode (YYYY-MM = bulan tempat siklus DIMULAI) yang memuat hari ini."""
-    n = now_local()
-    year, mon = n.year, n.month
-    if n.day < day:  # belum masuk siklus bulan ini → masih siklus yang mulai bulan lalu
-        mon -= 1
-        if mon == 0:
-            mon = 12
-            year -= 1
-    return f"{year:04d}-{mon:02d}"
-
-
-def _period_parts(period: str) -> tuple[int, int]:
-    year, mon = (int(x) for x in period.split("-"))
-    return year, mon
-
-
-def _prev_period(period: str) -> str:
-    year, mon = _period_parts(period)
-    mon -= 1
-    if mon == 0:
-        mon = 12
-        year -= 1
-    return f"{year:04d}-{mon:02d}"
+def resolve_period(db: Session, user_id: int, month: str | None) -> tuple[str, int]:
+    """(period label, cycle start day). Without a label: the cycle that holds today (D-40)."""
+    day = cycle_start_day(db, user_id)
+    return month or current_period(day), day
 
 
 def _spent_by_category(
     db: Session, period: str, user_id: int, day: int = 1
 ) -> dict[int | None, int]:
-    start, end, _ = _bounds(period, day)
+    start, end = period_bounds(period, day)
     rows = db.execute(
         select(Transaction.category_id, func.coalesce(func.sum(Transaction.amount), 0))
         .where(
@@ -110,20 +91,6 @@ def _spent_by_category(
         .group_by(Transaction.category_id)
     ).all()
     return {cid: int(total) for cid, total in rows}
-
-
-def _bounds(period: str, day: int = 1) -> tuple[datetime, datetime, int]:
-    """Batas siklus untuk `period`. day=1 → identik dengan bulan kalender.
-
-    Siklus berjalan dari (period-month, day) sampai sesaat sebelum bulan berikutnya
-    di tanggal yang sama. day dijamin 1..28 sehingga selalu valid tiap bulan.
-    """
-    year, mon = _period_parts(period)
-    start = datetime(year, mon, day, 0, 0, 0, tzinfo=LOCAL_TZ)
-    ny, nm = (year, mon + 1) if mon < 12 else (year + 1, 1)
-    end = datetime(ny, nm, day, 0, 0, 0, tzinfo=LOCAL_TZ) - timedelta(microseconds=1)
-    cycle_len = (end.date() - start.date()).days + 1
-    return start, end, cycle_len
 
 
 def _status(spent: int, budget: int) -> str:
@@ -210,9 +177,9 @@ def effective_budget(
 
 
 def overview(db: Session, user_id: int, period: str | None = None) -> BudgetOverview:
-    day = cycle_start_day(db, user_id)
-    period = period or current_period(day)
-    start, end, days_in_month = _bounds(period, day)  # days_in_month = panjang siklus
+    period, day = resolve_period(db, user_id, period)
+    start, end = period_bounds(period, day)
+    days_in_month = cycle_length(period, day)  # panjang siklus
     now = now_local()
     is_current = start <= now <= end
     if is_current:
@@ -225,7 +192,7 @@ def overview(db: Session, user_id: int, period: str | None = None) -> BudgetOver
     spent_by_cat = _spent_by_category(db, period, user_id, day)
     all_spent = sum(spent_by_cat.values())
 
-    prev_period = _prev_period(period)
+    previous = prev_period(period)
     _prev_spent: dict[int | None, int] | None = None
 
     categories: list[CategoryBudget] = []
@@ -241,8 +208,8 @@ def overview(db: Session, user_id: int, period: str | None = None) -> BudgetOver
         # rollover: tambahkan sisa positif budget bulan lalu
         if budget is not None and cat.budget_rollover:
             if _prev_spent is None:
-                _prev_spent = _spent_by_category(db, prev_period, user_id, day)
-            prev_budget = effective_budget(db, cat.id, prev_period, user_id, cat)
+                _prev_spent = _spent_by_category(db, previous, user_id, day)
+            prev_budget = effective_budget(db, cat.id, previous, user_id, cat)
             if prev_budget:
                 leftover = prev_budget - _prev_spent.get(cat.id, 0)
                 if leftover > 0:

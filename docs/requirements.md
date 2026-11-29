@@ -93,7 +93,7 @@ Status: **Built** · **Partial** (what is missing is noted) · **Not built**.
 | FR-6.1 | Multiple accounts (cash, bank, GoPay/OVO/DANA); each transaction belongs to one | Should | Built (quick-add and the bot always use the first account) |
 | FR-6.2 | Transfers between accounts, not counted as income / expense | Should | Built |
 | FR-6.3 | Ready default categories (Makan, Jajan, Transport, Kuota/Pulsa, Kos, Kuliah, Hiburan, Kesehatan, Lainnya; income Kiriman, Beasiswa, Gaji/Freelance) | Must | Built |
-| FR-6.4 | Automatic daily backup to the cloud | Must | **Not built** (gap S3; D-35, milestone M12) |
+| FR-6.4 | Automatic daily backup to the cloud | Must | **Not built** (gap S3; D-35, not scheduled) |
 | FR-6.5 | All data exportable at any time | Must | Partial — transactions as CSV; accounts, budgets, goals and photos are not exportable |
 
 ## Non-functional requirements

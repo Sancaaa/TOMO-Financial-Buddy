@@ -47,11 +47,11 @@ the backend, so there is one implementation of each rule.
 | Component | Where | Responsible for | Not responsible for |
 |---|---|---|---|
 | REST API | `backend/app/api/` | HTTP input/output, authentication, checking that referenced rows belong to the caller, turning service results into response schemas | Business rules (they live in `services/`) |
-| Services | `backend/app/services/` | Parsing quick-add text, categorising, account balances (`ledger`), budgets and safe-to-spend, analytics sums, recurring runs, digests and alerts, OCR orchestration, file storage | HTTP, Telegram formatting |
+| Services | `backend/app/services/` | Parsing quick-add text, categorising, login sessions (`sessions`), account balances (`ledger`), budgets and safe-to-spend, analytics sums, recurring runs, digests and alerts, OCR orchestration, file storage | HTTP, Telegram formatting |
 | Bot | `backend/app/bot/` | Turning a Telegram update into an action for the linked user, replies, inline buttons, `/link` | Transport retries (Telegram does that), anything not tied to a chat |
 | Scheduler | `backend/app/scheduler.py` | One daily job: recurring transactions, digests, budget alerts, weekly insight, period review | Precise timing; running on more than one process |
 | Models / schemas | `backend/app/models/`, `schemas/` | Table mapping (SQLAlchemy) and request/response shapes (Pydantic) | Validation of ownership |
-| Core | `backend/app/core/` | Settings from env, DB engine and session (SQLite pragmas, UTC datetime type), the migration runner, password hashing and JWT, local clock | — |
+| Core | `backend/app/core/` | Settings from env, DB engine and session (SQLite pragmas, UTC datetime type), the migration runner, password hashing, the Origin check function, local clock | — |
 | Web PWA | `web/` | Every screen: dashboard, history, add (quick / form / receipt / transfer), analytics, manage, admin; offline shell via service worker | Any calculation beyond formatting and simple grouping |
 | Android | `android/` | Showing the web app full-screen with an error page and pull-to-refresh | Any feature of its own |
 | Database | One SQLite file, `/data/tomo.db` (D-28) | All data except photos; schema from `backend/migrations/*.sql` (D-29) | Photos |
@@ -111,6 +111,27 @@ failure or rollback leaves neither the change nor the revision (D-27).
 Restoring is manual SQL: docs/deploy.md, "Restore a transaction".
 ```
 
+### Period — one definition of "this month" (D-32, D-40)
+
+```
+GET /analytics/summary?month=2026-10   (any endpoint with month / period; omitted = today's cycle)
+  FastAPI Query(pattern)  ─► 422 unless YYYY-MM with month 01–12
+  resolve_period          ─► label (month, or current_period(day)) + the user's cycle_start_day
+  services/period.py      ─► period_bounds(label, day): start 05 Oct 00:00 … end 04 Nov 23:59:59.999999 (local)
+  query                   ─► WHERE user_id = ? AND occurred_at BETWEEN start AND end
+  response                ─► totals + start / end as local dates ("2026-10-05", "2026-11-04")
+Web: GET /budgets/cycle ─► current_period + dates ─► every screen starts from it
+     label = "Okt 2026" when the cycle day is 1, else "5 Okt – 4 Nov 2026" (from the response's dates)
+Day 1 gives the calendar month, so nothing changes for a default user.
+```
+
+The same `period_bounds` serves budgets and alerts, the digest and period
+review, analytics (summary, trend, comparison, heatmap, top merchants), the
+history filter `?month=`, the CSV export and the bot's `/bulan`. `/hariini`
+and `/minggu` stay day-based. The trend is N cycles ending at the selected one.
+The heatmap lists every day of the cycle with its real date, because a cycle
+can cross two calendar months.
+
 ### Daily job (at `DIGEST_HOUR` local time)
 
 ```
@@ -135,10 +156,21 @@ dispatcher ─► scan users for that code ─► not expired? ─► unbind the
 ### Login (web)
 
 ```
-POST /auth/login (form) ─► ≥5 failures for this username in 5 min? 429
-                        ─► bcrypt check ─► JWT {sub: user id, exp: +30 days} ─► localStorage
-every request: Authorization: Bearer … ─► decode ─► load user ─► 401 clears the token in the web
+POST /auth/login (form) ─► Origin middleware: allowed origin? else 403
+                        ─► ≥5 failures for this username in 5 min? 429
+                        ─► bcrypt check ─► random token; SHA-256 hash stored in `sessions` (+30 days)
+                        ─► 204 + Set-Cookie tomo_session (HttpOnly, Secure, SameSite=Lax)
+every request: cookie ─► hash ─► `sessions` row, not expired? ─► load user ─► else 401
+               (the web then drops its user and its query cache and shows the login screen)
+web start:     GET /auth/me ─► 200 = logged in, 401 = show the login screen
+POST /auth/logout ─► delete the session row, clear the cookie
+change password   ─► delete the user's other sessions;  admin reset ─► delete all of them
 ```
+
+Every `POST/PUT/PATCH/DELETE` first passes the middleware in `main.py`: its
+`Origin` header must equal `PUBLIC_ORIGIN` (localhost only when that is empty),
+or the answer is 403 (D-30, D-39). The Telegram webhook is exempt; its secret
+header authenticates it.
 
 ## Data model
 
@@ -161,6 +193,7 @@ type); `DATE` columns hold a local calendar date. SQLite runs with `WAL`,
 | `recurring_txs` | `amount`, `type`, `category_id`, `account_id`, `description`, `day_of_month` (1–28), `active`, `next_run`, `last_run` | Monthly only |
 | `saving_goals` | `name`, `target_amount`, `saved_amount` (its own counter), `target_date`, `account_id` | With an account, contributions create real transfers |
 | `transaction_revisions` | `transaction_id` (**no FK**: the transaction may be deleted), `user_id`, `action` (`update`/`delete`), `old_row` (JSON: every column of the transaction as it was, datetimes as ISO UTC text), `changed_at` (UTC), `source` (`web`/`telegram`: who made the change) | Append-only, written by `services/revisions.py::record_revision` in the same commit as the change (D-27, migration `0003`). Index on (`user_id`, `transaction_id`). Deleted with its user |
+| `sessions` | `token_hash` (primary key: SHA-256 of the cookie token, never the token), `user_id`, `created_at`, `expires_at` (UTC, fixed 30 days) | Written by `services/sessions.py` (D-30, D-39, migration `0004`). Index on `user_id`. Expired rows are deleted when met and at that user's next login. Deleted with its user |
 | `keyword_rules` | `keyword`, `category_id`, `hits` | Unique on (`keyword`, `category_id`) |
 | `receipts` | `file_path`, `ocr_status` (`pending`/`done`/`failed`), `merchant`, `total`, `occurred_at`, `ocr_raw` (JSON) | The photo itself is a file |
 
@@ -216,7 +249,7 @@ Ownership is enforced in each endpoint by filtering on `user_id` and by
   exceptions with tracebacks (no variable values) and user ids. The uvicorn
   access log records URLs, including query strings, so a history search
   (`?q=…`) and month filters appear there.
-- **Backups**: none exist, and no restore has ever been tested (D-35, built in M12).
+- **Backups**: none exist, and no restore has ever been tested (D-35, not built; see "Planned and not done" below).
 
 ## Security
 
@@ -225,9 +258,9 @@ Ownership is enforced in each endpoint by filtering on `user_id` and by
 | Someone reads traffic | HTTPS terminated at Cloudflare; API bound to `127.0.0.1` | In place (Cloudflare can read it — D-20) |
 | Database reached from outside | No database server: a file in the `data` volume, no network port | In place |
 | Password guessing | bcrypt; 5 failures / 5 min per username → 429 | Partial — in memory, per username only, reset on restart (**gap S6**) |
-| Default secrets in production | Startup fails if `JWT_SECRET` is the default and the PWA is served; warning if the first user still has password `changeme` | In place |
-| Stolen session token | 30-day JWT in `localStorage`; no revocation, no CSP | **Gap S5** |
-| Cross-site request forgery | Auth is a header, not a cookie, so a foreign site cannot send it | In place today; needs an Origin check if cookies are adopted (D-30) |
+| Default password | Warning at startup if the first user still has password `changeme` (there is no signing secret any more) | In place |
+| Stolen session token | `HttpOnly` cookie (script cannot read it), only its hash in the database, revoked on logout, password change and admin reset, expires after 30 days | Partial — no CSP, so an injected script can still act as the user (**gap S5**) |
+| Cross-site request forgery | `SameSite=Lax` cookie plus an `Origin` check on every `POST/PUT/PATCH/DELETE` (middleware in `main.py`); no CORS | In place (D-30, D-39) |
 | Forged Telegram updates | Secret header checked — **only when `TELEGRAM_WEBHOOK_SECRET` is set** | **Gap S1** (fails open) |
 | Hijacking a user through `/link` | 6 hex-char code, 15-minute expiry, cleared after use | **Gap S2** — no attempt limit |
 | Reading another user's data | `user_id` filter on every query; ownership checks on referenced accounts and categories | Mostly — `receipt_id` and `parent_id` are not checked (**gap S4**) |
@@ -259,9 +292,9 @@ From the original requirements, still true:
 Everything from the survey that still holds, ranked: security first, then
 money correctness, then repository and operations. The list number is the
 rank; the id (S1, M3, …) never changes, so references stay valid when an item
-is added. Each one becomes a task in
-a milestone ([roadmap.md](roadmap.md)). An item marked *(fixed in M11)* is done;
-the rest are still open.
+is added. An item marked *(fixed in M11)* is done; the rest are still open.
+Open items are **not scheduled** unless [roadmap.md](roadmap.md) says so (the
+former milestone M12 was closed unbuilt, see "Planned and not done" below).
 
 ### Security
 
@@ -285,18 +318,20 @@ the rest are still open.
 
    | Package | Version | Advisories | Fix |
    |---|---|---|---|
-   | `python-jose` | 3.3.0 | PYSEC-2024-232, -233 (fixed in 3.4.0); PYSEC-2025-185, PYSEC-2026-4298 (no fix) | Removed by D-30 in M11 |
-   | `ecdsa` (via python-jose) | 0.19.2 | PYSEC-2026-1325 (no fix) | Goes away with python-jose |
+   | `python-jose` | 3.3.0 | PYSEC-2024-232, -233 (fixed in 3.4.0); PYSEC-2025-185, PYSEC-2026-4298 (no fix) | Removed from `requirements.txt` in M11 (D-30) |
+   | `ecdsa` (via python-jose) | 0.19.2 | PYSEC-2026-1325 (no fix) | Gone with python-jose (an old venv may still hold it) |
    | `python-multipart` (direct, pinned) | 0.0.20 | PYSEC-2026-1852, -3036, -3037, -3038, -3039, -3040 | 0.0.31 fixes all |
    | `starlette` (pinned by `fastapi` 0.115.6) | 0.41.3 | PYSEC-2026-1941, -1942, -161, -2280, -2281, -248, -249 | starlette ≥ 1.3.1, so a FastAPI upgrade |
    | `react-router` / `react-router-dom` | 6.x | GHSA-wrjc-x8rr-h8h6 (open redirect via a backslash in `<Link>` / `useNavigate`); GHSA-337j-9hxr-rhxg (SSR hydration; TOMO has no SSR, likely not applicable) | `npm audit fix` available |
 
    The audits list versions; whether each advisory is reachable in TOMO was not
-   checked. Upgrading is the owner's call. The test run also shows
-   230 `DeprecationWarning`s, all from python-jose's `datetime.utcnow()`.
-6. **S5 — Token handling.** 30-day JWT in `localStorage`, no revocation on
-   password change or admin reset, no Content-Security-Policy, CORS default
-   `*` with credentials (production value unknown — owner forgot).
+   checked. Upgrading is the owner's call. The 230 `DeprecationWarning`s in
+   the test run came from python-jose's `datetime.utcnow()` and are gone with it.
+6. **S5 — Token handling.** *(Mostly fixed in M11: the session is an
+   `HttpOnly` cookie, revoked on logout, password change and admin reset, no
+   CORS, Origin check, D-30.)* Still open: no Content-Security-Policy and no
+   other security headers, so an injected script can still make requests as the
+   logged-in user (not scheduled).
 7. **S6 — Weak login rate limit.** In memory, per username only, unbounded
    dictionary (random usernames grow it), reset by every restart.
 8. **S7 — Container as root; orphaned photos.** The image has no `USER`;
@@ -325,7 +360,7 @@ the rest are still open.
     `1…10^15`, D-25; the rest below still holds.)* No upper limit on amounts (above 10¹² → 500);
     `source` and `raw_input` unbounded (`source` longer than 20 → 500 on
     Postgres); negative budgets and balances accepted; OCR total not checked
-    for sign; `GET /budgets?period=abc` → 500.
+    for sign. *(`GET /budgets?period=abc` → 500 is fixed: a bad period label is a 422, D-40.)*
 17. **M5 — Tests never touch Postgres.** *(Fixed in M11: there is no Postgres;
     tests run on migrated SQLite databases, D-28, D-29.)* `schema_sync` and
     decimal behaviour were untested; `schema_sync` swallowed `SET NOT NULL`
@@ -336,7 +371,8 @@ the rest are still open.
 19. **M7 — Donut misses uncategorised spending.** `period_summary.per_category`
     inner-joins categories, so slices do not add up to the total.
 20. **M8 — Two definitions of "this month"** with a custom cycle: budgets
-    follow the cycle; analytics and `/bulan` follow the calendar.
+    follow the cycle; analytics and `/bulan` follow the calendar. *(Fixed in M11:
+    one definition, the budget cycle, in `services/period.py`, D-32, D-40.)*
 21. **M9 — Android receipt upload** probably does nothing (no file chooser in
     the WebView) *(inferred, owner to confirm)*.
 
@@ -362,3 +398,69 @@ the rest are still open.
     status (D-25: `spent >= budget`, `spent * 100 >= budget * 70`). The
     per-category rows already use the server's `pct` and `status`. Fixing it
     needs a `pct` and `status` for the total in `GET /budgets`.
+31. **S13 — Android may lose the session on a process kill.**
+    `MainActivity.kt` never calls `CookieManager.flush()`; Android writes
+    cookies to disk on its own schedule, so a login made just before the app is
+    killed may need to be repeated *(inferred, not tested on a device)*. First-party
+    cookies themselves are accepted by default; nothing was changed.
+32. **S14 — The `Secure` cookie needs HTTPS or localhost.** Login does not work
+    over plain `http://` on a LAN address (for example a phone testing against
+    `http://192.168.x.x:8737`): the browser drops the cookie. Use `localhost`,
+    `127.0.0.1` or the HTTPS site.
+33. **M11 — Changing the cycle day does not move stored labels.** A per-period
+    budget override (`budgets.period`) and a sent alert (`budget_alerts.period`)
+    are keyed by the label `YYYY-MM`. After the cycle day changes, that label
+    means other dates, so an old override or "already sent" mark now applies to
+    a different window. Found while building D-32; not fixed.
+34. **M12 — The month picker names calendar months.** Analytics and Riwayat use
+    `<input type="month">`, which shows "Oktober 2026" for the label `2026-10`
+    even when that cycle runs 5 Okt – 4 Nov. Riwayat prints the real dates under
+    the picker; Analytics prints them in the card title. A picker that lists
+    cycles would need its own component. Also, the digest and period review
+    still call a cycle by its start month ("Review Oktober 2026").
+
+35. **U1 — Bot replies still say "Kelola".** The page was split into Rencana
+    and Pengaturan in M13 Stage 1, but `bot/dispatcher.py` still tells the user
+    "Buka aplikasi web → Kelola → Tautkan Telegram" (line 71) and "Cek daftar di
+    menu Kelola" (line 243). Telegram linking is now under **Pengaturan**,
+    categories under **Pengaturan**. Found while building Stage 1; not changed
+    because it is bot copy and `CLAUDE.md` keeps the task to the web shell.
+36. **U2 — A hint describes a removed feature.** *(Fixed in M13 Stage 4: the hint is gone.)*
+    The Akun card said "Cocokkan saldo" recalculates the balance from the history;
+    the reconcile feature was removed in M11 (D-26).
+37. **U3 — PWA icons.** The manifest has one 600 px PNG tile and the logo SVG; no
+    192 / 512 PNG and no maskable icon, so Android may fall back to a generic
+    install icon *(inferred, not tested on a device)*. Needs an image tool.
+
+### Planned and not done (formerly milestone M12)
+
+[M12 — "Safe to put back online"](roadmap.md) was closed by the owner on
+2026-11-29 to make room for the UI redesign (M13). **None of these was built.**
+They are listed here, unticked and unscheduled, so they are not lost. The
+ids point to the entries above and to [decisions.md](decisions.md).
+
+- Nightly backup of the database and photos, copied off the machine, restore
+  drill documented and done once (D-35, S3)
+- Upgrade vulnerable dependencies, each approved by the owner first:
+  `python-multipart` → 0.0.31, FastAPI to a release with starlette ≥ 1.3.1,
+  `react-router(-dom)` via `npm audit fix`; re-run `pip-audit` and `npm audit`
+  until clean or every remaining finding is written down as not applicable (S12)
+- Webhook refuses every request when no secret is configured (S1)
+- `/link`: longer code and an attempt limit (S2)
+- Ownership checks for `receipt_id`, `parent_id`, budget `category_id` (S4)
+- CSP and security headers (S5)
+- Login limit per IP and username, bounded memory (S6)
+- Container as a non-root user; photo files deleted with their receipt / user (S7)
+- CSV values escaped against formulas (S8)
+- Upload size enforced while streaming (S9)
+- Bounds on all strings; `period` validated (M4, the string part)
+- `/docs` behind login or disabled in production (S10); Android host check by exact host (S11)
+- `httpx` in `requirements.txt`; complete Vite proxy; Android build output and
+  `graphify-out/` out of git (O2–O4)
+- Caddy on the VPS + Tailscale to the home server, deploy steps in
+  [deploy.md](deploy.md) (D-33)
+
+When picked up again, the old "done when" was: restore last night's backup into
+an empty data directory, start the app, and the dashboard totals match the live
+ones; a `curl` to the webhook without the secret header gets 403; and
+`https://tomo.sanca.site` works on a phone through the VPS.

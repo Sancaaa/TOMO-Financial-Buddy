@@ -2,21 +2,23 @@ import secrets
 import time
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import SESSION_COOKIE, get_current_user
 from app.core.clock import now_local
 from app.core.database import get_db
-from app.core.security import (
-    create_access_token,
-    hash_password,
-    verify_password,
-)
+from app.core.security import hash_password, verify_password
 from app.models import User
-from app.schemas.auth import LinkCodeOut, PasswordChange, Token, UserOut
+from app.schemas.auth import LinkCodeOut, PasswordChange, UserOut
+from app.services.sessions import (
+    SESSION_LIFETIME,
+    create_session,
+    revoke_session,
+    revoke_user_sessions,
+)
 
 _LINK_CODE_TTL = timedelta(minutes=15)
 
@@ -37,10 +39,17 @@ def _recent_fails(username: str, now: float) -> list[float]:
     return fails
 
 
-@router.post("/login", response_model=Token)
+# Same attributes on set and delete, or the browser would treat them as two cookies.
+# Secure stays on in development: browsers accept it on localhost.
+_COOKIE_ATTRS = {"path": "/", "httponly": True, "secure": True, "samesite": "lax"}
+
+
+@router.post("/login", status_code=status.HTTP_204_NO_CONTENT)
 def login(
-    form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)
-) -> Token:
+    response: Response,
+    form: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+) -> None:
     now = time.monotonic()
     if len(_recent_fails(form.username, now)) >= _LOGIN_MAX_FAILS:
         raise HTTPException(
@@ -57,11 +66,30 @@ def login(
         )
 
     _login_fails.pop(form.username, None)  # reset saat sukses
-    return Token(access_token=create_access_token(user.id))
+    token = create_session(db, user.id)
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=int(SESSION_LIFETIME.total_seconds()),
+        **_COOKIE_ATTRS,
+    )
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(
+    request: Request,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    # get_current_user already proved the cookie holds a valid session.
+    revoke_session(db, request.cookies[SESSION_COOKIE])
+    response.delete_cookie(SESSION_COOKIE, **_COOKIE_ATTRS)
 
 
 @router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
 def change_password(
+    request: Request,
     payload: PasswordChange,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -73,6 +101,10 @@ def change_password(
         )
     current_user.password_hash = hash_password(payload.new_password)
     db.commit()
+    # Other devices are logged out (a stolen session ends here); this one stays.
+    revoke_user_sessions(
+        db, current_user.id, keep_token=request.cookies[SESSION_COOKIE]
+    )
 
 
 @router.get("/me", response_model=UserOut)

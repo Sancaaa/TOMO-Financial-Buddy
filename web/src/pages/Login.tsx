@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { login } from "../lib/api";
+import { useAuth } from "../lib/auth";
 import { Tomato } from "../components/Tomato";
 
 export function Login() {
+  const { login } = useAuth();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -15,45 +16,41 @@ export function Login() {
     try {
       await login(username, password);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal login");
+      setError(err instanceof Error ? err.message : "Belum bisa masuk. Cek username dan passwordnya.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="login">
-      <div className="grain" aria-hidden="true" />
-      <Tomato size={90} className="deco-float deco-1" />
-      <Tomato size={64} className="deco-float deco-2" />
-      <div className="box">
-        <div className="brand-hero">
-          <Tomato size={72} face />
-          <p className="eyebrow">teman finansialmu · 友</p>
-          <h1 className="title">
-            <em>Tomo</em> di sini.
-          </h1>
+    <main className="login">
+      <div className="login-box">
+        <div className="login-hero">
+          <Tomato size={112} />
+          <h1>Tomo di sini</h1>
+          <p className="muted">Teman catat keuanganmu.</p>
         </div>
-        <form className="card" onSubmit={submit}>
+        <form className="card stack" onSubmit={submit}>
           <div className="field">
-            <label>Username</label>
-            <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
+            <label htmlFor="l-user">Username</label>
+            <input id="l-user" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
           </div>
           <div className="field">
-            <label>Password</label>
+            <label htmlFor="l-pass">Password</label>
             <input
+              id="l-pass"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
             />
           </div>
-          {error && <div className="err">{error}</div>}
+          {error && <div className="err" role="alert">{error}</div>}
           <button className="btn btn-primary btn-block" disabled={busy || !username || !password}>
             {busy ? "Masuk…" : "Masuk"}
           </button>
         </form>
       </div>
-    </div>
+    </main>
   );
 }

@@ -125,16 +125,15 @@ def test_delete_of_a_missing_transaction_writes_nothing(auth_client):
     assert _revisions() == []
 
 
-def test_revisions_go_with_their_user(auth_client):
+def test_revisions_go_with_their_user(auth_client, make_client):
     auth_client.post("/admin/users", json={"username": "bob", "password": "bobpass123"})
-    tok = auth_client.post("/auth/login", data={"username": "bob", "password": "bobpass123"}).json()
-    hb = {"Authorization": f"Bearer {tok['access_token']}"}
+    bob = make_client("bob", "bobpass123")
     bob_id = next(u for u in auth_client.get("/admin/users").json() if u["username"] == "bob")["id"]
 
     mine = _make(auth_client)
     auth_client.delete(f"/transactions/{mine['id']}")
-    bobs = auth_client.post("/transactions", json={"amount": 5000, "type": "expense"}, headers=hb).json()
-    auth_client.delete(f"/transactions/{bobs['id']}", headers=hb)
+    bobs = bob.post("/transactions", json={"amount": 5000, "type": "expense"}).json()
+    bob.delete(f"/transactions/{bobs['id']}")
     assert len(_revisions()) == 2
 
     assert auth_client.delete(f"/admin/users/{bob_id}").status_code == 204

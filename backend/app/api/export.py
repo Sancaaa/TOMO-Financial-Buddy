@@ -6,17 +6,18 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
-from app.api.transactions import _month_range
+from app.api.deps import PeriodQuery, get_current_user
 from app.core.database import get_db
 from app.models import Transaction, User
+from app.services.budget import resolve_period
+from app.services.period import period_bounds
 
 router = APIRouter(tags=["export"], dependencies=[Depends(get_current_user)])
 
 
 @router.get("/export")
 def export_csv(
-    month: str | None = None,
+    month: PeriodQuery = None,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> StreamingResponse:
@@ -26,7 +27,8 @@ def export_csv(
         .order_by(Transaction.occurred_at)
     )
     if month is not None:
-        start, end = _month_range(month)
+        period, day = resolve_period(db, user.id, month)
+        start, end = period_bounds(period, day)
         stmt = stmt.where(Transaction.occurred_at >= start, Transaction.occurred_at <= end)
     rows = db.scalars(stmt).all()
 

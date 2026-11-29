@@ -18,12 +18,14 @@ from app.models import Account, Category, Transaction, User
 from app.services.budget import (
     cycle_start_day,
     overview,
+    resolve_period,
     set_budget,
     set_cycle_start_day,
 )
 from app.services.categorizer import learn_from_correction, suggest_category
-from app.services.money import month_label, percent, rupiah
+from app.services.money import month_label, percent, range_label, rupiah
 from app.services.parser import parse_amount, parse_quick_input
+from app.services.period import period_bounds
 from app.services.receipts import build_draft, process_receipt
 from app.services.revisions import record_revision
 from app.services.summary import period_summary, spending_comparison
@@ -343,10 +345,12 @@ def _handle_command(text: str, chat_id, db: Session, tg, user: User) -> None:
         start = today_start - timedelta(days=6)
         tg.send_message(chat_id, fmt.summary_text("7 hari terakhir", period_summary(db, start, end, user.id)))
     elif cmd == "bulan":
-        start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        _, end = _day_bounds(now)
-        text = fmt.summary_text("Bulan ini", period_summary(db, start, end, user.id))
-        line = fmt.comparison_line(spending_comparison(db, now.year, now.month, user.id))
+        # The budget cycle, same window as the web (D-32); day 1 = calendar month.
+        period, day = resolve_period(db, user.id, None)
+        start, end = period_bounds(period, day)
+        title = "Bulan ini" if day == 1 else f"Bulan ini ({range_label(start.date(), end.date())})"
+        text = fmt.summary_text(title, period_summary(db, start, end, user.id))
+        line = fmt.comparison_line(spending_comparison(db, period, day, user.id))
         if line:
             text += "\n\n" + line
         tg.send_message(chat_id, text)

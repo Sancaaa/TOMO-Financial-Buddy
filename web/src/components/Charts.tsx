@@ -25,7 +25,7 @@ export function Donut({
 
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Donut kategori">
-      <circle cx={cx} cy={cx} r={r} fill="none" stroke="var(--cream-2)" strokeWidth={thickness} />
+      <circle cx={cx} cy={cx} r={r} fill="none" stroke="var(--surface-sunken)" strokeWidth={thickness} />
       <g transform={`rotate(-90 ${cx} ${cx})`}>
         {total > 0 &&
           data.map((d, i) => {
@@ -43,7 +43,7 @@ export function Donut({
                 strokeDasharray={`${len} ${c - len}`}
                 strokeDashoffset={-acc}
               >
-                <title>{`${d.name}: ${rupiahShort(d.value)} · ${pct}%`}</title>
+                <title>{`${d.name}: ${rupiahShort(d.value)}, ${pct}%`}</title>
               </circle>
             );
             acc += len;
@@ -56,8 +56,8 @@ export function Donut({
           y={cx}
           textAnchor="middle"
           dominantBaseline="central"
-          fill="var(--ink)"
-          style={{ fontFamily: "var(--ff-display)", fontWeight: 700, fontSize: 16 }}
+          fill="var(--text)"
+          className="donut-center"
         >
           {centerLabel}
         </text>
@@ -72,39 +72,53 @@ export interface TrendBar {
   income: number;
 }
 
+/**
+ * Six-month trend: spending and income side by side per month (DESIGN.md section 11). A month
+ * with no data is a thin "ghost" bar so the axis never has a hole, and every month has its label.
+ * Text is 12px at the width the card gives it.
+ */
 export function Bars({ data }: { data: TrendBar[] }) {
   const W = 320;
-  const H = 150;
-  const pad = 22;
+  const H = 168;
+  const pad = 28;
   const max = Math.max(1, ...data.map((d) => Math.max(d.expense, d.income)));
   const n = data.length;
   const slot = (W - pad) / Math.max(1, n);
   const barW = Math.min(14, slot / 3);
-  const chartH = H - pad;
+  const chartH = H - pad - 8;
+  const base = 16 + chartH; // y of the baseline; the max label sits above
 
   return (
     <svg width="100%" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Tren bulanan">
+      <text x={0} y={11} className="chart-text" fill="var(--text-3)">{rupiahShort(max)}</text>
+      <line x1={0} x2={W} y1={base} y2={base} stroke="var(--border)" />
       {data.map((d, i) => {
         const x = pad + i * slot + slot / 2;
+        const empty = d.expense === 0 && d.income === 0;
         const eh = (d.expense / max) * chartH;
         const ih = (d.income / max) * chartH;
         return (
           <g key={i}>
-            <rect x={x - barW - 1} y={chartH - eh} width={barW} height={eh} rx={3} fill="var(--tomato)">
-              <title>{`${d.label} · keluar ${rupiahShort(d.expense)}`}</title>
-            </rect>
-            <rect x={x + 1} y={chartH - ih} width={barW} height={ih} rx={3} fill="var(--leaf)">
-              <title>{`${d.label} · masuk ${rupiahShort(d.income)}`}</title>
-            </rect>
-            <text x={x} y={H - 6} textAnchor="middle" fill="var(--ink-muted)" style={{ fontSize: 10 }}>
+            {empty ? (
+              <rect x={x - barW} y={base - 4} width={barW * 2 + 2} height={4} rx={2} fill="var(--surface-sunken)">
+                <title>{`${d.label}: belum ada data`}</title>
+              </rect>
+            ) : (
+              <>
+                <rect x={x - barW - 1} y={base - eh} width={barW} height={eh} rx={3} fill="var(--series-expense)">
+                  <title>{`${d.label}, keluar ${rupiahShort(d.expense)}`}</title>
+                </rect>
+                <rect x={x + 1} y={base - ih} width={barW} height={ih} rx={3} fill="var(--series-income)">
+                  <title>{`${d.label}, masuk ${rupiahShort(d.income)}`}</title>
+                </rect>
+              </>
+            )}
+            <text x={x} y={H - 4} textAnchor="middle" className="chart-text" fill="var(--text-3)">
               {d.label}
             </text>
           </g>
         );
       })}
-      <text x={pad - 4} y={10} textAnchor="start" fill="var(--ink-muted)" style={{ fontSize: 9 }}>
-        {rupiahShort(max)}
-      </text>
     </svg>
   );
 }

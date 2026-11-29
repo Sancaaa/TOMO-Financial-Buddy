@@ -1,28 +1,50 @@
-// Palet chart per kategori (earthy/warm, dari docs/DESIGN.md), fallback hashing stabil.
-const CATEGORY_COLORS: Record<string, string> = {
-  Makan: "#C0392B",
-  Jajan: "#D9992E",
-  Transport: "#8C6239",
-  "Kuota/Pulsa": "#5B8C7B",
-  Kos: "#7D5A50",
-  Kuliah: "#4C7A34",
-  Hiburan: "#9B5C6B",
-  Kesehatan: "#D98C7A",
-  Lainnya: "#A89A86",
-  Kiriman: "#4CAF50",
-  Beasiswa: "#6FAF52",
-  "Gaji/Freelance": "#2E7D32",
+// Category colours (DESIGN.md section 6). The hex values live in tokens.css as
+// --cat-<slot>-bg / --cat-<slot>-fg; this file only says which slot a category uses, so
+// there is no colour literal here.
+const SLOTS = [
+  "makan", "transport", "jajan", "hiburan", "kesehatan", "kos", "kuliah", "kuota", "lainnya",
+] as const;
+type Slot = (typeof SLOTS)[number];
+
+const NAME_SLOT: Record<string, Slot> = {
+  Makan: "makan",
+  Transport: "transport",
+  Jajan: "jajan",
+  Hiburan: "hiburan",
+  Kesehatan: "kesehatan",
+  Kos: "kos",
+  Kuliah: "kuliah",
+  "Kuota/Pulsa": "kuota",
+  Lainnya: "lainnya",
 };
 
-const FALLBACK = [
-  "#C0392B", "#D9992E", "#8C6239", "#5B8C7B", "#7D5A50",
-  "#4C7A34", "#9B5C6B", "#D98C7A", "#A89A86",
-];
+// The default income categories. A user-made income category is told apart by `income`.
+const INCOME_NAMES = new Set(["Kiriman", "Beasiswa", "Gaji/Freelance"]);
 
-export function categoryColor(name: string | null | undefined): string {
-  if (!name) return "#A89A86";
-  if (CATEGORY_COLORS[name]) return CATEGORY_COLORS[name];
+export interface CategoryTone {
+  bg: string; // tile background
+  fg: string; // icon colour, also the chart colour
+}
+
+function slotTone(slot: Slot | "income"): CategoryTone {
+  return { bg: `var(--cat-${slot}-bg)`, fg: `var(--cat-${slot}-fg)` };
+}
+
+/**
+ * The pair for a category. Names without a fixed slot take one from the list by a stable
+ * hash of the name, so a category keeps its colour between visits ("rotating", DESIGN.md).
+ */
+export function categoryTone(name: string | null | undefined, income = false): CategoryTone {
+  if (income || (name && INCOME_NAMES.has(name))) return slotTone("income");
+  if (!name) return slotTone("lainnya");
+  const fixed = NAME_SLOT[name];
+  if (fixed) return slotTone(fixed);
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return FALLBACK[h % FALLBACK.length];
+  return slotTone(SLOTS[h % SLOTS.length]);
+}
+
+/** Chart / legend colour for a category. */
+export function categoryColor(name: string | null | undefined, income = false): string {
+  return categoryTone(name, income).fg;
 }

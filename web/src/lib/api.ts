@@ -1,23 +1,19 @@
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? "";
-const TOKEN_KEY = "tomo_token";
 
-let token: string | null = localStorage.getItem(TOKEN_KEY);
-const listeners = new Set<(t: string | null) => void>();
-
-export function getToken(): string | null {
-  return token;
+// Before D-30 the login token lived here. It is a dead JWT now; remove the junk.
+try {
+  localStorage.removeItem("tomo_token");
+} catch {
+  /* storage blocked: nothing to clean */
 }
 
-export function setToken(t: string | null): void {
-  token = t;
-  if (t) localStorage.setItem(TOKEN_KEY, t);
-  else localStorage.removeItem(TOKEN_KEY);
-  listeners.forEach((fn) => fn(t));
-}
+// The session is an HttpOnly cookie (D-30): JavaScript never sees it. Whoever
+// needs to know it ended (the auth context) subscribes here.
+const unauthorizedListeners = new Set<() => void>();
 
-export function onTokenChange(fn: (t: string | null) => void): () => void {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
+export function onUnauthorized(fn: () => void): () => void {
+  unauthorizedListeners.add(fn);
+  return () => unauthorizedListeners.delete(fn);
 }
 
 export class ApiError extends Error {
@@ -30,13 +26,13 @@ export class ApiError extends Error {
 
 async function req<T>(path: string, opts: RequestInit = {}): Promise<T> {
   const headers = new Headers(opts.headers);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
   if (opts.body && !(opts.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
   }
-  const res = await fetch(BASE + path, { ...opts, headers });
+  // same-origin: send the session cookie to our own server, never to another site.
+  const res = await fetch(BASE + path, { ...opts, headers, credentials: "same-origin" });
   if (res.status === 401) {
-    setToken(null);
+    unauthorizedListeners.forEach((fn) => fn());
     throw new ApiError(401, "Sesi berakhir, silakan login lagi.");
   }
   if (!res.ok) {
@@ -71,9 +67,11 @@ export const api = {
 
 export async function downloadCsv(month?: string): Promise<void> {
   const qs = month ? `?month=${month}` : "";
-  const res = await fetch(BASE + `/export${qs}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  const res = await fetch(BASE + `/export${qs}`, { credentials: "same-origin" });
+  if (res.status === 401) {
+    unauthorizedListeners.forEach((fn) => fn());
+    throw new ApiError(401, "Sesi berakhir, silakan login lagi.");
+  }
   if (!res.ok) throw new ApiError(res.status, "Gagal export");
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
@@ -92,8 +90,17 @@ export async function login(username: string, password: string): Promise<void> {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
+    credentials: "same-origin",
   });
+  // 204: the server set the session cookie; there is nothing to read.
   if (!res.ok) throw new ApiError(res.status, "Username atau password salah.");
-  const data = (await res.json()) as { access_token: string };
-  setToken(data.access_token);
+}
+
+export async function logout(): Promise<void> {
+  const res = await fetch(BASE + "/auth/logout", {
+    method: "POST",
+    credentials: "same-origin",
+  });
+  // 401 = the session was already gone, which is what we wanted.
+  if (!res.ok && res.status !== 401) throw new ApiError(res.status, "Gagal keluar.");
 }

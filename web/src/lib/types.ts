@@ -61,6 +61,17 @@ export interface Transaction {
   dest_account: AccountBrief | null;
 }
 
+// What POST /transactions/quick would save (D-42); nothing is saved by asking.
+export interface QuickPreview {
+  readable: boolean;
+  amount: number | null;
+  type: "expense" | "income" | null;
+  description: string | null;
+  occurred_at: string | null;
+  category: Category | null;
+  account: AccountBrief | null;
+}
+
 export interface SavingGoal {
   id: number;
   name: string;
@@ -79,8 +90,12 @@ export interface TransactionList {
   offset: number;
 }
 
+// `start` / `end` (YYYY-MM-DD, local) are the first and last day of the cycle behind a
+// period label `month` (D-32). The web prints them; it never works them out.
 export interface Summary {
   month: string;
+  start: string;
+  end: string;
   total_expense: number;
   total_income: number;
   count: number;
@@ -88,12 +103,16 @@ export interface Summary {
 }
 
 export interface Trend {
-  points: { month: string; expense: number; income: number }[];
+  points: { month: string; start: string; end: string; expense: number; income: number }[];
 }
 
 export interface Comparison {
   month: string;
   prev_month: string;
+  start: string;
+  end: string;
+  prev_start: string;
+  prev_end: string;
   total_expense: number;
   prev_total_expense: number;
   pct: number | null;
@@ -104,9 +123,10 @@ export interface Comparison {
 
 export interface Heatmap {
   month: string;
-  days_in_month: number;
-  first_weekday: number;
-  days: { day: number; total: number }[];
+  start: string;
+  end: string;
+  first_weekday: number; // 0=Senin .. 6=Minggu, of `start`
+  days: { date: string; total: number }[]; // every day of the cycle, in order
 }
 
 export interface MerchantStat {
@@ -117,6 +137,8 @@ export interface MerchantStat {
 
 export interface TopMerchants {
   month: string;
+  start: string;
+  end: string;
   merchants: MerchantStat[];
 }
 
@@ -176,4 +198,11 @@ export interface OCRResult {
     description: string | null;
     occurred_at: string;
   } | null;
+}
+
+export interface Cycle {
+  cycle_start_day: number; // 1 = calendar month
+  current_period: string; // label of the cycle that holds today
+  start: string;
+  end: string;
 }

@@ -199,7 +199,7 @@ leaves old tokens valid for up to 30 days. Any XSS can read the token.
 Because the token is a header, not a cookie, cross-site request forgery does
 not apply today. `python-jose` is barely maintained and has known
 vulnerabilities, two of them without a fix (gap S12). Replaced by D-30
-(accepted 2026-11-28, not built yet).
+(accepted 2026-11-28, built in M11).
 
 ### D-10 — Telegram bot as a webhook with a hand-written HTTP client · accepted · reconstructed · 2026-07-11
 
@@ -308,6 +308,8 @@ backup exists; S3 gap). Deleting a receipt or a user leaves the file on disk.
   a period is labelled with the month it starts in.
 - Analytics (`/analytics/*`, the bot's `/hariini`, `/minggu`, `/bulan`) always
   use calendar months.
+  *(The last rule is replaced by D-32: analytics, `/bulan`, history and export
+  now use the cycle too. `/hariini` and `/minggu` stay day-based.)*
 
 **Why.** Requirements FR-5.1–5.9 *(old docs)*. Analytics stay on calendar
 months "by design" (AUDIT.md); the reason is not remembered *(confirmed)*.
@@ -416,7 +418,7 @@ mention it as an option)*.
 of a rebuild. Tests run on the host's Python, not in the image. No backup is
 taken before the startup schema changes run.
 
-### D-22 — Warm editorial visual identity, "two layers" · accepted · reconstructed · 2026-07-19
+### D-22 — Warm editorial visual identity, "two layers" · replaced by D-41 · reconstructed · 2026-07-19
 
 **What.** Warm-only palette (cream, tomato, leaf, brown ink; no blue),
 Playfair Display for headings and big numbers, DM Sans for text, a grain
@@ -836,10 +838,10 @@ be ignored and the call would do nothing visible); balances in `TransactionOut`.
 **Consequence.** `AccountOut` and `AccountBrief` are two shapes. The web type
 `Transaction.account` is `AccountBrief`.
 
-### D-38 — Details of transaction revisions: what is recorded, and what is not · proposed · 2026-11-28
+### D-38 — Details of transaction revisions: what is recorded, and what is not · accepted · 2026-11-29
 
-Choices made while building D-27 that it does not spell out. Not yet approved by
-the owner; the reasons are *(inferred)*.
+Choices made while building D-27 that it does not spell out. Approved by the owner on
+2026-11-29; the reasons are still *(inferred)*.
 
 **What.**
 - **`old_row` holds every column of the transaction** (`id`, `user_id`,
@@ -885,3 +887,281 @@ the owner; the reasons are *(inferred)*.
 
 **Consequence.** Deleting an account or category can still change old
 transactions with no trace. If that matters later, it is a new decision.
+
+### D-39 — Details of cookie sessions · accepted · 2026-11-29
+
+Choices made while building D-30 that it does not spell out. Approved by the owner on
+2026-11-29; the reasons are still *(inferred)*.
+
+**What.**
+- **`POST /auth/login` answers 204 with no body.** The only result is the
+  `Set-Cookie`; the response never contains the token.
+- **Cookie `tomo_session`**: `HttpOnly; Secure; SameSite=Lax; Path=/`,
+  `Max-Age` 30 days. Logout clears it with the same attributes.
+- **The expiry is fixed at 30 days from login, not extended by use.**
+  `SESSION_LIFETIME` is a constant in `services/sessions.py`, not a setting.
+- **The token hash is the primary key** of `sessions` (`token_hash TEXT`), with
+  an index on `user_id`. Only the SHA-256 hash is stored.
+- **Expired rows are deleted when met** (a request with an expired cookie) **and
+  at that user's next login.** There is no background job.
+- **A password change keeps the current session and deletes the user's other
+  sessions.** An **admin reset deletes all** of the target's sessions.
+  Deleting a user removes them through the foreign key's `ON DELETE CASCADE`.
+- **Origin check**: `localhost` / `127.0.0.1` (plain `http`, any port) are
+  allowed **only when `PUBLIC_ORIGIN` is empty**. A **missing** or `null`
+  `Origin` is rejected on `POST/PUT/PATCH/DELETE`. `GET` is not checked.
+  A trailing `/` on the setting is ignored.
+- **`POST /auth/logout` requires a valid session** (401 otherwise), like every
+  endpoint except the public ones; the public-route list in `CLAUDE.md` is
+  unchanged.
+- **No startup guard for `PUBLIC_ORIGIN`.** Forgetting it makes every write from
+  the real site fail with 403. The JWT startup guard is removed (there is no
+  secret any more); the default-password warning stays.
+- **The web asks `/auth/me` at start** to learn whether a session exists (the
+  cookie is unreadable to script), shows nothing meanwhile, and on a 401 or
+  logout clears its user and its query cache.
+
+**Why.**
+- 204: a body would invite clients to keep something in it; D-30's point is that
+  script never touches the credential *(inferred)*.
+- `Secure` also in development: browsers accept it on `localhost` and
+  `127.0.0.1`, and one set of flags means development behaves like production
+  (D-30).
+- Fixed expiry: simpler, nothing is written on each request, and a stolen cookie
+  has a known last day. The cost is a login every 30 days, which D-09 already
+  accepted *(inferred)*.
+- Hash as key: the only lookup is by token, so no second index and no surrogate
+  id is needed *(inferred)*. SHA-256 is enough, not bcrypt, because the token is
+  256 random bits and cannot be guessed *(inferred)*.
+- Cleaning on use and on login keeps the table small at family scale without a
+  scheduler job *(inferred)*.
+- A password change usually follows a doubt about other devices, but the person
+  doing it is at this one and should not be thrown out; an admin reset is done
+  by someone else for a user who may have lost control of the account, so
+  everything goes *(inferred)*.
+- Localhost only in development: in production a page served from another local
+  port would otherwise pass the check *(inferred)*. A missing Origin is refused
+  because browsers always send it on these methods, so a missing one is not a
+  browser acting for a logged-in user *(inferred)*.
+- Logout needing a session: a cookie-less logout has nothing to revoke, and a 401
+  tells the web it is already logged out *(inferred)*.
+- No guard: the failure is loud (403 on the first write) and safe (nothing is
+  allowed by mistake), unlike the old default JWT secret, which failed silently
+  open *(inferred)*.
+
+**Rejected.**
+- Returning the token in the body as well: undoes D-30.
+- A sliding expiry: a write on every request for little gain.
+- Keeping all sessions on a password change: a stolen session would survive the
+  very action meant to end it.
+- Revoking all sessions on a password change: logs the person out of the device
+  they are using.
+- A cleanup job: another moving part for a table that stays small.
+- Allowing `localhost` in production too: see above.
+- Failing startup when `PUBLIC_ORIGIN` is empty: it would break local
+  development and tests, which is exactly where it is meant to be empty.
+
+**Consequence.** `POST /auth/login` changes shape (204, cookie), so anything
+that read `access_token` breaks; the web is updated in the same change. Scripts
+that call write endpoints must send an `Origin` header. An existing production
+`.env` needs `PUBLIC_ORIGIN=https://tomo.sanca.site`. A cookie over plain
+`http://` outside localhost is dropped by browsers (gap S14), and the Android
+WebView may need `CookieManager.flush()` (gap S13).
+
+### D-40 — Details of the one period · accepted · 2026-11-29
+
+Choices made while building D-32 that it does not spell out. Approved by the owner on
+2026-11-29; every reason is still *(inferred)*.
+
+**What.**
+- **One module, `backend/app/services/period.py`**, plain functions:
+  `current_period(day)`, `prev_period(period)`, `period_bounds(period, day)`
+  (start and end, both inclusive, local time), `cycle_length(period, day)` and
+  the constant `PERIOD_PATTERN`. It does not import `budget.py`; the cycle day is
+  passed in. `budget.py` keeps `cycle_start_day` (it reads the user's settings)
+  and gains `resolve_period(db, user_id, month)`, which returns the label and the
+  day. The old private copies in `budget.py`, `summary.py` and the two
+  `_month_range` functions in `api/` are gone.
+- **The default is the cycle that holds today** whenever `month` or `period` is
+  omitted, in every endpoint and in `/bulan`. It is never the calendar month.
+- **The history filter `GET /transactions?month=` and the CSV export use the same
+  window**, so a drill-down from a chart lists exactly the transactions the chart
+  counted.
+- **Service functions in `summary.py` take `(period, day)`**; `period_summary`
+  keeps plain `(start, end)` because `/hariini` and `/minggu` use it for days.
+- **Responses carry the real dates.** Summary, comparison, heatmap, top merchants
+  and each trend point add `start` and `end` (local dates `YYYY-MM-DD`, `end` is
+  the last day included); comparison also adds `prev_start` and `prev_end`.
+  `GET /budgets/cycle` returns `{cycle_start_day, current_period, start, end}`.
+- **The heatmap is `days: [{date, total}]`**, one entry per day of the cycle, in
+  order, plus `first_weekday` (Monday = 0) of `start`. `days_in_month` and
+  `days[].day` are removed.
+- **The trend is N cycles ending at the selected one** (or the current one), each
+  point labelled with the cycle's own label and dates.
+- **Labels.** The web prints "Nov 2026" when the cycle day is 1 (today's text),
+  and "5 Okt – 4 Nov 2026" otherwise, built from the response's `start` and `end`;
+  both years show when the cycle crosses New Year. The bot's `/bulan` title does
+  the same ("Bulan ini" for day 1, with the dates otherwise).
+- **Validation is a regular expression at the edge**: `^\d{4}-(0[1-9]|1[0-2])$`
+  on every `month` and `period` query parameter (`PeriodQuery` in `api/deps.py`)
+  and on the `period` of `PUT /budgets`. A bad label is FastAPI's 422. The
+  hand-written parsing is removed.
+- **`/bulan` covers the whole cycle**, not "up to today", like the web.
+
+**Why.**
+- A module of functions is the smallest place that both `budget.py` and
+  `summary.py` can import without a cycle; a class or a service object would add
+  nothing *(inferred)*.
+- A default of "the calendar month" would bring back the two-numbers-on-one-screen
+  problem D-32 exists to remove *(inferred)*.
+- Drill-down from a chart to history only makes sense if both use one window
+  *(inferred)*.
+- The browser must not do date maths; with `start` and `end` in the response it
+  only prints them, and `current_period` from the server removes the last place
+  where the web guessed "now" with the browser's clock and zone *(inferred)*.
+- With a cycle that crosses months a bare day number (the old heatmap) is
+  ambiguous, so each cell carries its date *(inferred)*.
+- The pattern makes bad input impossible further in, and also turns the old
+  `GET /budgets?period=abc` 500 into a 422 *(inferred)*.
+- The bot already counts a future-dated row (for example a recurring one) in the
+  budget; stopping at today would make `/bulan` disagree with the web *(inferred)*.
+
+**Rejected.**
+- Keeping `/analytics` on calendar months with a toggle (see D-32).
+- Having the web compute the label and dates from the cycle day: date maths in
+  two languages.
+- A `Period` class holding label, day and bounds: one more type to learn for four
+  small functions.
+- Putting `resolve_period` in `period.py`: it needs the database, and the module
+  stays free of it.
+
+**Consequence.** A client that read `days_in_month` or `days[].day` from the
+heatmap must change. Per-period budget overrides and sent alerts keep their label
+when the cycle day changes (gap M11). The month picker still names calendar months
+(gap M12).
+
+### D-41 — UI redesign from DESIGN.md: tokens, shell, Kelola split · accepted · 2026-11-29
+
+**What.**
+- [`redesignUI/DESIGN.md`](../redesignUI/DESIGN.md) is the visual source of truth
+  for the web. It replaces D-22 (grain, Playfair Display, tilted card, floating
+  tomatoes). Milestone M13 carries the work, in the order of its section 0.
+- Colours, radii, shadows, spacing and motion are CSS variables in one file,
+  `web/src/tokens.css`, so "no hex outside the token file" can be checked with
+  a grep. `styles.css` only uses them.
+- Display font is Fraunces (`SOFT 100`), UI font DM Sans, money always
+  `lining-nums tabular-nums`.
+- The mascot is the supplied logo (`web/public/brand/`), never redrawn.
+- Navigation has three modes: floating pill under 768 px, a 72 px icon rail from
+  768 px, a 220 px sidebar from 1280 px. Every page shares one container and one
+  content width.
+- "Kelola" is split: `/rencana` (budget, cycle, recurring, saving goals) and
+  `/pengaturan` (categories, accounts, Telegram, link to user admin). Routes
+  `/tambah` becomes `/catat`; the old `/tambah` and `/kelola` redirect.
+- Four token values differ from DESIGN.md as first written, because the
+  contrast of the originals is under 4.5:1 (measured, WCAG relative luminance):
+  | Token | Was | Now | Why |
+  |---|---|---|---|
+  | `--tomato-700` (new, text on cream / on `--tomato-100`) | — | `#B2352B` | `--tomato-600` is 4.23:1 on `--bg` and 3.84:1 on `--tomato-100` |
+  | `--text-3` | `#7F6858` | `#72594A` | 4.46:1 on `--bg`, 4.20:1 on `--surface-sunken` |
+  | `--leaf-700` | `#2E7D4F` | `#27704A` | 4.31:1 on `--bg` |
+  | active sidebar item | `--tomato-600` text | `--tomato-700` text | 3.84:1 on `--tomato-100` |
+  The logo's own colours were also read from its SVG: `--tomato-500 #DF4E42`,
+  `--leaf-500 #43B074`, `--blush-400 #F36B57`. DESIGN.md was edited to match.
+- The grain overlay is removed: DESIGN.md allows one faint background glow and
+  nothing else.
+- While pages migrate, `tokens.css` keeps a block of the old variable names
+  pointing at the new tokens. It is temporary; its removal list is in the file
+  and in the Stage 4 item of the roadmap.
+
+**Why.** The owner supplied DESIGN.md and the logo and asked for the redesign
+*(confirmed)*. The one-file token rule follows DESIGN.md section 0.3 and 15.
+Fraunces is DESIGN.md's choice; it may revert to Playfair after Beranda is
+tried, per its section 7. Closing the gap between mascot and logo is DESIGN.md
+section 9. Deleting the grain follows DESIGN.md section 13 *(inferred: it does
+not name grain, only "one faint glow")*.
+
+**Rejected.**
+- Keeping every token in `styles.css`: the section 15 grep would have to skip
+  half of one file.
+- Renaming every old variable at once (80+ places, pages not yet redesigned):
+  the temporary alias block gets the same result with a small diff.
+- Putting Rencana and Pengaturan behind aliases of Kelola: the nav would look
+  finished while two menus open the same page.
+- Redesigning the moved Kelola sections in Stage 1: DESIGN.md forbids touching
+  other pages before Beranda is approved.
+
+**Consequence.** Until Stage 4, buttons, cards, rows, charts, Login and the
+page headers still use the old component styles, in the new palette, so some
+DESIGN.md prohibitions (gradient buttons, tilted card, all-caps eyebrows) are
+still visible. Fraunces is loaded without italics, so the italic word on the
+login title is a synthesised slant until Login is redesigned. PWA icons stay
+SVG plus one PNG tile; proper 192 / 512 PNG icons need an image tool (see
+"After the MVP"). `docs/api.md` does not change.
+
+### D-42 — Preview endpoint for the Catat Cepat chips · accepted · 2026-11-29
+
+**What.** `POST /transactions/quick/preview` takes `{"text"}` and returns what
+`POST /transactions/quick` would save (amount, type, description, date, guessed
+category, account), or `{"readable": false}`. It saves and learns nothing. Both
+endpoints call one private function (`_resolve_quick` in `api/transactions.py`),
+so the guess and the saved row cannot drift. The web asks for a preview shortly
+after the user pauses typing and shows the answer as editable-looking chips.
+
+**Why.** DESIGN.md section 8 wants chips while typing. The parser and the
+categorizer exist only in the backend, and `CLAUDE.md` keeps business rules in
+one place *(confirmed: the owner chose this option over the alternatives on
+2026-11-29)*. Unreadable text returns 200 because it is the normal state of a
+half-typed box *(inferred)*; POST keeps the text out of URLs, which the access
+log records (architecture.md, Privacy) *(inferred)*.
+
+**Rejected.**
+- Chips only after Enter: no API change, but half of DESIGN.md section 8.
+- Parsing in TypeScript: two copies of "15k", "1,5jt", "kemarin", "tgl 2" that
+  would drift; against `CLAUDE.md`.
+- `GET` with the text in the query string: the text lands in access logs.
+- Returning 422 for unreadable text: every keystroke before the number would
+  be an error in the browser console.
+
+**Consequence.** M13 is no longer "no API change"; `docs/api.md` has the row.
+The text is bounded to 255 characters here, while `POST /transactions/quick`
+still has no bound (gap M4). A busy typist makes a request per pause (the web
+waits 300 ms and drops stale answers); the endpoint reads the database but
+writes nothing.
+
+### D-43 — Confirm and undo for destructive actions; shared toast; panel and layout rules for the other pages · accepted · 2026-11-29
+
+**What.**
+- Every destructive action in the web asks first with a `ConfirmSheet` (delete a
+  transaction from the edit sheet, a category, an account, a recurring item, a goal, a
+  user; unlink Telegram). The browser's `confirm()`, `prompt()` and `alert()` are gone
+  (the admin password reset is now a sheet).
+- Deleting a transaction (edit sheet or swipe row) shows a toast with "Urungkan" for 5
+  seconds. Undo **posts the same row again** (`POST /transactions` with the same amount,
+  type, category, account, destination account, description, date and source). There is no
+  restore endpoint and none is added.
+- The toast moved from a local component to `ToastProvider` in `Layout` and `useToast()`, so
+  any screen can use it (Catat Cepat, the Catat form, receipts, transfers, user admin).
+- Riwayat gets a side panel (the filters on tablet and desktop, a card above the list on
+  mobile). Pages without a panel use its area for a second column (`.cols`), with the same
+  left edge.
+- Category choice in forms is a tile grid (`CategoryPicker`) in the Catat form and the edit
+  sheet; the dropdown remains for accounts.
+
+**Why.** DESIGN.md section 11: "all destructive actions need confirmation, and deleting a
+transaction can be undone" *(confirmed: DESIGN.md is the owner's document)*. Re-posting
+instead of a new endpoint keeps the API unchanged *(inferred)*.
+
+**Rejected.**
+- A real restore endpoint (`POST /transactions/{id}/restore` from `transaction_revisions`):
+  exact (same id, receipt link, raw text), but a new endpoint, tests and docs for a 5-second
+  feature; the revision table already holds the exact version for a manual restore
+  (deploy.md).
+- Soft delete (a `deleted_at` column): touches every query and every total.
+- Confirming without undo, or undo without confirming, for transactions: DESIGN.md asks for
+  both.
+
+**Consequence.** An undone transaction has a new id and creation time, and loses its
+receipt link (an OCR transaction keeps `source: ocr` but not the photo) and its raw text.
+Undo of the other deletions does not exist; they are confirmed only. `useDeleteTx`
+(`lib/useDeleteTx.ts`) is the one place for this.

@@ -132,11 +132,13 @@ def test_heatmap_endpoint(auth_client):
     _mk(auth_client, 10000, "expense", "2026-05-10T05:00:00Z")
 
     h = auth_client.get("/analytics/heatmap", params={"month": "2026-05"}).json()
-    assert h["days_in_month"] == 31
-    by_day = {d["day"]: float(d["total"]) for d in h["days"]}
-    assert by_day[3] == 50000
-    assert by_day[10] == 10000
-    assert by_day[1] == 0
+    assert len(h["days"]) == 31  # one entry per day, with its real date (D-32)
+    assert (h["start"], h["end"]) == ("2026-05-01", "2026-05-31")
+    assert h["first_weekday"] == 4  # 1 May 2026 is a Friday
+    by_date = {d["date"]: d["total"] for d in h["days"]}
+    assert by_date["2026-05-03"] == 50000
+    assert by_date["2026-05-10"] == 10000
+    assert by_date["2026-05-01"] == 0
 
 
 def test_top_merchants_endpoint(auth_client, db, uid):

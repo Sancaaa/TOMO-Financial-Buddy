@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import type {
   Account,
@@ -6,10 +7,12 @@ import type {
   BudgetOverview,
   Category,
   Comparison,
+  Cycle,
   Heatmap,
   LinkCode,
   NetWorth,
   OCRResult,
+  QuickPreview,
   Recurring,
   SavingGoal,
   Summary,
@@ -49,7 +52,7 @@ export interface TxFilters {
   offset?: number;
 }
 
-export function useTransactions(filters: TxFilters) {
+export function useTransactions(filters: TxFilters, enabled = true) {
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(filters)) {
     if (v !== undefined && v !== "") params.set(k, String(v));
@@ -58,42 +61,47 @@ export function useTransactions(filters: TxFilters) {
   return useQuery({
     queryKey: ["transactions", filters],
     queryFn: () => api.get<TransactionList>(`/transactions${qs ? "?" + qs : ""}`),
+    enabled, // callers wait for the cycle's `current_period` before asking for "this month"
   });
 }
 
-export function useSummary(month: string) {
+export function useSummary(month: string | undefined) {
   return useQuery({
     queryKey: ["summary", month],
     queryFn: () => api.get<Summary>(`/analytics/summary?month=${month}`),
+    enabled: month !== undefined,
   });
 }
 
 export function useTrend(months: number, month?: string) {
   return useQuery({
-    queryKey: ["trend", months, month ?? "current"],
-    queryFn: () =>
-      api.get<Trend>(`/analytics/trend?months=${months}${month ? `&month=${month}` : ""}`),
+    queryKey: ["trend", months, month],
+    queryFn: () => api.get<Trend>(`/analytics/trend?months=${months}&month=${month}`),
+    enabled: month !== undefined,
   });
 }
 
-export function useComparison(month: string) {
+export function useComparison(month: string | undefined) {
   return useQuery({
     queryKey: ["comparison", month],
     queryFn: () => api.get<Comparison>(`/analytics/comparison?month=${month}`),
+    enabled: month !== undefined,
   });
 }
 
-export function useHeatmap(month: string) {
+export function useHeatmap(month: string | undefined) {
   return useQuery({
     queryKey: ["heatmap", month],
     queryFn: () => api.get<Heatmap>(`/analytics/heatmap?month=${month}`),
+    enabled: month !== undefined,
   });
 }
 
-export function useTopMerchants(month: string) {
+export function useTopMerchants(month: string | undefined) {
   return useQuery({
     queryKey: ["top-merchants", month],
     queryFn: () => api.get<TopMerchants>(`/analytics/top-merchants?month=${month}`),
+    enabled: month !== undefined,
   });
 }
 
@@ -131,7 +139,7 @@ export function useBudgetAlerts() {
 export function useCycle() {
   return useQuery({
     queryKey: ["cycle"],
-    queryFn: () => api.get<{ cycle_start_day: number }>("/budgets/cycle"),
+    queryFn: () => api.get<Cycle>("/budgets/cycle"),
   });
 }
 
@@ -187,6 +195,31 @@ export function useQuickAdd() {
       api.post<Transaction>("/transactions/quick", { text }),
     onSuccess: invalidate,
   });
+}
+
+// The guess behind the Catat Cepat chips (D-42). The text is sent after a short pause so a
+// request is not made per keystroke. Each text has its own query key, so a slow answer for
+// an older text can never replace the answer for the current one; the previous answer stays
+// on screen (marked `stale`) until the new one arrives, so the chips do not blink.
+export function useQuickPreview(text: string) {
+  const [settled, setSettled] = useState(text);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(text), 300);
+    return () => clearTimeout(t);
+  }, [text]);
+  const current = text.trim();
+  const asked = settled.trim();
+  const query = useQuery({
+    queryKey: ["quick-preview", asked],
+    queryFn: () => api.post<QuickPreview>("/transactions/quick/preview", { text: asked }),
+    enabled: asked.length > 0,
+    staleTime: 0,
+    placeholderData: keepPreviousData,
+  });
+  return {
+    data: current ? query.data : undefined,
+    stale: current !== asked || query.isFetching,
+  };
 }
 
 export function useCreateTransaction() {

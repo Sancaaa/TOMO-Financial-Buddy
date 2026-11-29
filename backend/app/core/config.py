@@ -8,10 +8,9 @@ class Settings(BaseSettings):
     # for local work set DATABASE_URL=sqlite:///./dev.db in .env.
     database_url: str = "sqlite:////data/tomo.db"
 
-    # Auth / JWT
-    jwt_secret: str = "change-me-in-production"
-    jwt_algorithm: str = "HS256"
-    access_token_expire_minutes: int = 60 * 24 * 30  # 30 hari — device pribadi
+    # The web app's own origin, e.g. https://tomo.sanca.site (D-30). POST/PUT/PATCH/
+    # DELETE must come from it. Empty = local development (localhost allowed).
+    public_origin: str = ""
 
     # User awal (di-seed sekali saat startup jika tabel users kosong)
     initial_username: str = "admin"
@@ -39,13 +38,6 @@ class Settings(BaseSettings):
     # Scheduler (recurring tx, digest harian, alert budget, review periode)
     scheduler_enabled: bool = True
     digest_hour: int = 8  # jam lokal untuk digest harian (rekap kemarin) + cek alert
-
-    # CORS — daftar origin dipisah koma, atau "*" untuk semua
-    cors_origins: str = "*"
-
-    @property
-    def cors_origin_list(self) -> list[str]:
-        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
 
 settings = Settings()

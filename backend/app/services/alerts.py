@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import BudgetAlert
-from app.services.budget import current_period, cycle_start_day, overview
+from app.services.budget import overview, resolve_period
 from app.services.money import percent, rupiah
 
 _THRESHOLDS = (80, 100)
@@ -58,7 +58,7 @@ def preview_budget_alerts(db: Session, user_id: int, period: str | None = None) 
 
 
 def check_budget_alerts(db: Session, user_id: int, period: str | None = None) -> list[str]:
-    period = period or current_period(cycle_start_day(db, user_id))
+    period, _ = resolve_period(db, user_id, period)
     ov = overview(db, user_id, period)
 
     messages: list[str] = []

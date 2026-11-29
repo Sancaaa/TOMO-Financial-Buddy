@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
  */
 export type IconName =
   // nav
-  | "home" | "list" | "plus" | "chart" | "settings" | "menu" | "logout"
+  | "home" | "list" | "plus" | "chart" | "settings" | "logout"
   // kategori pengeluaran
   | "bowl" | "coffee" | "car" | "wifi" | "school" | "device-tv" | "heartbeat" | "dots"
   // kategori pemasukan
@@ -20,14 +20,13 @@ const P: Record<IconName, ReactNode> = {
   home: <><path d="M4 11.5 12 4l8 7.5" /><path d="M6 10v9h12v-9" /></>,
   list: <><path d="M8 6h12M8 12h12M8 18h12" /><path d="M4 6h.01M4 12h.01M4 18h.01" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
-  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   logout: <><path d="M14 7V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-2" /><path d="M10 12h10M17 9l3 3-3 3" /></>,
   chart: <><path d="M4 20h16" /><path d="M7 20v-6M12 20V5M17 20v-9" /></>,
+  // Gear (Lucide "settings", ISC license). DESIGN section 4 asks for a gear in the mobile header.
   settings: (
     <>
-      <path d="M4 8h16M4 16h16" />
-      <circle cx="9" cy="8" r="2.3" fill="var(--paper)" />
-      <circle cx="15" cy="16" r="2.3" fill="var(--paper)" />
+      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+      <circle cx="12" cy="12" r="3" />
     </>
   ),
   bowl: <><path d="M3.5 11h17a8.5 8.5 0 0 1-17 0Z" /><path d="M9 4.2c-.6 1 .3 1.6 0 2.8M13 3.6c-.6 1 .3 1.6 0 2.8" /></>,
@@ -59,7 +58,7 @@ const P: Record<IconName, ReactNode> = {
 export function Icon({
   name,
   size = 22,
-  stroke = 1.8,
+  stroke = 1.75,
   className,
   fill = false,
 }: {

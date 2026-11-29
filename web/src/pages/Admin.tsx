@@ -1,6 +1,9 @@
 import { useState } from "react";
+import { ConfirmButton } from "../components/ConfirmSheet";
 import { PageHead } from "../components/PageHead";
 import { Icon } from "../components/Icon";
+import { Sheet } from "../components/Sheet";
+import { useToast } from "../components/Toast";
 import {
   useAdminUsers,
   useCreateUser,
@@ -14,164 +17,155 @@ export function Admin() {
   const { user: me } = useAuth();
   const { data: users } = useAdminUsers();
   const create = useCreateUser();
+  const toast = useToast();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
   const [err, setErr] = useState("");
-  const [flash, setFlash] = useState("");
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setErr("");
-    setFlash("");
     try {
       await create.mutateAsync({ username, password, is_admin: isAdmin });
-      setFlash(`User "${username}" dibuat.`);
+      toast({ message: `User "${username}" dibuat` });
       setUsername("");
       setPassword("");
       setIsAdmin(false);
     } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : "Gagal membuat user");
+      setErr(e2 instanceof Error ? e2.message : "User belum bisa dibuat. Cek username dan passwordnya.");
     }
   }
 
   return (
-    <div className="narrow">
-      <PageHead eyebrow="admin" title="Kelola User" />
+    <>
+      <PageHead title="Kelola user" />
 
-      {flash && (
-        <div
-          className="card pad-sm ico-txt"
-          style={{ color: "var(--leaf-dark)" }}
-        >
-          <Icon name="check" size={18} /> {flash}
+      <div className="cols">
+        <div className="col">
+          <form className="card stack" onSubmit={submit}>
+            <h2 className="card-title">Tambah user baru</h2>
+            <div className="field">
+              <label htmlFor="u-name">Username</label>
+              <input
+                id="u-name"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                autoComplete="off"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="u-pass">Password (minimal 8 karakter)</label>
+              <input
+                id="u-pass"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="new-password"
+              />
+            </div>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={isAdmin}
+                onChange={(e) => setIsAdmin(e.target.checked)}
+              />
+              Jadikan admin
+            </label>
+            {err && <div className="err">{err}</div>}
+            <button
+              className="btn btn-primary btn-block"
+              disabled={create.isPending || !username || password.length < 8}
+            >
+              {create.isPending ? "Membuat…" : "Buat user"}
+            </button>
+          </form>
         </div>
-      )}
 
-      <form className="card stack" onSubmit={submit}>
-        <p className="eyebrow-sm">tambah user baru</p>
-        <div className="row">
-          <div className="field">
-            <label>Username</label>
-            <input
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="off"
-            />
+        <div className="col">
+          <div className="card">
+            <h2 className="card-title">{(users ?? []).length} user</h2>
+            <div className="txlist">
+              {(users ?? []).map((u) => (
+                <UserRow key={u.id} u={u} selfId={me?.id} />
+              ))}
+            </div>
           </div>
-          <div className="field">
-            <label>Password (min 8)</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="new-password"
-            />
-          </div>
-        </div>
-        <label className="ico-txt" style={{ fontSize: 14 }}>
-          <input
-            type="checkbox"
-            checked={isAdmin}
-            onChange={(e) => setIsAdmin(e.target.checked)}
-          />
-          Jadikan admin
-        </label>
-        {err && <div className="err">{err}</div>}
-        <button
-          className="btn btn-primary btn-block"
-          disabled={create.isPending || !username || password.length < 8}
-        >
-          {create.isPending ? "Membuat…" : "Buat user"}
-        </button>
-      </form>
-
-      <div className="card">
-        <div className="section-title">{(users ?? []).length} user</div>
-        <div className="txlist">
-          {(users ?? []).map((u) => (
-            <UserRow key={u.id} u={u} selfId={me?.id} />
-          ))}
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
 function UserRow({ u, selfId }: { u: AdminUser; selfId?: number }) {
-  const update = useUpdateUser();
   const remove = useDeleteUser();
-  const [busy, setBusy] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
-  async function resetPassword() {
-    const pw = prompt(`Password baru untuk "${u.username}" (min 8):`);
-    if (!pw) return;
-    if (pw.length < 8) return alert("Minimal 8 karakter.");
-    setBusy(true);
+  return (
+    <div className="tx static">
+      <span className={"cat-badge " + (u.is_admin ? "admin" : "")}>
+        <Icon name={u.is_admin ? "award" : "wallet"} size={20} />
+      </span>
+      <span className="body">
+        <span className="desc">
+          {u.username}
+          {u.id === selfId && <span className="pill ml">Kamu</span>}
+        </span>
+        <span className="meta">
+          {u.is_admin ? "Admin, " : ""}
+          {u.tx_count} transaksi, Telegram {u.telegram_linked ? "tertaut" : "belum tertaut"}
+        </span>
+      </span>
+      <span className="actions">
+        <button className="btn btn-sm" onClick={() => setResetting(true)}>Reset password</button>
+        {u.id !== selfId && (
+          <ConfirmButton
+            title="Hapus user?"
+            message={`User "${u.username}" dihapus beserta semua datanya. Ini tidak bisa dibatalkan.`}
+            confirmLabel="Hapus user"
+            onConfirm={() => remove.mutateAsync(u.id)}
+          >
+            Hapus
+          </ConfirmButton>
+        )}
+      </span>
+      {resetting && <ResetPasswordSheet u={u} onClose={() => setResetting(false)} />}
+    </div>
+  );
+}
+
+// Replaces the browser's prompt()/alert(): a sheet in the app's own look, with the error shown
+// where the user is looking.
+function ResetPasswordSheet({ u, onClose }: { u: AdminUser; onClose: () => void }) {
+  const update = useUpdateUser();
+  const toast = useToast();
+  const [pw, setPw] = useState("");
+  const [err, setErr] = useState("");
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setErr("");
     try {
       await update.mutateAsync({ id: u.id, body: { password: pw } });
-      alert("Password direset.");
-    } catch (e) {
-      alert(e instanceof Error ? e.message : "Gagal");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function del() {
-    if (
-      !confirm(
-        `Hapus user "${u.username}" beserta semua datanya? Proses ini tidak bisa dibatalkan.`,
-      )
-    )
-      return;
-    setBusy(true);
-    try {
-      await remove.mutateAsync(u.id);
-    } catch (e) {
-      alert(e instanceof Error ? e.message : "Gagal");
-    } finally {
-      setBusy(false);
+      toast({ message: `Password "${u.username}" sudah direset` });
+      onClose();
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : "Password belum bisa direset. Coba lagi ya.");
     }
   }
 
   return (
-    <div className="tx" style={{ cursor: "default" }}>
-      <span
-        className="cat-badge"
-        style={
-          {
-            "--c": u.is_admin ? "var(--tomato)" : "var(--ink-muted)",
-          } as React.CSSProperties
-        }
-      >
-        <Icon name={u.is_admin ? "award" : "wallet"} size={18} />
-      </span>
-      <span className="body">
-        <span className="desc ico-txt">
-          {u.username}
-          {u.id === selfId && <span className="pill">kamu</span>}
-        </span>
-        <span className="meta">
-          {u.is_admin ? "Admin · " : ""}
-          {u.tx_count} transaksi · Telegram{" "}
-          {u.telegram_linked ? "tertaut" : "belum"}
-        </span>
-      </span>
-      <span style={{ display: "flex", gap: 6 }}>
-        <button className="btn btn-sm" onClick={resetPassword} disabled={busy}>
-          Reset PW
+    <Sheet title={`Reset password ${u.username}`} onClose={onClose}>
+      <form className="stack" onSubmit={submit}>
+        <div className="field">
+          <label htmlFor="rp">Password baru (minimal 8 karakter)</label>
+          <input id="rp" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" />
+        </div>
+        {err && <div className="err">{err}</div>}
+        <button className="btn btn-primary btn-block" disabled={update.isPending || pw.length < 8}>
+          {update.isPending ? "Menyimpan…" : "Simpan password"}
         </button>
-        {u.id !== selfId && (
-          <button
-            className="btn btn-sm btn-danger"
-            onClick={del}
-            disabled={busy}
-          >
-            Hapus
-          </button>
-        )}
-      </span>
-    </div>
+      </form>
+    </Sheet>
   );
 }

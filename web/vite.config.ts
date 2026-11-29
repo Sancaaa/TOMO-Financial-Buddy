@@ -26,22 +26,30 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["tomo.svg"],
+      includeAssets: ["brand/logo-tomo.svg", "brand/logo-tomo.png", "brand/app-icon.png"],
       manifest: {
         name: "TOMO — teman catat keuangan",
         short_name: "TOMO",
         description: "Finance tracker pribadi: quick-add, OCR struk, analitik.",
-        theme_color: "#C0392B",
-        background_color: "#F2ECE3",
+        theme_color: "#C93F35",
+        background_color: "#F6ECDD",
         display: "standalone",
         start_url: "/",
         lang: "id",
         icons: [
+          // The tile has rounded corners, so it is "any", not "maskable".
+          // Proper 192/512 PNG icons are still missing (see "After the MVP").
           {
-            src: "tomo.svg",
+            src: "brand/app-icon.png",
+            sizes: "600x600",
+            type: "image/png",
+            purpose: "any",
+          },
+          {
+            src: "brand/logo-tomo.svg",
             sizes: "any",
             type: "image/svg+xml",
-            purpose: "any maskable",
+            purpose: "any",
           },
         ],
       },

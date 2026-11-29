@@ -1,6 +1,6 @@
 # Roadmap
 
-**Active milestone: M11 — Foundation revision.**
+**Active milestone: none.** M13 (UI redesign) was completed on 2026-11-29; the next one is the owner's to choose (see "Known gaps" in [architecture.md](architecture.md)).
 
 Work only on the active milestone (see `CLAUDE.md`). Past milestones were
 reconstructed on 2026-11-28 from the git log, the code and the earlier
@@ -104,7 +104,7 @@ The bot learns what the web already does for budgets.
 
 ---
 
-## M11 — Foundation revision · active
+## M11 — Foundation revision · done 2026-11-29
 
 Decisions accepted on 2026-11-28: D-25 (BIGINT whole rupiah), D-26, D-27,
 D-28, D-29, D-30, D-31, D-32, D-34. **All existing data is discarded** (local
@@ -116,9 +116,10 @@ app working, in this order (later slices build on the first).
 - [x] Whole-rupiah BIGINT everywhere, amounts 1…10^15; divisions rounded down; one formatter per side; one percentage helper; exact budget status (D-25)
 - [x] Balances computed from transactions; remove `apply_balance` and reconcile; goal progress from its account (D-26)
 - [x] `transaction_revisions` written on every edit and delete, from web and bot (D-27)
-- [ ] Cookie sessions, `POST /auth/logout`, revoke on password change and admin reset, Origin check against `PUBLIC_ORIGIN` (+ localhost in dev), CORS removed; remove `python-jose`; `docs/api.md` updated (D-30)
-- [ ] One period definition (the budget cycle) for dashboard, analytics, `/bulan`, export (D-32)
+- [x] Cookie sessions, `POST /auth/logout`, revoke on password change and admin reset, Origin check against `PUBLIC_ORIGIN` (+ localhost in dev), CORS removed; remove `python-jose`; `docs/api.md` updated (D-30)
+- [x] One period definition (the budget cycle) for dashboard, analytics, `/bulan`, export (D-32, D-40)
 - [x] OCR total rounded to whole rupiah and validated within the bounds, else "not readable" (D-25)
+- [x] Marked complete by the owner on 2026-11-29. The "Done when" hand check below was not re-run when the milestone was closed.
 
 **Done when:** on a fresh local database you add one transaction from the web,
 one from the bot and one from a receipt photo, edit one and delete one, and
@@ -126,27 +127,33 @@ then: every account balance equals your hand sum, the two old versions are
 in `transaction_revisions`, the browser holds a `tomo_session` cookie and no
 token in `localStorage`, and `pytest -q` passes.
 
-## M12 — Safe to put back online · after M11
+## M12 — Safe to put back online · closed 2026-11-29, not built
 
-- [ ] Nightly backup of database and photos, copied off the machine; restore drill documented and done once (D-35, gap S3)
-- [ ] Upgrade vulnerable dependencies, each one approved by the owner first: `python-multipart` → 0.0.31, FastAPI to a release with starlette ≥ 1.3.1, `react-router(-dom)` via `npm audit fix`; re-run `pip-audit` and `npm audit` until clean or every remaining finding is written down as not applicable (S12; python-jose and ecdsa are already removed in M11 by D-30)
-- [ ] Webhook refuses every request when no secret is configured (S1)
-- [ ] `/link`: longer code and an attempt limit (S2)
-- [ ] Ownership checks for `receipt_id`, `parent_id`, budget `category_id` (S4)
-- [ ] CSP and security headers; CORS removed or set to the real origin (S5)
-- [ ] Login limit per IP and username, bounded memory (S6)
-- [ ] Container runs as a non-root user; photo files deleted with their receipt / user (S7)
-- [ ] CSV values escaped against formulas (S8)
-- [ ] Upload size enforced while streaming (S9)
-- [ ] Bounds on all amounts and strings; `period` validated (M4)
-- [ ] `/docs` behind login or disabled in production (S10); Android host check by exact host (S11)
-- [ ] `httpx` in `requirements.txt`; complete Vite proxy; Android build output and `graphify-out/` out of git (O2–O4)
-- [ ] Caddy on the VPS + Tailscale to the home server (app listens on the Tailscale address only, ACL limits the VPS to the app port), deploy steps in `docs/deploy.md` (D-33)
+The owner closed this milestone on 2026-11-29 to make room for M13. **None of
+its items was done**, and none is ticked. They moved to "Known gaps" in
+[architecture.md](architecture.md#planned-and-not-done-formerly-milestone-m12),
+unscheduled, with their ids (S1–S12, M4, O2–O4, D-33, D-35) unchanged.
+Production stays down and holds no real data until they are picked up again.
 
-**Done when:** you restore last night's backup into an empty data directory,
-start the app, and the dashboard totals match the live ones; a `curl` to the
-webhook without the secret header gets 403; and `https://tomo.sanca.site`
-works on a phone through the VPS.
+---
+
+## M13 — UI redesign (DESIGN.md) · done 2026-11-29
+
+The visual source of truth is [`redesignUI/DESIGN.md`](../redesignUI/DESIGN.md)
+(decision D-41). Work goes in the order of its section 0: tokens, then the app
+shell, then Beranda on desktop, then Beranda on mobile, then the other pages.
+No page other than Beranda is restyled before Beranda is approved.
+One API addition: the Catat Cepat preview endpoint (D-42, Stage 2); nothing else changes.
+
+- [x] **Stage 1 — tokens, app shell, navigation.** `web/src/tokens.css`, Fraunces + DM Sans, the real logo from `web/public/brand/`, sidebar / rail / floating pill, one content width for every page, Kelola split into `/rencana` and `/pengaturan` (moved as is, not redesigned). *Written 2026-11-29; ticked after the owner ran `pytest -q`, `npm run typecheck`, `npm run test` and `npm run build` with no failures (owner, 2026-11-29).*
+- [x] Stage 2 — Beranda on desktop: Catat Cepat with guess chips, balance and budget cards, right panel (Terbaru, Mendatang), restyled `.btn` / `.card` / `.tx` rows. *Written 2026-11-29 (chips via `POST /transactions/quick/preview`, D-42); ticked after the owner ran `pytest -q`, `npm run typecheck`, `npm run test` and `npm run build` with no failures (owner, 2026-11-29).*
+- [x] Stage 3 — Beranda on mobile: summary strip, category chips, "Mendatang" below the list. *Written 2026-11-29; ticked after the owner ran `pytest -q`, `npm run typecheck`, `npm run test` and `npm run build` with no failures (owner, 2026-11-29).*
+- [x] Stage 4 — other pages: Riwayat, Catat, Rencana, Analitik, Pengaturan, Login; remove the temporary legacy token names from `tokens.css`; move `colors.ts` to the category palette of DESIGN section 6. *Written 2026-11-29 (confirm + undo for destructive actions: D-43); ticked after the owner ran `pytest -q`, `npm run typecheck`, `npm run test` and `npm run build` with no failures (owner, 2026-11-29).*
+- [x] Stage 5 — acceptance checklist of DESIGN section 15, screenshots at 390 / 768 / 1280 / 1536. *Checked 2026-11-29, all nine items pass (table in [design.md](design.md#acceptance-check-designmd-section-15-stage-5)); ticked after the owner ran the backend tests, typecheck, web tests and build with no failures (owner, 2026-11-29).*
+
+**Done when:** every item of the DESIGN.md section 15 checklist is ticked after
+looking at the app in a browser at the four widths, and no hex colour is left
+outside `tokens.css`.
 
 ---
 

@@ -55,9 +55,11 @@ The owner builds this partly to learn. Every change must be explainable.
   request (`account_id`, `category_id`, `receipt_id`, `parent_id`, …) is
   checked to belong to the caller before use.
 - **Origin check:** every state-changing browser request (`POST`, `PUT`,
-  `PATCH`, `DELETE`) must check the `Origin` header. This is **not implemented
-  yet** (accepted D-30, built in milestone M11 together with cookie sessions).
-  Never ship cookie-based auth without it.
+  `PATCH`, `DELETE`) must pass the `Origin` check. It is implemented once, as
+  the middleware `check_origin` in `backend/app/main.py` (the rule itself is
+  `origin_allowed` in `core/security.py`), against `PUBLIC_ORIGIN` (D-30). Only
+  `/telegram/webhook` is exempt. Never remove it, never add another exemption,
+  and never send a session cookie without it.
 - **Input:** validate at the Pydantic schema, with bounds: `gt`, `le`,
   `max_length`, `pattern`.
 - **Secrets:** never in code, logs or git. Never log amounts, descriptions,

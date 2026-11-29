@@ -14,6 +14,7 @@ from app.core.security import hash_password
 from app.models import Transaction, User
 from app.schemas.auth import AdminUserOut, AdminUserUpdate, UserCreate
 from app.seed import seed_user_defaults
+from app.services.sessions import revoke_user_sessions
 
 router = APIRouter(
     prefix="/admin/users", tags=["admin"], dependencies=[Depends(get_admin_user)]
@@ -81,6 +82,9 @@ def update_user(
             )
         user.is_admin = payload.is_admin
     db.commit()
+    if payload.password is not None:
+        # A reset usually means the old password is no longer trusted.
+        revoke_user_sessions(db, user.id)
     db.refresh(user)
     return _to_out(db, user)
 

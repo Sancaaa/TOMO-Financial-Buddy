@@ -85,6 +85,7 @@ Calculations that must have tests, and where they stand today:
 | Calculation | Tested today? | Where |
 |---|---|---|
 | Period totals and trend (income / expense, transfers excluded) | Yes | `test_analytics.py`, `test_api.py::test_month_window_consistent_history_vs_analytics` |
+| Period bounds (budget cycle) used everywhere (D-32): `period_bounds` / `current_period` / `prev_period` with day 1 and day 5, year wrap, today before the cycle day; one set of expenses either side of the boundary lands in the same cycle in analytics, history, CSV export, comparison, trend, heatmap, top merchants, budget overview and `/bulan`; bad label is 422 | Yes | `test_period.py`, `test_budget.py`, `test_analytics.py`, `test_api.py::test_month_window_consistent_history_vs_analytics`; web `format.test.ts` (period label) |
 | Account balances, computed from transactions (create / edit / delete, transfers, balance re-baseline, deleted account, bot undo, recurring, goals linked to an account, migration 0002) | Yes | `test_api.py`, `test_phase6.py`, `test_ocr_account.py`, `test_bot.py`, `test_recurring.py`, `test_migrations.py` |
 | Budgets: effective budget, derived total, status (exact at 70% / 100%), rollover, overrides, safe-to-spend rounded down with reserved recurring, projections, custom cycle bounds | Yes | `test_budget.py`, `test_phase6.py` |
 | Budget alerts fire once per threshold | Yes | `test_budget.py` |
@@ -93,6 +94,7 @@ Calculations that must have tests, and where they stand today:
 | Recurring catch-up | Yes | `test_recurring.py` |
 | User isolation | Yes | `test_multiuser.py` |
 | Rounding and bounds: whole rupiah, half-up input, floor on division and percentages, API rejects 0 / above 10^15 / non-integers, OCR total checked | Yes | `test_money.py`, `test_parser.py`, `test_api.py`, `test_ocr.py`, `test_receipts_api.py`, `test_bot.py`, `test_budget.py`; web `format.test.ts` |
+| Sessions and Origin check (D-30): cookie flags, only the hash stored, expiry, logout, revoke on password change / admin reset / user delete, 403 for a missing, `null` or foreign Origin, webhook exempt, no CORS headers | Yes | `test_sessions.py` |
 | **Currency conversion** | Not applicable — single currency, none exists |
 | **Import deduplication** | Not applicable — no import exists; required before any import is built |
 | Migrations: applied once, atomic, models match the SQL, SQLite pragmas | Yes | `test_migrations.py` |

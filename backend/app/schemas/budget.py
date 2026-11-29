@@ -1,6 +1,9 @@
+from datetime import date
+
 from pydantic import BaseModel, Field
 
 from app.services.money import Amount
+from app.services.period import PERIOD_PATTERN
 
 
 class CategoryBudgetOut(BaseModel):
@@ -49,6 +52,9 @@ class AlertsOut(BaseModel):
 
 class CycleOut(BaseModel):
     cycle_start_day: int  # 1 = mengikuti bulan kalender
+    current_period: str  # label of the cycle that holds today (D-40)
+    start: date  # first and last day (local) of that cycle
+    end: date
 
 
 class CycleSet(BaseModel):
@@ -58,4 +64,4 @@ class CycleSet(BaseModel):
 class BudgetSet(BaseModel):
     category_id: int | None = None  # None = budget total
     amount: Amount | None  # None = hapus
-    period: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}$")  # None = default berulang
+    period: str | None = Field(default=None, pattern=PERIOD_PATTERN)  # None = default berulang
