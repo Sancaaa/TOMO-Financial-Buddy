@@ -264,7 +264,8 @@ def test_insights_shared_between_web_bot_and_close(auth_client, db, uid):
 
     now = datetime.now(LOCAL_TZ)
     # Spend over budget in current period so a warning insight is guaranteed
-    _tx(auth_client, 250_000, "expense", (now - timedelta(days=1)).isoformat(), makan)
+    # (avoid `now - 1 day`: on the 1st of a month that lands in the previous cycle)
+    _tx(auth_client, 250_000, "expense", now.isoformat(), makan)
 
     web_ins = auth_client.get("/analytics/insights").json()
     assert len(web_ins["items"]) >= 1

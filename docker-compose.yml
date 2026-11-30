@@ -1,22 +1,13 @@
 services:
-  api:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
+  discantus:
+    build: .
     restart: unless-stopped
     env_file: .env
     environment:
-      # SQLite file and receipt photos both live in the /data volume (D-28).
-      DATABASE_URL: sqlite:////data/tomo.db
-      RECEIPTS_DIR: /data/receipts
-      STATIC_DIR: /app/web
-      BACKUP_DIR: /data/backups
-      # uvicorn trusts X-Forwarded-For only from these addresses (see .env.example).
-      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      DISCANTUS_BIND_CONTAINER_IP: "1"
+      DISCANTUS_TRUSTED_PROXIES: "${VPS_TAILNET_IP:-127.0.0.1}"
     volumes:
-      - data:/data
+      - ./music:/music
+      - ./data:/data
     ports:
-      - "${TOMO_BIND:-127.0.0.1}:8737:8000"
-
-volumes:
-  data:
+      - "${TAILNET_IP:-127.0.0.1}:8080:8080"

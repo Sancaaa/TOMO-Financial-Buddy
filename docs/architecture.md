@@ -538,11 +538,9 @@ former milestone M12 was closed unbuilt, see "Planned and not done" below).
     from `INITIAL_USERNAME` / `INITIAL_PASSWORD` only when the database is empty, so after
     a password change the `.env` values no longer log in. Expected behaviour, but
     surprising when testing; found in M15.
-46. **O14 — Quick preview times are local, saved times UTC.** `POST /transactions/quick/preview`
-    returns `occurred_at` with the local offset (the parser's datetime), while saved rows come
-    back in UTC (D-36). Both are the same instant, so the web is not affected, but
-    `test_quick_preview.py::test_preview_matches_what_quick_add_saves` compares the first ten
-    characters and fails when it runs before 07:00 WIB. Found in M17.
+46. **O14 — Quick preview times are local, saved times UTC.** *(Fixed 2026-12-01: `_preview()` normalises `occurred_at` to UTC to match D-36.)* `POST /transactions/quick/preview`
+    returned `occurred_at` with the local offset while saved rows came back in UTC, causing
+    `test_preview_matches_what_quick_add_saves` to fail before 07:00 WIB. Found in M17.
 47. **U6 — Adjustment rows outside the web.** The bot's change-category button could still act
     on an adjustment row if one were referenced (only the web paths refuse, D-48); goals and
     recurring items may point at an archived account, and their pickers must hide archived

@@ -187,7 +187,8 @@ def _preview(parsed, category, account) -> QuickPreview:
         amount=parsed.amount,
         type=parsed.type,
         description=parsed.description or None,
-        occurred_at=parsed.occurred_at,
+        # Normalise to UTC to match saved TransactionOut timestamps (D-36, closes gap O14).
+        occurred_at=parsed.occurred_at.astimezone(timezone.utc),
         category=category,
         account=account,
     )
