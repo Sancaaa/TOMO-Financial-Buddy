@@ -19,7 +19,7 @@ def _makan(auth_client) -> int:
 def test_new_user_gets_own_seeded_defaults(auth_client, make_client):
     bob = _bob(auth_client, make_client)
     cats = bob.get("/categories").json()
-    assert len(cats) == 12  # kategori default
+    assert len(cats) == 13  # kategori default (9 expense + 4 income)
     accs = bob.get("/accounts").json()
     assert [a["name"] for a in accs] == ["Cash"]
     # id kategori/akun bob TERPISAH dari admin

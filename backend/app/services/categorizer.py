@@ -148,10 +148,14 @@ def suggest_category(
 
     # 3. fallback
     if ttype == "income":
-        return _category_by_name(db, "Kiriman", "income", user_id) or db.scalar(
-            select(Category)
-            .where(Category.user_id == user_id, Category.type == "income")
-            .order_by(Category.id)
+        return (
+            _category_by_name(db, "Lainnya", "income", user_id)
+            or _category_by_name(db, "Kiriman", "income", user_id)
+            or db.scalar(
+                select(Category)
+                .where(Category.user_id == user_id, Category.type == "income")
+                .order_by(Category.id)
+            )
         )
     return _category_by_name(db, "Lainnya", "expense", user_id) or db.scalar(
         select(Category)

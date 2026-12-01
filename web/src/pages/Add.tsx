@@ -85,6 +85,7 @@ function FormMode({ link }: { link: CatatParams }) {
   const [showMore, setShowMore] = useState(false);
 
   const catOptions = (categories ?? []).filter((c) => c.type === type);
+  const defaultCat = catOptions.find((c) => c.name.trim().toLowerCase() === "lainnya") ?? null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -92,7 +93,7 @@ function FormMode({ link }: { link: CatatParams }) {
     const tx = await create.mutateAsync({
       type,
       amount: Number(amount),
-      category_id: categoryId,
+      category_id: categoryId ?? defaultCat?.id ?? null,
       account_id: resolvedAcc,
       description: description || null,
       note: note || null,
@@ -127,7 +128,7 @@ function FormMode({ link }: { link: CatatParams }) {
         </div>
       </div>
       <div className="field">
-        <label>Kategori</label>
+        <label>Kategori <span className="hint">(kosong = Lainnya)</span></label>
         <CategoryPicker categories={catOptions} value={categoryId} onChange={setCategoryId} income={type === "income"} compact />
       </div>
       <div className="row">
@@ -265,7 +266,7 @@ function OcrMode() {
             <div className="field">
               <label htmlFor="o-cat">Kategori</label>
               <select id="o-cat" value={categoryId ?? ""} onChange={(e) => setCategoryId(e.target.value ? Number(e.target.value) : null)}>
-                <option value="">Tanpa kategori</option>
+                <option value="">Otomatis (Lainnya)</option>
                 {expCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </div>

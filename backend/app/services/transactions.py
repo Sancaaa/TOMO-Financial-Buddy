@@ -18,7 +18,22 @@ from app.services.period import period_bounds
 from app.services.revisions import record_revision
 
 
-# --- default account (FR-6.8) -------------------------------------------------
+# --- default account & category (FR-6.8) --------------------------------------
+
+def default_category(db: Session, user_id: int, ttype: str) -> Category | None:
+    """Fallback category ('Lainnya') when a non-transfer transaction has no category."""
+    if ttype not in ("expense", "income"):
+        return None
+    return db.scalar(
+        select(Category)
+        .where(
+            Category.user_id == user_id,
+            Category.type == ttype,
+            func.lower(Category.name) == "lainnya",
+        )
+        .order_by(Category.id)
+    )
+
 
 def default_account(db: Session, user: User) -> Account | None:
     """The account quick add, the bot and OCR use when none is named.

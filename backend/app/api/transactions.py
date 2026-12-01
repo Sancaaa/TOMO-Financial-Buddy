@@ -46,6 +46,7 @@ from app.services.transactions import (
     TxFilter,
     bulk_change,
     default_account,
+    default_category,
     filtered_query,
     list_revisions,
     totals,
@@ -74,6 +75,11 @@ def _build_checked(db: Session, user: User, item: TransactionCreate) -> Transact
     _assert_owned(db, Account, data.get("account_id"), user.id, "Akun")
     _assert_owned(db, Account, data.get("dest_account_id"), user.id, "Akun tujuan")
     _assert_owned(db, Category, data.get("category_id"), user.id, "Kategori")
+    # Default uncategorised expense/income entries to the user's "Lainnya" category.
+    if data.get("type") in ("expense", "income") and data.get("category_id") is None:
+        fallback = default_category(db, user.id, data["type"])
+        if fallback is not None:
+            data["category_id"] = fallback.id
     # a receipt of another user would leak its merchant into this user's top merchants
     _assert_owned(db, Receipt, data.get("receipt_id"), user.id, "Struk")
     return Transaction(user_id=user.id, **data)
@@ -523,6 +529,15 @@ def update_transaction(
     _assert_owned(db, Account, changes.get("account_id"), user.id, "Akun")
     _assert_owned(db, Category, changes.get("category_id"), user.id, "Kategori")
 
+    # Clearing the category on an expense/income (or switching type without picking one)
+    # falls back to "Lainnya" instead of leaving the row uncategorised.
+    explicit_category = "category_id" in changes and changes["category_id"] is not None
+    next_type = changes.get("type", tx.type)
+    if next_type in ("expense", "income") and "category_id" in changes and changes["category_id"] is None:
+        fallback = default_category(db, user.id, next_type)
+        if fallback is not None:
+            changes["category_id"] = fallback.id
+
     old_category_id = tx.category_id
 
     # Keep the old version only when something really changes (D-27); the revision
@@ -541,7 +556,7 @@ def update_transaction(
     # Belajar dari koreksi kategori (samakan perilaku dengan bot): saat user
     # memindahkan transaksi ke kategori lain, petakan token deskripsi ke kategori itu.
     if (
-        "category_id" in changes
+        explicit_category
         and tx.category_id is not None
         and tx.category_id != old_category_id
         and tx.description

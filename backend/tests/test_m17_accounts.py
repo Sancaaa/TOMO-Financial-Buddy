@@ -274,9 +274,11 @@ def test_pattern_top_five_categories_and_the_rest(auth_client):
     assert p["top_categories"][0]["category_id"] == cats[0]["id"]
     assert p["top_categories"][0]["share_pct"] == 60_000 * 100 // total
     assert p["other_categories"] == {"count": 2, "expense": 15_000}  # 10k and the 5k
-    # with few categories the uncategorised one shows up by name
+    # with few categories an uncategorised row (e.g. after its category is deleted) shows up by name
     b = _new(auth_client, "B")
-    _tx(auth_client, 5_000, account_id=b)
+    temp = auth_client.post("/categories", json={"name": "Sementara", "type": "expense"}).json()["id"]
+    _tx(auth_client, 5_000, account_id=b, category_id=temp)
+    assert auth_client.delete(f"/categories/{temp}").status_code == 204
     top = _pattern(auth_client, b)["top_categories"]
     assert top == [{"category_id": None, "name": "Tanpa kategori", "expense": 5_000, "share_pct": 100}]
     assert _pattern(auth_client, b)["other_categories"] == {"count": 0, "expense": 0}
@@ -532,7 +534,7 @@ def test_adjustment_rows_cannot_be_edited(auth_client):
         r = auth_client.post("/transactions/bulk", json={"ids": [normal["id"], adj["id"]], **body})
         assert r.status_code == 422 and r.json()["detail"] == LOCKED
     unchanged = auth_client.get(f"/transactions/{normal['id']}").json()
-    assert unchanged["account_id"] == a and unchanged["category_id"] is None
+    assert unchanged["account_id"] == a and unchanged["category_id"] == normal["category_id"]
 
 
 def test_deleting_an_adjustment_restores_the_old_balance_and_keeps_a_revision(auth_client, db):

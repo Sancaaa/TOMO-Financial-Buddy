@@ -25,6 +25,7 @@ DEFAULT_CATEGORIES: list[tuple[str, str, str]] = [
     ("Kiriman", "income", "wallet"),
     ("Beasiswa", "income", "award"),
     ("Gaji/Freelance", "income", "briefcase"),
+    ("Lainnya", "income", "dots"),
 ]
 
 

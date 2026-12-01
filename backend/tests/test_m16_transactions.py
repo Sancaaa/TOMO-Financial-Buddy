@@ -472,4 +472,52 @@ def test_quick_transfer_admin_vs_potong_fee(auth_client):
     assert accs[bni["id"]] == 595_000 and accs[gopay["id"]] == 395_000
 
 
+def test_uncategorised_create_batch_and_patch_default_to_lainnya(auth_client, db):
+    exp = _tx(auth_client, 15_000, type="expense", description="beli sesuatu")
+    assert exp["category"] is not None
+    assert exp["category"]["name"] == "Lainnya" and exp["category"]["type"] == "expense"
+
+    inc = _tx(auth_client, 50_000, type="income", description="bonus dadakan")
+    assert inc["category"] is not None
+    assert inc["category"]["name"] == "Lainnya" and inc["category"]["type"] == "income"
+
+    # Batch create without category_id also defaults to Lainnya
+    batch = auth_client.post(
+        "/transactions/batch",
+        json={
+            "items": [
+                {"amount": 10_000, "type": "expense", "description": "parkir"},
+                {"amount": 25_000, "type": "income", "description": "refund"},
+            ]
+        },
+    )
+    assert batch.status_code == 201
+    b_exp, b_inc = batch.json()
+    assert b_exp["category"]["name"] == "Lainnya" and b_exp["category"]["type"] == "expense"
+    assert b_inc["category"]["name"] == "Lainnya" and b_inc["category"]["type"] == "income"
+
+    # PATCH clearing category_id falls back to Lainnya without teaching keyword_rules
+    makan = _cat(auth_client, "Makan")
+    t = _tx(auth_client, 20_000, type="expense", category_id=makan, description="uniquewordxyz")
+    patched = auth_client.patch(f"/transactions/{t['id']}", json={"category_id": None}).json()
+    assert patched["category"]["name"] == "Lainnya" and patched["category"]["type"] == "expense"
+    assert db.scalar(
+        select(func.count()).select_from(KeywordRule).where(KeywordRule.keyword == "uniquewordxyz")
+    ) == 0
+
+    # Switching type with category_id=None assigns the new type's Lainnya
+    switched = auth_client.patch(
+        f"/transactions/{t['id']}", json={"type": "income", "category_id": None}
+    ).json()
+    assert switched["category"]["name"] == "Lainnya" and switched["category"]["type"] == "income"
+
+    # Transfers still keep category_id=None
+    cash, gopay = _acc(auth_client), _new_account(auth_client, "GoPay")
+    tf = auth_client.post(
+        "/transactions/transfer", json={"amount": 10_000, "account_id": cash, "dest_account_id": gopay}
+    ).json()
+    assert tf["category_id"] is None
+
+
+
 

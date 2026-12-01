@@ -321,7 +321,7 @@ export function BatchAdd({ accountPreset = null }: { accountPreset?: number | nu
                           value={r.categoryId ?? ""}
                           onChange={(e) => patch(r.key, { categoryId: e.target.value ? Number(e.target.value) : null })}
                         >
-                          <option value="">Tanpa kategori</option>
+                          <option value="">Otomatis (Lainnya)</option>
                           {catsFor(r.type).map((c) => (
                             <option key={c.id} value={c.id}>{c.name}</option>
                           ))}
