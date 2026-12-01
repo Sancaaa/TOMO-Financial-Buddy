@@ -541,15 +541,14 @@ former milestone M12 was closed unbuilt, see "Planned and not done" below).
 46. **O14 — Quick preview times are local, saved times UTC.** *(Fixed 2026-12-01: `_preview()` normalises `occurred_at` to UTC to match D-36.)* `POST /transactions/quick/preview`
     returned `occurred_at` with the local offset while saved rows came back in UTC, causing
     `test_preview_matches_what_quick_add_saves` to fail before 07:00 WIB. Found in M17.
-47. **U6 — Adjustment rows outside the web.** The bot's change-category button could still act
-    on an adjustment row if one were referenced (only the web paths refuse, D-48); goals and
+47. **U6 — Adjustment rows outside the web.** *(Bot part fixed 2026-12-01, D-52: `pc`/`sc`/`pa`/`sa` callbacks refuse transfer and adjustment rows.)* Goals and
     recurring items may point at an archived account, and their pickers must hide archived
     accounts in the web; the goal card in `Plan.tsx` looks up its savings account in the
     active list only, so a goal tied to an archived account loses it. Found in M17.
 48. **U7 — Swipe buttons show through on desktop.** `SwipeRow` keeps its edit / delete
     buttons under every row, and their edges show as thin lines beside the amounts in the
     day-grouped list on wide screens (seen on the account page). Found in M17.
-49. **U8 — The bot does not explain the goal reserve.** Since M18 sisa aman holds back the
+49. **U8 — The bot does not explain the goal reserve.** *(Closed 2026-12-01, D-52: `/budget` shows both `reserved_recurring` and `reserved_goals`, and bot replies switched from safe-to-spend to per-category remaining budget.)* Since M18 sisa aman holds back the
     unpaid need of goals with `reserve_in_safe` (`reserved_goals`); the bot's safe-to-spend
     reply only mentions upcoming bills, so its amount drops without a reason given. Found in M18.
 50. **U9 — Some 422 messages start with "Value error,".** Validators on the recurring and goal

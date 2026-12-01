@@ -114,10 +114,15 @@ def payments_total(item: RecurringTx) -> int | None:
     return None
 
 
-def run_due_recurring(db: Session, today: date) -> int:
+def run_due_recurring(
+    db: Session,
+    today: date,
+    created_out: list[Transaction] | None = None,
+) -> int:
     """Buat transaksi untuk tiap recurring yang next_run <= today. Kembalikan jumlah dibuat.
 
-    An installment turns itself off after its last payment.
+    An installment turns itself off after its last payment. If `created_out` is passed,
+    every newly created Transaction is appended so the morning digest can report them.
     """
     due = db.scalars(
         select(RecurringTx).where(
@@ -141,6 +146,8 @@ def run_due_recurring(db: Session, today: date) -> int:
             )
             db.add(tx)
             db.flush()
+            if created_out is not None:
+                created_out.append(tx)
             r.last_run = r.next_run
             r.runs_done += 1
             r.next_run = next_after(r, r.next_run)

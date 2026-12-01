@@ -1,34 +1,90 @@
-"""Teks digest harian & review akhir periode untuk dikirim ke Telegram."""
+"""Teks digest harian, rekap mingguan & review akhir periode untuk Telegram."""
 
+import html
 from datetime import datetime, timedelta
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.models import Transaction
 from app.services.budget import overview
 from app.services.insights import build_insights
 from app.services.money import month_label, percent, rupiah
 from app.services.summary import period_summary
 
 
-def build_daily_digest(db: Session, now: datetime, user_id: int) -> str:
-    # Dikirim pagi hari (08:00 lokal) → rekap hari kemarin yang baru saja selesai.
+def _esc(text: str | None) -> str:
+    return html.escape(text or "")
+
+
+def build_daily_digest(
+    db: Session,
+    now: datetime,
+    user_id: int,
+    recurring_today: list[Transaction] | None = None,
+) -> str | None:
+    """Rekap kemarin + posisi budget periode + tagihan rutin hari ini.
+
+    Kembalikan None bila kemarin Rp0 transaksi dan tidak ada tagihan rutin hari ini,
+    supaya pagi tanpa aktivitas tidak menyampah chat.
+    """
     ref = now - timedelta(days=1)
     day_start = ref.replace(hour=0, minute=0, second=0, microsecond=0)
     day_end = day_start + timedelta(days=1) - timedelta(microseconds=1)
     yesterday = period_summary(db, day_start, day_end, user_id)
-    ov = overview(db, user_id)  # periode default = siklus budget berjalan
+    rec = recurring_today or []
 
-    lines = ["🍅 <b>Kabar Tomo kemarin</b>"]
-    lines.append(f"Keluar kemarin: <b>{rupiah(yesterday.total_expense)}</b>")
-    bulan = f"Bulan ini: {rupiah(ov.total_spent)}"
-    if ov.total_budget is not None:
-        bulan += f" / {rupiah(ov.total_budget)}"
-    lines.append(bulan)
-    if ov.safe_to_spend is not None and ov.days_left > 0:
+    if yesterday.count == 0 and not rec:
+        return None
+
+    ov = overview(db, user_id)
+    lines = ["🍅 <b>Kabar pagi Tomo</b>"]
+    if yesterday.count > 0:
         lines.append(
-            f"Aman jajan <b>{rupiah(ov.safe_to_spend)}</b>/hari sampai akhir bulan "
-            f"({ov.days_left} hari lagi)"
+            f"Kemarin keluar: <b>{rupiah(yesterday.total_expense)}</b> ({yesterday.count} transaksi)"
         )
+        top_txs = db.scalars(
+            select(Transaction)
+            .where(
+                Transaction.user_id == user_id,
+                Transaction.type == "expense",
+                Transaction.occurred_at >= day_start,
+                Transaction.occurred_at <= day_end,
+            )
+            .order_by(Transaction.amount.desc(), Transaction.id.desc())
+            .limit(3)
+        ).all()
+        if top_txs:
+            top_parts = [
+                f"{_esc(t.description or (t.category.name if t.category else 'Lainnya'))} {rupiah(t.amount)}"
+                for t in top_txs
+            ]
+            lines.append("Terbesar: " + " · ".join(top_parts))
+    else:
+        lines.append("Kemarin belum ada pengeluaran.")
+
+    lines.append("")
+    if ov.total_budget is not None:
+        pct = percent(ov.total_spent, ov.total_budget)
+        if ov.total_spent > ov.total_budget:
+            sisa = f"lewat {rupiah(ov.total_spent - ov.total_budget)}"
+        else:
+            sisa = f"sisa {rupiah(ov.total_budget - ov.total_spent)}"
+        lines.append(
+            f"Periode ini: {rupiah(ov.total_spent)} / {rupiah(ov.total_budget)} "
+            f"({pct}% · {sisa} · {ov.days_left} hari lagi)"
+        )
+    else:
+        lines.append(f"Periode ini: {rupiah(ov.total_spent)} ({ov.days_left} hari lagi)")
+
+    if rec:
+        lines.append("")
+        lines.append("🔁 <b>Otomatis tercatat hari ini:</b>")
+        for t in rec:
+            label = _esc(t.description or "Tagihan rutin")
+            acc = f" ({_esc(t.account.name)})" if t.account else ""
+            lines.append(f"• {label} — {rupiah(t.amount)}{acc}")
+
     return "\n".join(lines)
 
 
@@ -51,14 +107,14 @@ def build_weekly_insight(db: Session, now: datetime, user_id: int) -> str:
     if cur.per_category:
         lines.append("")
         for ct in cur.per_category[:3]:
-            lines.append(f"• {ct.name}: {rupiah(ct.total)}")
+            lines.append(f"• {_esc(ct.name)}: {rupiah(ct.total)}")
     # Append shared insight sentences so the bot and the web never disagree (pages.md 5.6).
     ins = build_insights(db, user_id, limit=3)["items"]
     if ins:
         lines.append("")
         lines.append("<b>Sorotan periode ini</b>")
         for it in ins:
-            lines.append(f"• {it['text']}")
+            lines.append(f"• {_esc(it['text'])}")
     return "\n".join(lines)
 
 
@@ -74,5 +130,5 @@ def build_period_review(db: Session, period: str, user_id: int) -> str:
         lines.append("")
         for c in budgeted:
             mark = "✅" if c.spent <= c.budget else "🔴"
-            lines.append(f"{mark} {c.name}: {rupiah(c.spent)} / {rupiah(c.budget)}")
+            lines.append(f"{mark} {_esc(c.name)}: {rupiah(c.spent)} / {rupiah(c.budget)}")
     return "\n".join(lines)

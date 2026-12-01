@@ -16,25 +16,40 @@ from app.models import Category, KeywordRule
 # nama kategori -> daftar token pemicu
 _BUILTIN_EXPENSE: dict[str, list[str]] = {
     "Makan": [
-        "makan", "nasi", "ayam", "warteg", "warung", "padang", "mie", "bakso",
+        "makan", "nasi", "ayam", "warteg", "warung", "padang", "mie", "mi", "bakso",
         "soto", "sate", "gado", "geprek", "kantin", "sarapan", "lunch", "dinner",
         "gofood", "grabfood", "shopeefood", "seblak", "nasgor", "burger", "pizza",
+        "gacoan", "richeese", "kfc", "mcd", "mcdonald", "hokben", "solaria", "bakmi",
+        "kwetiau", "bubur", "pecel", "rawon", "rendang", "sushi", "ramen", "dimsum",
+        "katering", "catering", "lauk", "sayur", "beras", "telur", "telor", "sembako",
+        "superindo", "hypermart",
     ],
     "Jajan": [
         "kopi", "ngopi", "starbucks", "boba", "milktea", "chatime", "snack",
         "cemilan", "jajan", "gorengan", "martabak", "roti", "cireng", "es",
-        "minum", "cokelat", "coklat", "donat",
+        "minum", "cokelat", "coklat", "donat", "fore", "kenangan", "tomoro",
+        "janji", "tuku", "mixue", "haus", "kafe", "cafe", "matcha", "latte",
+        "americano", "cappuccino", "eskrim", "gelato", "kue", "cake", "pastry",
+        "indomaret", "alfamart", "alfamidi", "lawson", "familymart",
     ],
     "Transport": [
         "gojek", "gocar", "goride", "grab", "grabbike", "grabcar", "angkot",
-        "busway", "transjakarta", "mrt", "krl", "bensin", "bbm", "pertalite",
-        "pertamax", "parkir", "ojek", "ojol", "tol", "kereta", "tiket", "damri",
+        "busway", "transjakarta", "mrt", "krl", "lrt", "bensin", "bbm", "pertalite",
+        "pertamax", "shell", "bp", "spbu", "parkir", "ojek", "ojol", "tol",
+        "kereta", "tiket", "damri", "maxim", "indrive", "bluebird", "taksi", "taxi",
+        "commuter", "whoosh", "servis", "service", "oli", "bengkel", "ban",
+        "etoll", "flazz", "brizzi", "emoney",
     ],
     "Kuota/Pulsa": [
         "kuota", "pulsa", "paket", "data", "internet", "indihome", "telkomsel",
-        "axis", "byu", "smartfren", "wifi",
+        "axis", "byu", "smartfren", "wifi", "xl", "indosat", "im3", "biznet",
+        "myrepublic", "firstmedia", "iconnet", "orbit", "esim",
     ],
-    "Kos": ["kos", "kost", "kontrakan", "sewa", "listrik", "token", "galon"],
+    "Kos": [
+        "kos", "kost", "kontrakan", "sewa", "listrik", "token", "galon",
+        "pln", "pdam", "gas", "elpiji", "laundry", "londri", "detergen",
+        "deterjen", "ipl", "iuran", "kebersihan", "sampah",
+    ],
     "Kuliah": [
         "kuliah", "ukt", "spp", "buku", "fotokopi", "fotocopy", "print", "ngeprint",
         "praktikum", "modul", "semester", "atk", "pulpen", "kertas",
@@ -42,22 +57,30 @@ _BUILTIN_EXPENSE: dict[str, list[str]] = {
     "Hiburan": [
         "nonton", "bioskop", "film", "netflix", "spotify", "youtube", "game",
         "steam", "langganan", "konser", "wisata", "liburan", "mabar",
+        "chatgpt", "claude", "icloud", "disney", "vidio", "viu", "prime",
+        "playstation", "psn", "nintendo", "xbox", "billiard", "karaoke",
+        "bowling", "gym", "fitness", "futsal", "badminton", "padel", "renang",
+        "xxi", "cgv", "cinepolis", "tix",
     ],
     "Kesehatan": [
         "obat", "apotek", "apotik", "dokter", "klinik", "vitamin", "masker",
-        "bpjs", "rumahsakit", "sabun", "skincare",
+        "bpjs", "rumahsakit", "sabun", "skincare", "barber", "cukur", "pangkas",
+        "salon", "gigi", "dentist", "suplemen", "shampoo", "sampo", "odol",
+        "deodoran", "sunscreen", "facial", "guardian", "watson", "watsons",
+        "halodoc", "k24",
     ],
 }
 
 _BUILTIN_INCOME: dict[str, list[str]] = {
     "Kiriman": [
         "kiriman", "nyokap", "bokap", "ortu", "mama", "papa", "ibu", "ayah",
-        "orangtua", "dikirim", "transferan", "uangsaku",
+        "orangtua", "dikirim", "transferan", "uangsaku", "reimburse", "reimburs",
     ],
     "Beasiswa": ["beasiswa", "kip", "bidikmisi", "kipk"],
     "Gaji/Freelance": [
         "gaji", "gajian", "freelance", "proyek", "project", "honor", "fee",
-        "magang", "parttime", "part", "ngajar", "les",
+        "magang", "parttime", "part", "ngajar", "les", "bonus", "thr",
+        "insentif", "komisi", "dividen", "bunga", "cashback", "refund", "jual",
     ],
 }
 
@@ -65,6 +88,9 @@ _STOPWORDS = {
     "buat", "untuk", "yang", "dari", "dengan", "pada", "beli", "bayar", "tadi",
     "ini", "itu", "dan", "aja", "sama", "juga", "lagi", "udah", "sudah",
 }
+
+# Meaningful 2-letter Indonesian/brand tokens that would otherwise be dropped by len >= 3.
+_SHORT_TOKENS = {"es", "mi", "bp", "xl"}
 
 
 def _builtin_lookup(ttype: str) -> dict[str, str]:
@@ -77,7 +103,7 @@ def tokenize(text: str) -> list[str]:
     tokens = re.split(r"[^a-z0-9]+", (text or "").lower())
     return [
         t for t in tokens
-        if len(t) >= 3 and not t.isdigit() and t not in _STOPWORDS
+        if (len(t) >= 3 or t in _SHORT_TOKENS) and not t.isdigit() and t not in _STOPWORDS
     ]
 
 

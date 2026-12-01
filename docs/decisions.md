@@ -1479,3 +1479,21 @@ dependencies *(confirmed: pages.md 3.8, 3.9, 9, 11)*.
 `PUBLIC_ORIGIN` in production closes `/docs` automatically. Build outputs already tracked in git
 (`android/.gradle/`, `graphify-out/`, etc.) are ignored in `.gitignore` and need one `git rm -r --cached`
 run by the owner.
+
+### D-52 — Telegram bot daily-driver overhaul: accounts, transfers, in-place edits, split-bill receipts, category remaining budget · accepted · 2026-12-01
+
+**What.**
+- **Role focus**: Telegram is strictly for fast recording and recaps. Setup commands (`/siklus` and `/budget <cat> <amount>`) are removed from the bot and stay in web Rencana; `/budget` remains read-only and `/saldo` is added.
+- **Accounts, transfers & multi-line**: text input detects active user accounts (plus `cash`/`tunai`/`card`/`qris` aliases), supports account-to-account transfers (`tf`, `topup`, `tarik tunai`, `setor tunai`), and records multi-line messages in one bubble. Every non-transfer confirmation shows the account and offers an inline `💳 Akun` button alongside `✏️ Kategori` and `🗑 Hapus` (with `← Kembali` in pickers).
+- **In-place edit & receipt replies** (migration `0010_telegram_message_ids.sql`): `transactions` stores nullable `telegram_message_id` and `bot_message_id`. Editing a Telegram chat message updates/syncs the linked transaction(s) in place with `transaction_revisions` and edits the bot's confirmation bubble instead of creating duplicates. Replying to a receipt confirmation bubble updates that receipt in place.
+- **Receipt split bill without item-row bloat**: 1 receipt still creates 1 transaction (avoiding tax/discount/rounding drift across split rows). Captions and replies support split instructions (e.g. `aku ayam + es teh`, `bagi 2`) evaluated from Gemini Vision or stored `receipt.ocr_raw`, plus optional explicit rounding (`buletin 55k` / `55k`). Rounding is never automatic unless explicitly requested.
+- **Category remaining budget & real-time alerts**: replaces "Aman jajan Rp.../hari" in Telegram replies, `/budget`, `/bulan`, and morning digest with per-category remaining budget (and total remaining). Budget 80%/100% alerts fire immediately on bot expense creation/edit instead of waiting for the 08:00 job, and the morning scheduler combines all sections into one message (skipping zero-activity mornings with no recurring runs).
+
+**Why.** Daily comfort audit comparing TOMO with Discantus showed Telegram had high friction (could not pick accounts or record transfers, `edited_message` duplicated rows, `"fee"` triggered income, alerts arrived the next morning, and "Aman jajan" felt abstract compared to the category's remaining budget) *(confirmed by owner, 2026-12-01)*.
+
+**Rejected.**
+- Splitting every receipt into one `transactions` row per line item (`transaction_items` table): Indonesian receipts carry PB1, service charges, vouchers, and rounding that break per-item sums and clutter Riwayat; storing item summaries in `transaction.note` + raw JSON in `receipts.ocr_raw` gives split-bill accuracy with zero schema bloat *(confirmed by owner)*.
+- Auto-rounding split-bill shares to thousands: only round when the user explicitly writes a target amount in the caption or follow-up reply *(confirmed by owner)*.
+
+**Consequence.** One small additive migration (`0010_telegram_message_ids.sql`, two nullable integer columns + indexes). Web endpoints and tests keep their exact contracts while automatically benefiting from the improved parser and categorizer vocabulary.
+

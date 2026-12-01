@@ -1,13 +1,12 @@
 """Scheduler in-process (APScheduler): recurring tx, digest harian, alert budget, review.
 
 Satu job harian pada `digest_hour` (waktu lokal). Recurring dijalankan sekali untuk
-semua user; digest/alert/review dibangun & dikirim per-user ke Telegram masing-masing
-(user yang sudah menautkan `telegram_chat_id`). Di tanggal 1, ikut kirim review
-bulan sebelumnya.
+semua user; digest/alert/review digabung menjadi 1 pesan pagi yang rapi per user
+agar tidak mengirim banyak bubble terpisah di jam 08:00.
 """
 
 import logging
-from datetime import date, datetime, timezone
+from datetime import date, timezone
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy import select
@@ -16,7 +15,7 @@ from app.bot.telegram_client import TelegramClient
 from app.core.clock import now_local
 from app.core.config import settings
 from app.core.database import SessionLocal
-from app.models import User
+from app.models import Transaction, User
 from app.services.alerts import check_budget_alerts
 from app.services.budget import cycle_start_day
 from app.services.digest import (
@@ -60,28 +59,38 @@ def daily_job() -> None:
     now = now_local()
     with SessionLocal() as db:
         # recurring untuk semua user sekaligus (tiap tx mewarisi user_id-nya)
+        created_recurring: list[Transaction] = []
         try:
-            run_due_recurring(db, now.date())
+            run_due_recurring(db, now.date(), created_out=created_recurring)
         except Exception:
             log.exception("recurring gagal")
 
+        rec_by_user: dict[int, list[Transaction]] = {}
+        for tx in created_recurring:
+            rec_by_user.setdefault(tx.user_id, []).append(tx)
+
         # Alerts, weekly insight and period close run for all users (recorded under the
-        # in-app bell); Telegram messages are sent only to users with a linked chat.
+        # in-app bell); Telegram messages are combined into a single clean morning bubble.
         for user in db.scalars(select(User)).all():
-            outbox: list[str] = []
+            sections: list[str] = []
             if user.telegram_chat_id:
                 try:
-                    outbox.append(build_daily_digest(db, now, user.id))
+                    digest = build_daily_digest(
+                        db, now, user.id, recurring_today=rec_by_user.get(user.id)
+                    )
+                    if digest:
+                        sections.append(digest)
                 except Exception:
                     log.exception("digest gagal untuk user %s", user.id)
             try:
-                outbox.extend(check_budget_alerts(db, user.id))
+                alerts = check_budget_alerts(db, user.id)
+                if alerts:
+                    sections.append("\n".join(alerts))
             except Exception:
                 log.exception("alert budget gagal untuk user %s", user.id)
             if now.weekday() == 0:  # Senin: rekap mingguan
                 try:
-                    msg = build_weekly_insight(db, now, user.id)
-                    outbox.append(msg)
+                    sections.append(build_weekly_insight(db, now, user.id))
                     notify(db, user.id, "insight", "Ringkasan mingguan siap dilihat.", "/analitik/ringkasan")
                     db.commit()
                 except Exception:
@@ -89,7 +98,7 @@ def daily_job() -> None:
             review_period = due_period_review(now.date(), cycle_start_day(db, user.id))
             if review_period:
                 try:
-                    outbox.append(build_period_review(db, review_period, user.id))
+                    sections.append(build_period_review(db, review_period, user.id))
                     notify(
                         db,
                         user.id,
@@ -100,8 +109,8 @@ def daily_job() -> None:
                     db.commit()
                 except Exception:
                     log.exception("review periode gagal untuk user %s", user.id)
-            if user.telegram_chat_id:
-                _send(user.telegram_chat_id, outbox)
+            if user.telegram_chat_id and sections:
+                _send(user.telegram_chat_id, ["\n\n".join(sections)])
 
 
 def build_scheduler() -> BackgroundScheduler:

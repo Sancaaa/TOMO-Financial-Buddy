@@ -38,6 +38,9 @@ class Transaction(Base):
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     # input mentah (mis. "makan 15k") — disimpan agar bisa di-reparse jika parser membaik
     raw_input: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Telegram message ids for in-place edit (`edited_message`) and receipt reply updates
+    telegram_message_id: Mapped[int | None] = mapped_column(nullable=True)
+    bot_message_id: Mapped[int | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         UtcDateTime, default=lambda: datetime.now(timezone.utc)
     )

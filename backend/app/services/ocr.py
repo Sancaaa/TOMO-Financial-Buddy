@@ -1,12 +1,13 @@
 """Ekstraksi struk/screenshot pembayaran memakai LLM Vision (Google Gemini).
 
 Kirim gambar, terima JSON terstruktur berisi merchant, total, tanggal, item, dan
-petunjuk kategori. Panggilan API diisolasi di `_call_vision` agar mudah difake
-saat test (tanpa jaringan / API key).
+petunjuk kategori. Split bill (caption/reply) dihitung terpisah dari JSON hasil OCR
+(`resolve_split_from_raw`) agar alur ekstraksi tetap satu jalur.
 """
 
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, time
 
@@ -20,8 +21,8 @@ log = logging.getLogger("ocr")
 @dataclass
 class ReceiptItem:
     name: str
-    qty: float | None  # a quantity such as 1.5 (kg), not money
-    price: int | None  # whole rupiah, None if unreadable or out of bounds
+    qty: float | None
+    price: int | None
 
 
 @dataclass
@@ -57,36 +58,69 @@ _PROMPT = (
     "Jika suatu nilai tidak terbaca, kembalikan null (jangan mengarang)."
 )
 
+_SPLIT_PROMPT = (
+    "Data JSON hasil OCR struk:\n{raw_json}\n\n"
+    'Catatan split bill user: "{instruction}"\n'
+    "Hitung bagian user dan balas HANYA JSON:\n"
+    '{{"user_share": number|null, "user_items": [string], "split_note": string|null}}\n'
+    "Aturan: ikutkan proporsi pajak/PB1/service/diskon jika ada di struk; "
+    "JANGAN bulatkan ke ribuan/lima ribuan kecuali diminta eksplisit (kembalikan rupiah pas)."
+)
+
+_EVEN_SPLIT_RE = re.compile(r"^(?:bagi|split|patungan)\s+(\d{1,2})$", re.IGNORECASE)
+
 
 def extract_receipt(image_bytes: bytes, media_type: str = "image/jpeg") -> ReceiptExtraction:
-    data = _call_vision(image_bytes, media_type)
-    return _parse(data)
+    return _parse(_call_vision(image_bytes, media_type))
 
 
-def _call_vision(image_bytes: bytes, media_type: str) -> dict:
-    # impor lokal: dependency hanya perlu di runtime, bukan saat test
+def resolve_split_from_raw(
+    raw: dict, total: int | None, instruction: str
+) -> tuple[int | None, list[str], str | None]:
+    """Compute exact user share from stored OCR JSON. Equal splits ('bagi N') use integer math."""
+    clean = (instruction or "").strip()
+    if not clean:
+        return None, [], None
+    m = _EVEN_SPLIT_RE.match(clean)
+    if m and total is not None and int(m.group(1)) >= 2:
+        n = int(m.group(1))
+        return total // n, [], f"Bagi {n}"
+    data = _call_text_split(raw, clean)
+    share = to_whole_rupiah(data.get("user_share"))
+    items = [str(x).strip() for x in (data.get("user_items") or []) if str(x).strip()]
+    note = (str(data.get("split_note")).strip() or None) if data.get("split_note") else None
+    return share, items, note
+
+
+def _gemini_json(contents: list) -> dict:
     from google import genai
     from google.genai import types
 
     if not settings.gemini_api_key:
         raise RuntimeError("GEMINI_API_KEY belum diset")
-
     client = genai.Client(api_key=settings.gemini_api_key)
-    response = client.models.generate_content(
+    resp = client.models.generate_content(
         model=settings.ocr_model,
-        contents=[
-            types.Part.from_bytes(data=image_bytes, mime_type=media_type),
-            _PROMPT,
-        ],
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            temperature=0,
-        ),
+        contents=contents,
+        config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0),
     )
-    text = response.text
-    if not text:
+    if not resp.text:
         raise RuntimeError("respons OCR kosong")
-    return json.loads(text)
+    return json.loads(resp.text)
+
+
+def _call_vision(image_bytes: bytes, media_type: str) -> dict:
+    from google.genai import types
+
+    return _gemini_json([types.Part.from_bytes(data=image_bytes, mime_type=media_type), _PROMPT])
+
+
+def _call_text_split(raw: dict, instruction: str) -> dict:
+    prompt = _SPLIT_PROMPT.format(
+        raw_json=json.dumps(raw, ensure_ascii=False),
+        instruction=instruction.replace('"', "'"),
+    )
+    return _gemini_json([prompt])
 
 
 def _to_qty(value) -> float | None:
@@ -94,7 +128,7 @@ def _to_qty(value) -> float | None:
         qty = float(value)
     except (TypeError, ValueError):
         return None
-    return qty if qty == qty and abs(qty) != float("inf") else None  # drop NaN / inf
+    return qty if qty == qty and abs(qty) != float("inf") else None
 
 
 def _to_datetime(value) -> datetime | None:
@@ -104,7 +138,6 @@ def _to_datetime(value) -> datetime | None:
         d = datetime.strptime(str(value)[:10], "%Y-%m-%d").date()
     except ValueError:
         return None
-    # jam 12:00 lokal agar tidak bergeser hari saat konversi zona waktu
     return datetime.combine(d, time(12, 0), tzinfo=LOCAL_TZ)
 
 
@@ -120,7 +153,7 @@ def _parse(data: dict) -> ReceiptExtraction:
     ]
     return ReceiptExtraction(
         merchant=(data.get("merchant") or None),
-        total=to_whole_rupiah(data.get("total")),  # rounded half up, bounds checked
+        total=to_whole_rupiah(data.get("total")),
         occurred_at=_to_datetime(data.get("date")),
         currency=data.get("currency") or "IDR",
         category_hint=(data.get("category_hint") or None),

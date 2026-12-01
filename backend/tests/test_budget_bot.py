@@ -14,12 +14,16 @@ CHAT = 123
 class FakeTG:
     def __init__(self):
         self.sent = []
+        self.edits = []
+        self._next_id = 100
 
     def send_message(self, chat_id, text, reply_markup=None):
+        self._next_id += 1
         self.sent.append((chat_id, text, reply_markup))
-        return {"ok": True}
+        return {"ok": True, "result": {"message_id": self._next_id}}
 
-    def edit_message_text(self, *a, **k):
+    def edit_message_text(self, chat_id, message_id, text, reply_markup=None):
+        self.edits.append((chat_id, message_id, text, reply_markup))
         return {"ok": True}
 
     def answer_callback_query(self, *a, **k):
@@ -34,67 +38,57 @@ def admin(db):
     return user
 
 
-def _msg(text):
-    return {"message": {"chat": {"id": CHAT}, "text": text, "message_id": 1}}
+def _msg(text, msg_id=1):
+    return {"message": {"chat": {"id": CHAT}, "text": text, "message_id": msg_id}}
 
 
-def test_budget_set_category(db, admin):
-    tg = FakeTG()
-    handle_update(_msg("/budget makan 900rb"), db, tg)
-    assert "di-set" in tg.sent[-1][1]
+def test_budget_is_readonly_in_bot(db, admin):
     makan = db.scalar(
         select(Category).where(Category.user_id == admin.id, Category.name == "Makan")
     )
-    assert makan.monthly_budget == 900000
-
-
-def test_budget_set_total_and_show(db, admin):
     tg = FakeTG()
-    handle_update(_msg("/budget total 2jt"), db, tg)
-    assert "di-set" in tg.sent[-1][1]
+    handle_update(_msg("/budget makan 900rb"), db, tg)
+    assert "Rencana" in tg.sent[-1][1]
+    db.refresh(makan)
+    assert makan.monthly_budget is None  # setting budgets moved to web
+
+
+def test_budget_show_remaining_without_safe_to_spend(db, admin):
+    set_budget(db, None, 2000000, admin.id, None)
+    makan = db.scalar(
+        select(Category).where(Category.user_id == admin.id, Category.name == "Makan")
+    )
+    set_budget(db, makan.id, 900000, admin.id, None)
+    _spend(db, admin.id, 150000, now_local(), makan.id)
+
+    tg = FakeTG()
     handle_update(_msg("/budget"), db, tg)
     text = tg.sent[-1][1]
-    assert "Budget" in text and "Total" in text
+    assert "Budget" in text
+    assert "Sisa total" in text
+    assert "Makan" in text and "sisa Rp750.000" in text
+    assert "Aman jajan" not in text
 
 
-def test_budget_unknown_category(db, admin):
-    tg = FakeTG()
-    handle_update(_msg("/budget xyz 100rb"), db, tg)
-    assert "tak ketemu" in tg.sent[-1][1]
-
-
-def test_siklus_set_and_show(db, admin):
+def test_siklus_redirects_to_web(db, admin):
     tg = FakeTG()
     handle_update(_msg("/siklus 5"), db, tg)
-    assert "tanggal 5" in tg.sent[-1][1]
-    db.refresh(admin)
-    assert (admin.settings or {}).get("cycle_start_day") == 5
-    # tanpa argumen → tampilkan yang berlaku
-    handle_update(_msg("/siklus"), db, tg)
-    assert "tanggal 5" in tg.sent[-1][1]
-
-
-def test_siklus_reset_to_calendar(db, admin):
-    from app.services.budget import set_cycle_start_day
-    set_cycle_start_day(db, admin.id, 5)
-    tg = FakeTG()
-    handle_update(_msg("/siklus 1"), db, tg)
-    assert "bulan kalender" in tg.sent[-1][1]
+    assert "Rencana" in tg.sent[-1][1]
     db.refresh(admin)
     assert "cycle_start_day" not in (admin.settings or {})
 
 
-def test_siklus_invalid(db, admin):
-    tg = FakeTG()
-    handle_update(_msg("/siklus 40"), db, tg)
-    assert "28" in tg.sent[-1][1]
-
-
-def test_quickadd_appends_safe_to_spend(db, admin):
-    set_budget(db, None, 2000000, admin.id, None)
+def test_quickadd_appends_category_budget_remaining(db, admin):
+    makan = db.scalar(
+        select(Category).where(Category.user_id == admin.id, Category.name == "Makan")
+    )
+    set_budget(db, makan.id, 500000, admin.id, None)
     tg = FakeTG()
     handle_update(_msg("makan 15k"), db, tg)
-    assert any("Aman jajan" in s[1] for s in tg.sent)
+    reply = tg.sent[0][1]
+    assert "Sisa budget Makan" in reply
+    assert "Rp485.000" in reply
+    assert "Aman jajan" not in reply
 
 
 def _spend(db, uid, amount, when, category_id=None):
@@ -118,6 +112,7 @@ def test_bulan_includes_comparison_with_driver(db, admin):
     handle_update(_msg("/bulan"), db, tg)
     text = tg.sent[-1][1]
     assert "lebih boros" in text and "terutama di Jajan" in text
+    assert "Aman jajan" not in text
 
 
 def test_budget_shows_exhaust_and_reserved(db, admin):

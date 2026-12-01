@@ -13,6 +13,7 @@ from app.core.clock import now_local
 from app.models import Receipt
 from app.services import ocr as ocr_service
 from app.services.categorizer import suggest_category
+from app.services.money import rupiah
 from app.services.storage import save_receipt
 
 log = logging.getLogger("receipts")
@@ -26,6 +27,7 @@ class Draft:
     category_name: str | None
     description: str | None
     occurred_at: datetime
+    note: str | None = None
 
 
 def process_receipt(
@@ -44,8 +46,6 @@ def process_receipt(
         receipt.merchant = extraction.merchant
         receipt.total = extraction.total
         receipt.occurred_at = extraction.occurred_at
-        # A total outside 1..10^15 arrives here as None, so it is "not readable":
-        # status failed, no draft, no transaction (D-25).
         receipt.ocr_status = (
             "done" if extraction.is_receipt and extraction.total is not None else "failed"
         )
@@ -60,10 +60,28 @@ def process_receipt(
     return receipt, extraction
 
 
+def _items_note(items: list[ocr_service.ReceiptItem]) -> str | None:
+    if not items:
+        return None
+    parts = [f"{i.name} {rupiah(i.price)}" if i.price is not None else i.name for i in items[:6]]
+    extra = f" (+{len(items) - 6} lainnya)" if len(items) > 6 else ""
+    return "Item: " + ", ".join(parts) + extra
+
+
+def format_split_note(
+    receipt_total: int | None, detail: str | None = None, *, rounded: bool = False
+) -> str | None:
+    parts = [p for p in (f"Bagianku: {detail}" if detail else None, "dibulatkan" if rounded else None) if p]
+    body = " · ".join(parts)
+    if receipt_total is not None:
+        return f"{body} (struk {rupiah(receipt_total)})" if body else f"Struk {rupiah(receipt_total)}"
+    return body or None
+
+
 def build_draft(
     db: Session, extraction: ocr_service.ReceiptExtraction, user_id: int
 ) -> Draft:
-    """Rakit draft transaksi dari hasil ekstraksi, plus tebakan kategori."""
+    """Rakit draft transaksi dari hasil ekstraksi, plus tebakan kategori & catatan item."""
     item_text = " ".join(i.name for i in extraction.items)
     hint = " ".join(filter(None, [extraction.merchant, extraction.category_hint, item_text]))
     category = suggest_category(db, hint, "expense", user_id)
@@ -74,4 +92,5 @@ def build_draft(
         category_name=category.name if category else None,
         description=extraction.merchant or "Struk",
         occurred_at=extraction.occurred_at or now_local(),
+        note=_items_note(extraction.items),
     )

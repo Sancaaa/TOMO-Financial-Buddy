@@ -54,6 +54,9 @@ class TelegramClient:
             payload["secret_token"] = secret_token
         return self._call("setWebhook", payload)
 
+    def set_my_commands(self, commands: list[dict]) -> dict:
+        return self._call("setMyCommands", {"commands": commands})
+
     def delete_webhook(self) -> dict:
         return self._call("deleteWebhook", {})
 

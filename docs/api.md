@@ -258,7 +258,7 @@ Server-side numbers (M18, pages.md 6.4), all whole rupiah, divisions rounded dow
 | POST | `/telegram/webhook` | **public**; header `X-Telegram-Bot-Api-Secret-Token` must equal `TELEGRAM_WEBHOOK_SECRET` (constant-time compare). **With no secret configured every request is refused** (M14, S1); startup logs a warning when a bot token is set without a secret | A Telegram `Update` object | `{"ok": true}` (200) always, even if handling failed (logged); 403 (empty body) on a missing or wrong header, or when no secret is configured |
 
 Register it with `python -m scripts.telegram_admin set https://<domain>/telegram/webhook`
-(also `info`, `delete`).
+(also `info`, `commands`, `delete`). `set` and `commands` register the daily command menu via `setMyCommands`.
 
 ### Messages the bot understands
 
@@ -267,33 +267,42 @@ gets its chat id and linking instructions, and only `/link` works.
 
 | Input | Effect | Reply |
 |---|---|---|
-| Plain text (`makan 15k`, `kemarin gojek 24rb`, `dapet 50k`) | Quick-add: parse, guess category, save to the first account (`source` telegram) | "✅ Tercatat …" + safe-to-spend line for expenses, with buttons ✏️ Kategori / 🗑 Hapus |
-| Photo | Download the largest size, OCR; on success save a transaction (`source` ocr) linked to the receipt. A total that is unreadable or outside `1…10^15` saves nothing | Confirmation with buttons, or "Struk belum terbaca jelas…" |
-| File (document) | — | Asks to send it as a photo |
+| Plain text (`kopi fore 28k qris`, `kemarin gojek 24rb`, `+50k reimburse bca`) | Quick-add: detect active account (or default account), parse amount/date/type (`+` forces income), guess category, save (`source` telegram) with `telegram_message_id`, check real-time budget alerts (80%/100%) | "✅ Tercatat …" with account, category remaining budget line (no safe-to-spend), real-time alerts if crossed, small-amount hint (< Rp100), and buttons ✏️ Kategori / 💳 Akun / 🗑 Hapus |
+| Transfer text (`tf bca qris 200k`, `topup qris 100k dari bca`, `tarik tunai 300k bca`, `setor tunai 500k bca`) | Account-to-account transfer (`type` transfer, `source` telegram). Unknown account name returns an error listing active accounts instead of recording an expense | "✅ Transfer tercatat 🔄 …" with button 🗑 Hapus |
+| Multi-line text (2+ valid lines) | Save every parsed expense/income/transfer line under the same `telegram_message_id`, check real-time budget alerts | Single summary bubble with category remaining budget lines and button 🗑 Hapus semua |
+| Edited message (`edited_message`) | Look up existing rows by `(user_id, telegram_message_id)`. Updates/inserts/deletes lines in place with revisions (`source` telegram) and edits the original bot confirmation bubble (`bot_message_id`). Never creates duplicates for unknown/deleted messages | Original bot bubble edited to "✏️ Diperbarui …" |
+| Photo or image document (JPG/PNG/WebP, ≤ `OCR_MAX_IMAGE_MB`) | Download, OCR via Gemini; saves 1 transaction (`source` ocr) with item summary in `note`. Optional caption sets account, date, split-bill items (`aku ayam + es teh`, `bagi 2` → exact share, never auto-rounded), or explicit rounding (`buletin 55k` → forces exact Rp55.000) | Edits the "📸 Membaca struk…" bubble into confirmation with buttons ✏️ Kategori / 💳 Akun / 🗑 Hapus |
+| Reply to a receipt confirmation bubble | Applies follow-up account, date, split-bill (`resolve_split_from_raw` from stored `receipt.ocr_raw`), or explicit rounding (`buletin 55k` / `55k`) in place with a revision | Edits the receipt confirmation bubble to "✏️ Diperbarui (dari struk) …" |
+| Non-image document | — | Asks to send it as a photo or JPG/PNG/WebP image |
 | `/start`, `/help` | — | Help text |
 | `/start <code>`, `/link <code>` | Link this chat to the user who created the code (unlinks it from anyone else) | "✅ Terhubung sebagai …", or expired / invalid. Case-insensitive; spaces and hyphens ignored. After 5 invalid or expired codes from one chat within 15 min: "Terlalu banyak percobaan. Coba lagi 15 menit lagi ya." without checking the code (M14, S2; in memory, at most 10,000 chats) |
-| `/hariini`, `/minggu` | Summary for today / the last 7 days (calendar days) | Totals and top categories |
-| `/bulan` | Summary for the current budget cycle (D-32; the title shows its dates when the cycle day is not 1), plus a comparison with the previous cycle naming the category that drove it *(uncommitted work)* | Totals, top categories, "📈 15% lebih boros …" |
-| `/budget` | Budget overview for the current cycle: total, safe-to-spend, exhaustion day, reserved recurring, per-category bars, projection when there is no budget *(the extra lines are uncommitted work)* | Multi-line overview |
-| `/budget <category> <amount>` · `/budget total <amount>` | Set a category default / the total default budget | "✅ Budget … di-set" or unknown category |
-| `/siklus` · `/siklus <1–28>` | Show / set the cycle start day; 1 = calendar *(uncommitted work)* | Current or new setting |
-| `/undo` | Delete the user's most recently created transaction (any source). The deleted row is kept in `transaction_revisions` (`action` delete, `source` telegram, D-27) | "↩️ Dihapus: …" |
+| `/hariini` | Today's summary + up to 15 today's transactions (with account) + top categories | Totals, transaction list, and per-category breakdown |
+| `/minggu` | Last 7 days summary + % comparison vs previous 7 days | Totals, top categories, comparison |
+| `/bulan` | Summary for the current budget cycle (D-32), comparison vs previous cycle with driving category, and total budget remaining | Totals, top categories, comparison, remaining total budget |
+| `/budget` | Read-only budget overview for the current cycle: total remaining, exhaustion day, reserved recurring & goals, per-category remaining/over, projection when there is no budget. Arguments redirect to web Rencana | Multi-line overview |
+| `/saldo` | Computed balance of every active account plus total net balance | List of active accounts and total |
+| `/siklus` | Removed from bot (managed in web Rencana) | Redirect message to web Rencana |
+| `/undo` | Delete the user's most recently created transaction (any source). The deleted row is kept in `transaction_revisions` (`action` delete, `source` telegram, D-27) | "↩️ Dihapus: …" (with account) |
 | Other `/…` | — | "Perintah tidak dikenal" |
 
 Inline-button callbacks (`callback_data`):
 
 | Data | Effect |
 |---|---|
-| `pc:<tx_id>` | Show a keyboard of categories of the same type |
-| `sc:<tx_id>:<category_id>` | Change the category and teach the categorizer. The old version is kept in `transaction_revisions` (`action` update, `source` telegram, D-27); choosing the category it already has keeps nothing |
+| `pc:<tx_id>` | Show a keyboard of categories of the same type + `← Kembali` (blocked for transfer/adjustment) |
+| `sc:<tx_id>:<category_id>` | Change the category, teach the categorizer, check real-time alerts, and re-render full confirmation. Keeps old version in `transaction_revisions` (`action` update, `source` telegram, D-27) |
+| `pa:<tx_id>` | Show a keyboard of active accounts + `← Kembali` (blocked for transfer/adjustment) |
+| `sa:<tx_id>:<account_id>` | Change the account on the transaction and re-render full confirmation. Keeps old version in `transaction_revisions` |
+| `bk:<tx_id>` | Return from category/account picker to the full confirmation message without changing the transaction |
 | `del:<tx_id>` | Delete the transaction. The deleted row is kept in `transaction_revisions` (`action` delete, `source` telegram, D-27) |
+| `delm:<source_msg_id>` | Delete all transactions created from a multi-line message (`telegram_message_id`), recording one revision per row |
 
-A callback from an unlinked chat, or for a transaction or category that is not
-the user's, is answered with "Tidak diizinkan" / "Data tidak ada".
+A callback from an unlinked chat, or for a transaction, category or account that is not
+the user's, is answered with "Tidak diizinkan" / "Data tidak ada" / "Akun tidak ada".
 
 ### Messages the scheduler sends
 
-Daily at `DIGEST_HOUR` local time, to every linked user: yesterday's digest;
-budget alerts that crossed 80% or 100% (once per threshold and period). On
-Mondays, a weekly insight. On the first day of each cycle, a review of the
-period that just ended.
+Daily at `DIGEST_HOUR` local time, to every linked user, combined into **at most one** morning message:
+yesterday's summary with top items (skipped when yesterday had 0 transactions and no recurring ran today),
+current cycle budget remaining, any recurring transactions created automatically today, any un-notified
+80%/100% budget alerts, Monday weekly insight, and cycle-start period review.

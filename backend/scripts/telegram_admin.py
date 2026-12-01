@@ -10,6 +10,7 @@ Butuh TELEGRAM_BOT_TOKEN (dan opsional TELEGRAM_WEBHOOK_SECRET) di environment/.
 
 import sys
 
+from app.bot.format import BOT_COMMANDS
 from app.bot.telegram_client import TelegramClient
 from app.core.config import settings
 
@@ -28,6 +29,9 @@ def main(argv: list[str]) -> int:
             print("Butuh URL. Contoh: set https://domain/telegram/webhook")
             return 1
         print(tg.set_webhook(argv[1], secret_token=settings.telegram_webhook_secret or None))
+        print(tg.set_my_commands(BOT_COMMANDS))
+    elif cmd == "commands":
+        print(tg.set_my_commands(BOT_COMMANDS))
     elif cmd == "delete":
         print(tg.delete_webhook())
     else:
