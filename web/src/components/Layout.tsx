@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { NavLink, Outlet, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useSearchParams } from "react-router-dom";
 import { Tomato } from "./Tomato";
 import { ToastProvider } from "./Toast";
 import { Icon, type IconName } from "./Icon";
@@ -37,37 +36,22 @@ const PLAN: Tab = { to: "/rencana", label: "Rencana", icon: "target" };
 // Akun itself is always live; period browsing lives inside each account's detail page.
 const PERIOD_ROUTES = ["/", "/riwayat", "/rencana", "/analitik"];
 
-// Routes that have a permanent side panel (Beranda). Riwayat uses its own contextual
-// detail drawer so the table enjoys full width until a row is selected.
-const PANEL_ROUTES = ["/"];
-
 // Page types (pages.md 8.5). *kerja* pages use the whole width right of the sidebar, up to
-// --kerja-max; every other page is *ringkas* and keeps the narrow reading width. Only the
-// width differs, so every page keeps the same left edge.
+// --kerja-max; every other page is *ringkas* (up to 1200 px on desktop). Only the width
+// differs, so every page keeps the same left edge.
 const KERJA_ROUTES = ["/riwayat", "/rencana", "/analitik"];
 // Rencana has sub-addresses (its tabs); the others are single paths
 const isKerjaPath = (pathname: string) => KERJA_ROUTES.some((r) => pathname === r || pathname.startsWith(r + "/"));
-
-interface LayoutContext {
-  /** the shell's panel element; a page with a panel portals its content into it */
-  panelEl: HTMLElement | null;
-}
-
-/** For a page that has a side panel: where to render it (with createPortal). */
-export function useLayoutPanel(): HTMLElement | null {
-  return useOutletContext<LayoutContext>().panelEl;
-}
 
 export function Layout() {
   const { logout } = useAuth();
   const { pathname } = useLocation();
   const [params] = useSearchParams();
   const netWorth = useNetWorth();
-  const [panelEl, setPanelEl] = useState<HTMLElement | null>(null);
   // The user admin page lives under Pengaturan, so the menu stays lit there.
   const settingsActive = pathname.startsWith("/pengaturan") || pathname.startsWith("/admin");
-  const hasPanel = PANEL_ROUTES.includes(pathname);
   const isKerja = isKerjaPath(pathname);
+  const isHome = pathname === "/";
 
   // Keep the chosen period when moving between the period pages. Read from the URL here, so
   // a link built from a page that has no period in its URL (the default) stays clean.
@@ -79,7 +63,7 @@ export function Layout() {
 
   return (
     <ToastProvider>
-    <div className={"app" + (hasPanel ? " has-panel" : "") + (isKerja ? " kerja" : "")}>
+    <div className={"app" + (isKerja ? " kerja" : "") + (isHome ? " home-layout" : "")}>
       {/* mobile (< 768): brand left, Rencana and settings gear right; no sidebar */}
       <header className="topbar">
         <div className="brand">
@@ -155,10 +139,8 @@ export function Layout() {
       </aside>
 
       <main className="main">
-        <Outlet context={{ panelEl } satisfies LayoutContext} />
+        <Outlet />
       </main>
-
-      {hasPanel && <aside className="panel" ref={setPanelEl} aria-label="Ringkasan samping" />}
 
       {/* mobile (< 768): floating pill, icon only, so each item carries an aria-label */}
       <nav className="bottomnav" aria-label="Menu utama">

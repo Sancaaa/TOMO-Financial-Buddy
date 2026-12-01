@@ -1,302 +1,376 @@
 import { useState } from "react";
-import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
-import { CategoryChips } from "../components/CategoryChips";
-import { CategoryDonut } from "../components/Charts";
-import { HomePanel } from "../components/HomePanel";
-import { InsightList } from "../components/InsightList";
-import { useLayoutPanel } from "../components/Layout";
+import { BatchAdd } from "../components/BatchAdd";
+import { BudgetOverviewChart, CategoryDonut, type BudgetCategoryRow } from "../components/Charts";
+import { Icon } from "../components/Icon";
 import { PageHead } from "../components/PageHead";
-import { QuickAdd } from "../components/QuickAdd";
+import { GoalIcon } from "../components/PlanGoals";
 import { SummaryStrip } from "../components/SummaryStrip";
 import { Tomato } from "../components/Tomato";
-import { Icon } from "../components/Icon";
-import { BudgetBar } from "../components/BudgetBar";
-import { deltaText } from "../lib/analytics";
+import { TxEditSheet } from "../components/TxEditSheet";
+import { TxList } from "../components/TxList";
+import { accountSlots } from "../lib/accounts";
+import { deltaShort, deltaText } from "../lib/analytics";
 import { totalBudgetView } from "../lib/budget";
-import { chartSlices } from "../lib/colors";
-import { rupiah, rupiahSigned } from "../lib/format";
+import { categoryTone, chartSlices } from "../lib/colors";
+import { rupiah, rupiahShort, rupiahSigned } from "../lib/format";
 import { usePeriod } from "../lib/period";
-import { useBudgetAlerts, useBudgets, useCategories, useGoals, useInsights, useNetWorth, useSummary } from "../lib/queries";
+import { sortGoalsByPriority } from "../lib/plan";
+import {
+  useBudgets,
+  useCategories,
+  useGoals,
+  useNetWorth,
+  useSummary,
+  useTransactions,
+} from "../lib/queries";
+import type { Transaction } from "../lib/types";
 import { useMediaQuery } from "../lib/useMediaQuery";
 
-// A card shows a summary and never grows with the data (pages.md 8.2); the rest is behind
-// "Lihat semua".
-const MAX_ACCOUNTS = 3;
-const MAX_GOALS = 3;
+const MAX_GOALS = 4;
+const MAX_BUDGET_CATS = 4;
+const MAX_RECENT = 10;
+
+const signedRp = (n: number) => (n > 0 ? "+" + rupiah(n) : rupiahSigned(n));
+
+type CategoryChartMode = "expense" | "income";
 
 /**
- * Beranda. Desktop and tablet: Catat Cepat, then a card grid (Saldo, Budget, per category,
- * goals); the right panel (Terbaru, Mendatang) is rendered by HomePanel.
- * Mobile (< 768 px, DESIGN.md section 5): the summary strip, Catat Cepat, the category chips,
- * then the same panel content below. Same data and hooks; only the blocks differ.
+ * Beranda (D-59) — clean 3-column portal on desktop:
+ *   - Left: Navigation sidebar (Layout)
+ *   - Center: PageHead -> 4-cell KPI strip -> 2 layers (4 cards total):
+ *       Layer 1: Catat cepat (BatchAdd) | Per kategori Donut (Pengeluaran / Pemasukan toggle)
+ *       Layer 2: Target tabungan (horizontal pill rows) | Budget vs Aktual (3-zone gauge + category lines)
+ *   - Right: Pure History sidebar (Riwayat terbaru, click to edit)
+ * Budget alerts live inside the urgent red NotificationBell; Sorotan and Dompet cards are omitted.
  */
 export function Dashboard() {
-  const { period: month } = usePeriod(); // the URL's period, else the cycle that holds today (D-32)
+  const { period: month } = usePeriod();
   const summary = useSummary(month);
   const budgets = useBudgets(month);
-  const alerts = useBudgetAlerts();
-  const insights = useInsights(month, 3);
   const goals = useGoals();
   const netWorth = useNetWorth();
+  const recent = useTransactions({ month, limit: MAX_RECENT }, month !== undefined);
   const { data: categories } = useCategories();
   const navigate = useNavigate();
-  const panelEl = useLayoutPanel();
-  const mobile = useMediaQuery("(max-width: 767px)"); // below this the shell has no sidebar
+  const mobile = useMediaQuery("(max-width: 767px)");
+  const [catMode, setCatMode] = useState<CategoryChartMode>("expense");
   const [preset, setPreset] = useState<{ id: number; text: string } | undefined>();
+  const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
 
-  const catMap = new Map((categories ?? []).map((c) => [c.name, c.id]));
-  function drilldown(name: string) {
-    const id = catMap.get(name);
+  const expCatMap = new Map(
+    (categories ?? []).filter((c) => c.type === "expense").map((c) => [c.name, c.id]),
+  );
+  const catColorById = new Map((categories ?? []).map((c) => [c.id, c.color]));
+  const incCatMap = new Map(
+    (categories ?? []).filter((c) => c.type === "income").map((c) => [c.name, c.id]),
+  );
+
+  function drilldown(name: string, type: CategoryChartMode = "expense") {
+    const id = (type === "income" ? incCatMap : expCatMap).get(name);
     const qs = new URLSearchParams();
     if (month) qs.set("periode", month);
     if (id) qs.set("kategori", String(id));
+    qs.set("tipe", type);
     navigate(`/riwayat?${qs}`);
   }
-  const analyticsPath = `/analitik${month ? `?periode=${month}` : ""}`;
-  // Put text in Catat Cepat and focus it (the box is the one place to record anything).
+
+  const periodQs = month ? `?periode=${month}` : "";
+  const analyticsPath = `/analitik/kategori${periodQs}`;
   const focusQuick = (text = "") => setPreset({ id: Date.now(), text });
 
-  const slices = chartSlices(summary.data?.per_category ?? []);
+  const s = summary.data;
+  const activeRawCats = catMode === "income" ? (s?.income_per_category ?? []) : (s?.per_category ?? []);
+  const activeSlices = chartSlices(activeRawCats);
+  const activeTotal = catMode === "income" ? (s?.total_income ?? 0) : (s?.total_expense ?? 0);
 
   const firstRun =
-    summary.data && netWorth.data && summary.data.count === 0 &&
-    netWorth.data.total === 0 && budgets.data?.total_budget == null;
-  const goalList = goals.data ?? [];
+    s &&
+    netWorth.data &&
+    s.count === 0 &&
+    netWorth.data.total === 0 &&
+    budgets.data?.total_budget == null;
+  const sortedGoals = sortGoalsByPriority(goals.data ?? []);
   const accountList = netWorth.data?.accounts ?? [];
-  const alertList = alerts.data?.alerts ?? [];
-  const expDelta = summary.data
-    ? deltaText(summary.data.expense_delta_pct, "avg3", summary.data.baseline_periods, summary.data.same_day_cutoff)
-    : null;
-  const incDelta = summary.data
-    ? deltaText(summary.data.income_delta_pct, "avg3", summary.data.baseline_periods, summary.data.same_day_cutoff)
-    : null;
-  const insightItems = insights.data?.items ?? [];
+  const accSlots = accountSlots(accountList.map((a) => a.id));
+  const bp = s?.baseline_periods ?? 0;
+  const incDelta = deltaShort(s?.income_delta_pct, bp);
+  const expDelta = deltaShort(s?.expense_delta_pct, bp);
+
+  const b = budgets.data;
+  const totalBudget = b && b.total_budget != null ? totalBudgetView(b) : null;
+  const budgetCatRows: BudgetCategoryRow[] = b
+    ? [...b.categories]
+        .filter((c) => c.budget > 0)
+        .sort((a, x) => x.pct - a.pct)
+        .slice(0, MAX_BUDGET_CATS)
+        .map((c) => ({
+          categoryId: c.category_id,
+          name: c.name,
+          spent: c.spent,
+          budget: c.budget,
+          pct: c.pct,
+          color: categoryTone(c.name, false, catColorById.get(c.category_id)).fg,
+        }))
+    : [];
+  const hasBudget = totalBudget !== null || budgetCatRows.length > 0;
+
+  const quickHeader = (
+    <div className="card-head tight">
+      <h2 className="card-title">Catat cepat</h2>
+      <div className="home-shortcuts">
+        <Link className="home-shortcut" to="/catat?tab=form">Form</Link>
+        <Link className="home-shortcut" to="/catat?tab=ocr">Struk</Link>
+        <Link className="home-shortcut" to="/catat?tab=transfer">Transfer</Link>
+      </div>
+    </div>
+  );
 
   return (
-    <>
-      {!mobile && <PageHead period />}
+    <div className="home-layout-grid">
+      <div className="home-main">
+        {!mobile && <PageHead title="Beranda" period periodAlign="right" />}
 
-      {firstRun && (
-        <div className="card empty-state">
-          <Tomato size={96} />
-          <h2 className="card-title">Selamat datang di TOMO</h2>
-          <p className="muted">
-            Atur saldo awal akunmu di Akun dan budget bulanan di Rencana. Atau langsung
-            catat pengeluaran pertamamu di kolom di bawah.
-          </p>
-          <button className="btn btn-primary" onClick={() => navigate("/akun")}>
-            Atur sekarang
-          </button>
-        </div>
-      )}
-
-      {alertList.length > 0 && (
-        <div className="notice" role="status">
-          {alertList.map((m, i) => (
-            <div key={i} className="ico-txt">
-              <Icon name="alert" size={18} /> {m}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {mobile && <SummaryStrip onAddIncome={() => focusQuick("gaji ")} />}
-
-      <QuickAdd preset={preset} />
-
-      {mobile ? (
-        <>
-          <CategoryChips items={summary.data?.per_category ?? []} onPick={drilldown} />
-          {!firstRun && insights.data && (insightItems.length > 0 || insights.data.periods_used === 0) && (
-            <div className="card">
-              <div className="between mb-2">
-                <h2 className="card-title mb-0">Insight</h2>
-                <Link className="linkbtn" to={analyticsPath}>Semua</Link>
-              </div>
-              <InsightList items={insightItems} periodsUsed={insights.data.periods_used} compact />
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="card-grid">
-          {/* Saldo */}
-          <div className="card card-m">
-            <h2 className="card-title">Saldo</h2>
-            {netWorth.data ? (
-              <>
-                <div className="stat">
-                  <div className="stat-label">Total semua akun</div>
-                  <div className={"stat-value hero" + (netWorth.data.total < 0 ? " neg" : "")}>{rupiahSigned(netWorth.data.total)}</div>
-                </div>
-                {netWorth.data.total < 0 && (
-                  <div className="stack-xs mt-2">
-                    <p className="muted">Saldo di bawah nol. Sudah catat pemasukan bulan ini?</p>
-                    <button className="btn btn-sm self-start" onClick={() => focusQuick("gaji ")}>
-                      Catat pemasukan
-                    </button>
-                  </div>
-                )}
-                <div className="stat-row">
-                  <div className="stat">
-                    <div className="stat-label">Pengeluaran</div>
-                    <div className="stat-value row">{rupiah(summary.data?.total_expense ?? 0)}</div>
-                    {expDelta && <div className="stat-caption">{expDelta}</div>}
-                  </div>
-                  <div className="stat">
-                    <div className="stat-label">Pemasukan</div>
-                    <div className="stat-value row income">{rupiah(summary.data?.total_income ?? 0)}</div>
-                    {incDelta && <div className="stat-caption">{incDelta}</div>}
-                  </div>
-                </div>
-                {accountList.length > 0 && (
-                  <div className="legend mt-3">
-                    {accountList.slice(0, MAX_ACCOUNTS).map((a) => (
-                      <div className="li" key={a.id}>
-                        <span className="nm">{a.name}</span>
-                        <span className="vl tabular">{rupiahSigned(a.balance)}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {accountList.length > MAX_ACCOUNTS && (
-                  <Link className="card-more" to="/akun">Lihat semua</Link>
-                )}
-              </>
-            ) : (
-              <div className="skeleton skeleton-sm" aria-hidden="true" />
-            )}
+        {firstRun && (
+          <div className="card empty-state">
+            <Tomato size={80} />
+            <h2 className="card-title">Selamat datang di TOMO</h2>
+            <p className="muted">
+              Atur saldo awal akunmu di Akun dan budget bulanan di Rencana, atau langsung catat
+              transaksi pertamamu di bawah.
+            </p>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate("/akun")}>
+              Atur sekarang
+            </button>
           </div>
+        )}
 
-          {/* Budget and the safe amount per day: the planner's headline number */}
-          {budgets.data?.total_budget != null ? (() => {
-            const b = budgets.data;
-            const { spent, total, pct, status } = totalBudgetView(b);
-            const showReserved = b.reserved_recurring > 0;
-            const showUnbudgeted = !b.total_budget_explicit && b.unbudgeted_spent > 0;
-            return (
-              <div className="card card-m">
-                <h2 className="card-title">Budget periode ini</h2>
-                <div className="stat">
-                  <div className="stat-label">Sisa aman per hari</div>
-                  <div className="stat-value hero">
-                    {b.safe_to_spend != null ? rupiah(b.safe_to_spend) : "—"}
-                    <span className="stat-unit">/hari</span>
-                  </div>
-                  <div className="stat-caption">
-                    {b.days_left} hari lagi
-                    {b.exhaust_day ? `. Dengan laju ini, budget habis sekitar tanggal ${b.exhaust_day}.` : "."}
-                  </div>
-                </div>
-                <div className="mt-3">
-                  <BudgetBar label="Total periode ini" spent={spent} budget={total} pct={pct} status={status} />
-                </div>
-                {(showReserved || showUnbudgeted) && (
-                  <div className="stat-row">
-                    {showReserved && (
-                      <div className="stat">
-                        <div className="stat-label">Disisihkan untuk tagihan rutin</div>
-                        <div className="stat-value row">{rupiah(b.reserved_recurring)}</div>
-                      </div>
-                    )}
-                    {showUnbudgeted && (
-                      <div className="stat">
-                        <div className="stat-label">Belanja tanpa budget</div>
-                        <div className="stat-value row">{rupiah(b.unbudgeted_spent)}</div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })() : (
-            <div className="card card-m">
-              <h2 className="card-title">Budget periode ini</h2>
-              {(budgets.data?.projected_month_total ?? 0) > 0 && budgets.data && (
-                <div className="stat">
-                  <div className="stat-label">Perkiraan total akhir periode</div>
-                  <div className="stat-value hero">{rupiah(budgets.data.projected_month_total)}</div>
-                  <div className="stat-caption">
-                    Dari rata-rata {rupiah(budgets.data.avg_daily_spend)} per hari.
-                  </div>
-                </div>
+        {mobile ? (
+          <SummaryStrip onAddIncome={() => focusQuick("gaji ")} />
+        ) : (
+          <div className="rstrip plan-kpi" aria-label="Ringkasan beranda">
+            <div className="stat rstrip-cell">
+              <span className="stat-label">Saldo total</span>
+              <span className={"stat-value mid tabular" + ((netWorth.data?.total ?? 0) < 0 ? " neg" : "")}>
+                {netWorth.data ? rupiahSigned(netWorth.data.total) : "—"}
+              </span>
+              {netWorth.data && netWorth.data.total < 0 && (
+                <button type="button" className="linkbtn kpi-cap" onClick={() => focusQuick("gaji ")}>
+                  Catat pemasukan
+                </button>
               )}
-              <p className="muted mt-2">
-                Atur budget supaya kamu tahu berapa sisa aman untuk dibelanjakan tiap hari.
-              </p>
-              <button className="btn btn-primary mt-3 self-start" onClick={() => navigate("/rencana/budget")}>
-                Atur budget
-              </button>
             </div>
-          )}
+            <div className="stat rstrip-cell">
+              <span className="stat-label">Pemasukan</span>
+              <span className="stat-value mid income tabular">{s ? rupiah(s.total_income) : "—"}</span>
+              {incDelta && (
+                <span
+                  className="kpi-cap"
+                  title={deltaText(s?.income_delta_pct, "avg3", bp, s?.same_day_cutoff) ?? undefined}
+                >
+                  {incDelta} vs biasanya
+                </span>
+              )}
+            </div>
+            <div className="stat rstrip-cell">
+              <span className="stat-label">Pengeluaran</span>
+              <span className="stat-value mid tabular">{s ? rupiah(s.total_expense) : "—"}</span>
+              {expDelta && (
+                <span
+                  className="kpi-cap"
+                  title={deltaText(s?.expense_delta_pct, "avg3", bp, s?.same_day_cutoff) ?? undefined}
+                >
+                  {expDelta} vs biasanya
+                </span>
+              )}
+            </div>
+            <div className="stat rstrip-cell">
+              <span className="stat-label">Selisih</span>
+              <span
+                className={
+                  "stat-value mid tabular" +
+                  (s && s.net < 0 ? " neg" : s && s.net > 0 ? " income" : "")
+                }
+              >
+                {s ? signedRp(s.net) : "—"}
+              </span>
+              {s && s.savings_rate !== null && (
+                <span className="kpi-cap">Tabungan {s.savings_rate}%</span>
+              )}
+            </div>
+          </div>
+        )}
 
-          {/* Per category: top five hues and one grey "Lainnya" */}
-          <div className="card card-m">
-            <h2 className="card-title">Pengeluaran per kategori</h2>
-            {slices.length === 0 ? (
-              <div className="empty-state">
-                {!firstRun && <Tomato size={96} />}
-                <p className="muted">Belum ada pengeluaran periode ini. Yuk catat yang pertama.</p>
-                <button className="btn btn-sm" onClick={() => focusQuick()}>Catat pengeluaran</button>
+        {/* Layer 1: Catat cepat + Per kategori (Pengeluaran / Pemasukan) */}
+        <div className="home-grid">
+          <BatchAdd preset={preset} header={quickHeader} rowsCount={mobile ? 2 : 4} />
+
+          <section className="card home-donut">
+            <div className="card-head">
+              <h2 className="card-title">Per kategori</h2>
+              <div className="mini-seg" role="tablist" aria-label="Jenis kategori">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={catMode === "expense"}
+                  className={catMode === "expense" ? "active" : ""}
+                  onClick={() => setCatMode("expense")}
+                >
+                  Pengeluaran
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={catMode === "income"}
+                  className={catMode === "income" ? "active" : ""}
+                  onClick={() => setCatMode("income")}
+                >
+                  Pemasukan
+                </button>
+              </div>
+            </div>
+
+            {activeSlices.length === 0 ? (
+              <div className="home-empty">
+                <p className="muted">
+                  {catMode === "income"
+                    ? "Belum ada pemasukan periode ini."
+                    : "Belum ada pengeluaran periode ini."}
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => focusQuick(catMode === "income" ? "gaji " : "")}
+                >
+                  {catMode === "income" ? "Catat pemasukan" : "Catat pengeluaran"}
+                </button>
               </div>
             ) : (
               <CategoryDonut
-                slices={slices}
-                total={summary.data?.total_expense ?? 0}
-                size={150}
-                onPick={drilldown}
+                slices={activeSlices}
+                total={activeTotal}
+                size={148}
+                ariaLabel={catMode === "income" ? "Pemasukan per kategori" : "Pengeluaran per kategori"}
+                onPick={(name) => drilldown(name, catMode)}
                 onPickRest={() => navigate(analyticsPath)}
               />
             )}
-            {slices.some((s) => s.rest) && (
-              <Link className="card-more" to={analyticsPath}>Lihat semua</Link>
-            )}
-          </div>
+          </section>
+        </div>
 
-          {/* Savings goals */}
-          <div className="card card-m">
-            <h2 className="card-title">Target nabung</h2>
-            {goalList.length === 0 ? (
-              <div className="empty-state">
-                <p className="muted">Belum ada target. Mulai dari yang kecil, misalnya dana darurat atau liburan.</p>
-                <button className="btn btn-sm" onClick={() => navigate("/rencana/target")}>
+        {/* Layer 2: Target tabungan + Budget vs Aktual */}
+        <div className="home-grid">
+          <section className="card">
+            <div className="card-head">
+              <span className="home-card-title-wrap">
+                <span className="home-card-ic" aria-hidden="true">
+                  <Icon name="target" size={18} />
+                </span>
+                <h2 className="card-title">Target tabungan</h2>
+              </span>
+              <Link className="btn btn-sm" to="/rencana/target">
+                <Icon name="plus" size={15} />
+                <span>Tambah</span>
+              </Link>
+            </div>
+
+            {goals.isLoading ? (
+              <div className="skeleton skeleton-sm" aria-hidden="true" />
+            ) : sortedGoals.length === 0 ? (
+              <div className="home-empty">
+                <p className="muted">Belum ada target tabungan.</p>
+                <button type="button" className="btn btn-sm" onClick={() => navigate("/rencana/target")}>
                   Buat target
                 </button>
               </div>
             ) : (
-              <div className="bbars">
-                {goalList.slice(0, MAX_GOALS).map((g) => (
-                  <div key={g.id} className="stack-xs">
-                    <BudgetBar
-                      label={g.name}
-                      spent={g.saved_amount}
-                      budget={g.target_amount}
-                      pct={g.pct}
-                      status="ok"
-                      statusLabel="terkumpul"
-                    />
-                    {g.achieved && <span className="pill ico-txt"><Icon name="trophy" size={13} /> Tercapai</span>}
-                  </div>
+              <div className="goal-pill-list">
+                {sortedGoals.slice(0, MAX_GOALS).map((g) => (
+                  <Link
+                    key={g.id}
+                    to="/rencana/target"
+                    className="goal-pill-row"
+                    title={`${g.name}: ${rupiah(g.saved_amount)} / ${rupiah(g.target_amount)} (${g.pct}%)`}
+                  >
+                    <span className="goal-pill-ic" aria-hidden="true">
+                      <GoalIcon goal={g} size={18} />
+                    </span>
+                    <span className="goal-pill-name">{g.name}</span>
+                    <span className="goal-pill-pct tabular">{g.pct}%</span>
+                    <span className="goal-pill-track" aria-hidden="true">
+                      <span
+                        className={"goal-pill-fill" + (g.achieved ? " done" : "")}
+                        style={{ width: `${Math.min(g.pct, 100)}%` }}
+                      />
+                    </span>
+                    <span className="goal-pill-amt tabular">
+                      {rupiahShort(g.saved_amount)}
+                      <span className="goal-pill-sep"> / </span>
+                      {rupiahShort(g.target_amount)}
+                    </span>
+                    <span className="goal-pill-chev" aria-hidden="true">
+                      <Icon name="chevron-right" size={16} />
+                    </span>
+                  </Link>
                 ))}
               </div>
             )}
-            {goalList.length > MAX_GOALS && <Link className="card-more" to="/rencana/target">Lihat semua</Link>}
-          </div>
+          </section>
 
-          {/* Insight strip (pages.md 3.2, 5.6): up to three shared insight sentences */}
-          {!firstRun && insights.data && (
-            <div className="card card-l">
-              <div className="between mb-2">
-                <h2 className="card-title mb-0">Insight periode ini</h2>
-                <Link className="linkbtn" to={analyticsPath}>Lihat semua di Analitik</Link>
-              </div>
-              <InsightList items={insightItems} periodsUsed={insights.data.periods_used} compact />
+          <section className="card">
+            <div className="card-head">
+              <h2 className="card-title">Budget vs Aktual</h2>
+              <Link className="linkbtn" to={`/rencana/budget${periodQs}`}>Atur</Link>
             </div>
-          )}
+            {budgets.isLoading ? (
+              <div className="skeleton skeleton-sm" aria-hidden="true" />
+            ) : !hasBudget ? (
+              <div className="home-empty">
+                <p className="muted">Belum ada budget untuk periode ini.</p>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => navigate(`/rencana/budget${periodQs}`)}
+                >
+                  Atur budget
+                </button>
+              </div>
+            ) : (
+              <BudgetOverviewChart
+                total={
+                  totalBudget
+                    ? {
+                        spent: totalBudget.spent,
+                        budget: totalBudget.total,
+                        pct: totalBudget.pct,
+                      }
+                    : null
+                }
+                categories={budgetCatRows}
+                onPickCategory={(name) => drilldown(name, "expense")}
+                onPickTotal={() => navigate(`/rencana/budget${periodQs}`)}
+              />
+            )}
+          </section>
         </div>
-      )}
+      </div>
 
-      {panelEl && createPortal(<HomePanel />, panelEl)}
-    </>
+      {/* Right sidebar: purely History */}
+      <aside className="home-rail" aria-label="Riwayat terbaru">
+        <div className="card-head">
+          <h2 className="card-title">Riwayat terbaru</h2>
+          <Link className="linkbtn" to={`/riwayat${periodQs}`}>Semua</Link>
+        </div>
+        <TxList
+          items={recent.data?.items ?? []}
+          onSelect={setSelectedTx}
+          loading={recent.isLoading}
+          showAccount
+          accountSlots={accSlots}
+        />
+      </aside>
+
+      {selectedTx && <TxEditSheet tx={selectedTx} onClose={() => setSelectedTx(null)} />}
+    </div>
   );
 }

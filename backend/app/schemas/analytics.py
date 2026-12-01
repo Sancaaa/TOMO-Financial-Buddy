@@ -40,6 +40,7 @@ class SummaryOut(BaseModel):
     expense_delta_pct: int | None = None
     income_delta_pct: int | None = None
     per_category: list[CategorySlice]
+    income_per_category: list[CategorySlice] = []
 
 
 class PeriodPoint(BaseModel):

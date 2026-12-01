@@ -1605,6 +1605,46 @@ run by the owner.
 
 **Consequence.** One tiny additive migration (`0013_category_color.sql`, nullable `color` column). Existing categories (`color = NULL`) keep their exact previous automatic color mapping.
 
+### D-58 — Web Beranda overhaul: unified header, 4-cell KPI strip, balanced 2×2 grid, no Sisa aman per hari · accepted · 2026-12-02
+
+**What.**
+- **Header & KPI consistency**: Aligns desktop Beranda with Riwayat, Rencana, Analitik, and Pengaturan using `<PageHead title="Beranda" period periodAlign="right" />`. Replaces the old serif `Saldo` card and `Sisa aman per hari` / `Perkiraan total akhir periode` card with a clean 4-cell hairline KPI strip (*Saldo total* · *Pemasukan* · *Pengeluaran* · *Selisih*, DM Sans bold tabular with compact `+12%` deltas) directly below `Catat cepat`.
+- **Balanced 2×2 grid (`.home-grid`, equal heights)**:
+  1. **Budget periode ini**: total `BudgetBar` + top 3 tightest budgeted categories (sorted by `pct` descending), removing *Sisa aman per hari*.
+  2. **Pengeluaran per kategori**: `CategoryDonut` (clickable slices → filtered Riwayat, custom category colors/icons).
+  3. **Dompet & rekening**: top 4 accounts with Soft Studio color dots + live balance, clickable to `/akun/:id`.
+  4. **Target nabung**: top 3 goals sorted by priority (`sortGoalsByPriority`), clickable to `/rencana/target`.
+- **Conditional `Sorotan` & tighter `HomePanel`**: Renders `Sorotan` only when actual insights exist (eliminating empty ghost cards). Trims `Terbaru` in `HomePanel` from 8 → 5 rows so the right panel matches the main column's height, and makes every `Mendatang` row clickable to `/rencana/tagihan` or `/rencana/target` with green `+Rp…` for recurring income.
+- **Mobile `SummaryStrip`**: Shows DM Sans tabular `Saldo total`, `Pemasukan`, `Pengeluaran`, and optional `BudgetBar` without the *Sisa aman per hari* sentence.
+
+**Why.** Beranda was the last screen still using pre-D-53/D-55 conventions (date-as-H1, serif saldo hero, *Sisa aman per hari*, uncolored account rows, unsorted goals, empty insight ghost card, and an overly tall 8-row right panel) *(confirmed by owner, 2026-12-02)*.
+
+**Rejected.**
+- Keeping `Sisa aman per hari` on Beranda after removing it from Telegram (D-52) and Rencana (D-55): contradicted the rest of the app and cluttered the budget card.
+
+**Consequence.** Pure frontend refinement; no backend or schema changes required.
+
+### D-59 — Beranda 3-column portal & 4-card layout: unified Catat Cepat (`BatchAdd`), income category chart, Budget vs Aktual, urgent red bell · accepted · 2026-12-02
+
+**What.**
+- **3-column desktop layout (`Layout.tsx`, `Dashboard.tsx`)**: Left navigation sidebar (220 px) · full-width center workspace (`minmax(0, 1fr)`) · sticky right History sidebar (316 px, `.home-rail`, purely showing the 10 latest transactions with Soft Studio account dots and click-to-edit `TxEditSheet`, rendered directly in `Dashboard.tsx` without `createPortal`). On tablet and mobile (`< 1280 px`), the history rail stacks cleanly as a card below the main grid.
+- **Exactly 4 cards in 2 layers in the center workspace** (below `PageHead` and the 4-cell KPI strip):
+  1. **Layer 1 left — `Catat cepat` (`BatchAdd`)**: Replaces the old single-line `QuickAdd.tsx` with the unified 1-line/multi-line `BatchAdd` engine from `/catat`, plus `Form · Struk · Transfer` shortcuts in the card header.
+  2. **Layer 1 right — `Per kategori` Donut**: Toggleable `Pengeluaran | Pemasukan` (`.mini-seg`). `GET /analytics/summary` adds additive `income_per_category: list[CategorySlice]` accumulated in the existing `_window_stats` pass (zero extra SQL queries, server-computed integer percentages).
+  3. **Layer 2 left — `Target tabungan`**: Horizontal sunken pill rows (icon, name, `%`, rounded progress bar, compact saved/target, chevron) with a `+ Tambah` link to `/rencana/target`.
+  4. **Layer 2 right — `Budget vs Aktual`**: Single-colour semi-circle total budget gauge (`--leaf-500` < 50%, `--honey-500` 50–89%, `--tomato-500` ≥ 90%, displaying only `%` inside the arc + spent/budget below, without status-badge prose) paired with up to 4 top budgeted category lines coloured by each category's own `categoryTone()` token (showing `%` by default and revealing spent/budget amounts on hover/focus; clickable to drill down into `/riwayat`).
+- **Alerts moved to urgent red bell (`NotificationBell.tsx`) & clutter cut**: Removes the yellow top alert banner, `Sorotan`, `Dompet & rekening`, `Mendatang`, and `CategoryChips` from Beranda. `NotificationBell` reads `useBudgetAlerts()` directly, turns red (`.bell-btn.urgent`) whenever active budget alerts or unread budget notifications exist, and pins active alerts at the top of the `Pemberitahuan` sheet linking to `/rencana/budget`. Deletes unused `QuickAdd.tsx`, `HomePanel.tsx`, and `CategoryChips.tsx`.
+
+**Why.** The owner requested a crisp 3-bar layout (left nav, center 2×2 4-card portal, right pure-history rail) using the convenient `BatchAdd` engine from Catat (Cepat), removing redundant `Sorotan`/`Dompet` sections and moving urgent budget leak alerts into a red notification bell *(confirmed by owner, 2026-12-02)*.
+
+**Rejected.**
+- Keeping `createPortal` / `useLayoutPanel` in `Layout.tsx`: rendering `.home-layout-grid` directly inside `Dashboard.tsx` gives the exact full-bleed 3-column layout with zero portal/context machinery.
+- Computing `income_per_category` in the browser from transaction lists: violates `CLAUDE.md` (all money aggregations live in `backend/app/services/`).
+
+**Consequence.** One tiny backwards-compatible additive field `income_per_category` on `GET /analytics/summary` (documented in `docs/api.md`, tested in `test_m19_analytics.py`), zero schema migrations, and net deletion of three obsolete frontend components (`QuickAdd.tsx`, `HomePanel.tsx`, `CategoryChips.tsx`).
+
+
+
 
 
 

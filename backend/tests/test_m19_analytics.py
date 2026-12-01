@@ -314,3 +314,18 @@ def test_analytics_ownership_blocks_foreign_ids(auth_client, db):
     assert auth_client.get("/analytics/cashflow", params={"account_id": foreign_acc.id}).status_code == 422
     assert auth_client.get("/analytics/patterns", params={"account_id": foreign_acc.id}).status_code == 422
     assert auth_client.get("/analytics/year", params={"account_id": foreign_acc.id}).status_code == 422
+
+
+def test_summary_income_per_category(auth_client):
+    """GET /analytics/summary breaks down income by category with exact integer shares."""
+    gaji = _cid(auth_client, "Gaji")
+    kiriman = _cid(auth_client, "Kiriman")
+    _tx(auth_client, 7_500_000, "income", "2026-05-01T05:00:00Z", gaji)
+    _tx(auth_client, 2_500_000, "income", "2026-05-10T05:00:00Z", kiriman)
+
+    s = auth_client.get("/analytics/summary", params={"month": "2026-05"}).json()
+    inc = s["income_per_category"]
+    assert [(c["name"], c["total"], c["share_pct"]) for c in inc] == [
+        ("Gaji", 7_500_000, 75),
+        ("Kiriman", 2_500_000, 25),
+    ]

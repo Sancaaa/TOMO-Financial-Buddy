@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { useToast } from "./Toast";
 import { dateInput, rupiah, todayInput } from "../lib/format";
@@ -34,7 +34,17 @@ interface Row {
  * Each preview row shows only the core fields (judul, nominal, kategori, akun) with no
  * horizontal scroll; a kebab (⋯) expands full fields (tipe, tanggal, catatan, hapus).
  */
-export function BatchAdd({ accountPreset = null }: { accountPreset?: number | null }) {
+export function BatchAdd({
+  accountPreset = null,
+  preset,
+  header,
+  rowsCount = 4,
+}: {
+  accountPreset?: number | null;
+  preset?: { id: number; text: string };
+  header?: ReactNode;
+  rowsCount?: number;
+}) {
   const { data: categories } = useCategories();
   const { data: accounts } = useAccounts();
   const preview = usePreviewBatch();
@@ -42,6 +52,7 @@ export function BatchAdd({ accountPreset = null }: { accountPreset?: number | nu
   const save = useBatchCreate();
   const bulk = useBulk();
   const toast = useToast();
+  const textRef = useRef<HTMLTextAreaElement>(null);
 
   const [text, setText] = useState("");
   const [accountId, setAccountId] = useState<string>(accountPreset ? String(accountPreset) : "");
@@ -52,6 +63,14 @@ export function BatchAdd({ accountPreset = null }: { accountPreset?: number | nu
   useEffect(() => {
     if (accountPreset !== null) setAccountId(String(accountPreset));
   }, [accountPreset]);
+
+  useEffect(() => {
+    if (!preset) return;
+    setText(preset.text);
+    setRows(null);
+    setErr("");
+    textRef.current?.focus();
+  }, [preset]);
 
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
   const tooMany = lines.length > MAX_LINES;
@@ -101,6 +120,7 @@ export function BatchAdd({ accountPreset = null }: { accountPreset?: number | nu
       });
       setText("");
       setRows(null);
+      textRef.current?.focus();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Nominal belum terbaca. Coba tulis seperti makan 15k.");
     }
@@ -189,11 +209,13 @@ export function BatchAdd({ accountPreset = null }: { accountPreset?: number | nu
 
   return (
     <div className="card stack">
+      {header}
       <div className="field">
         <label className="sr-only" htmlFor="fast-text">Catat cepat</label>
         <textarea
           id="fast-text"
-          rows={4}
+          ref={textRef}
+          rows={rowsCount}
           placeholder={EXAMPLE}
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -216,7 +238,11 @@ export function BatchAdd({ accountPreset = null }: { accountPreset?: number | nu
             ))}
           </select>
         </div>
-        {lines.length === 1 && !rows ? (
+        {lines.length === 0 && !rows ? (
+          <button type="button" className="btn btn-primary batch-read" disabled>
+            Catat
+          </button>
+        ) : lines.length === 1 && !rows ? (
           <>
             <button
               type="button"

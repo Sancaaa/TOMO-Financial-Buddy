@@ -264,6 +264,7 @@ export interface Summary {
   expense_delta_pct: number | null;
   income_delta_pct: number | null;
   per_category: CategorySlice[];
+  income_per_category?: CategorySlice[];
 }
 
 export interface TrendPoint {

@@ -301,7 +301,7 @@ di bawah tidak perlu 4,5:1; yang dihitung adalah teks.
 - Maskot (96–120px) + satu kalimat + satu tombol aksi. Lihat bagian 9.
 
 **PeriodNav (periode bersama)**
-- Nama periode dengan tombol ‹ › di kiri dan kanan, di judul halaman. Di Beranda desktop nama periode itu sendiri adalah H1; di halaman lain ia ada di samping judul; di Beranda mobile ia ada di atas strip ringkasan.
+- Nama periode dengan tombol ‹ › di kiri dan kanan, di judul halaman. Di semua halaman berperiode (Beranda, Riwayat, Rencana, Analitik) ia sejajar di kanan bersama bel notifikasi; di Beranda mobile ia ada di bagian atas strip ringkasan.
 - Mengetuk nama membuka pemilih bulan bawaan browser. › mati di periode siklus yang memuat hari ini (tidak ada periode setelahnya). Periode yang sama dengan hari ini tidak ditulis di URL.
 - Teks nama dan tanggalnya datang dari server (siklus budget); web tidak menghitung tanggal.
 

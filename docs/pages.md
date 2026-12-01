@@ -102,33 +102,32 @@ columns, **M** = 6, **L** = 12. Page types (*ringkas* / *kerja*) are defined in 
   silent redirect.
 - **API:** exists.
 
-### 3.2 Beranda — "where do I stand now" (ringkas)
+### 3.2 Beranda — "where do I stand now" (ringkas, updated D-58)
 
 **Desktop**
 
 | Row | Content |
 |---|---|
-| 1 (L) | Period title ‹ › and **Catat Cepat** with editable chips: amount, category, day, account★ |
-| 2 (4 × S) | Saldo total · Pengeluaran (Δ vs usual★) · Pemasukan (Δ★) · Sisa aman per hari |
-| 3 (M + M) | Budget progress (total + top five categories) · Donut per category (top five + Lainnya, names beside slices) |
-| 4 (M + M) | Akun (balances and this period's spending per account★) · Target & dana sisihan★ (up to two rings, "Lihat semua") |
-| 5 (L) | **Insight strip★**: up to three sentence cards (5.6), each with "Lihat" |
-| Right panel | **Terbaru** (grouped by day, time and account on each row — ref) and **Mendatang** (next 7 days: bills, installments, dated goals) |
+| Header | `Beranda` on the left; `PeriodNav` (`‹ Des 2026 ›`) and notification bell on the right (matching every other page) |
+| 1 | **Catat Cepat** with editable chips: amount, category, day, account |
+| 2 | 4-cell hairline KPI strip (`.rstrip.plan-kpi`): *Saldo total* · *Pemasukan* (compact Δ) · *Pengeluaran* (compact Δ) · *Selisih* |
+| 3 (2×2 grid) | **Budget periode ini** (total + top 3 tightest budgeted categories; no *Sisa aman per hari*) · **Pengeluaran per kategori** (`CategoryDonut` with custom colors/icons) |
+| 4 (2×2 grid) | **Dompet & rekening** (top 4 accounts with Soft Studio dots + live balance, clickable to `/akun/:id`) · **Target nabung** (top 3 priority-ordered goals, clickable to `/rencana/target`) |
+| 5 (conditional) | **Sorotan**: up to 3 insight cards (5.6), rendered **only when insights exist** (no empty ghost card) |
+| Right panel | **Terbaru** (5 latest transactions, clickable to edit) and **Mendatang** (up to 5 soonest active recurring items + dated goals, clickable to Rencana) |
 
-**Mobile:** order of 2.2 (P0). The donut and the goals card are not shown; dated goals stay
-in Mendatang.
+**Mobile (`< 768px`):** compact `SummaryStrip` (`PeriodNav`, DM Sans tabular `Saldo total`, `Pemasukan`, `Pengeluaran`, optional `BudgetBar` — no *Sisa aman per hari*) → `Catat Cepat` → `Kategori` chips (custom colors/icons) → conditional `Sorotan` → `Terbaru` & `Mendatang`.
 
-- **Actions:** record; tap a card to open its page (Saldo / Akun → Akun, Sisa aman → Rencana,
-  a slice → Riwayat filtered, a goal → goal page, an insight → its drill-down, a row → edit);
-  undo from the toast.
+- **Actions:** record; click any card/row/slice to open its detail page (Budget → Rencana, slice →
+  filtered Riwayat, account → `/akun/:id`, goal → `/rencana/target`, Mendatang → Tagihan/Target,
+  Terbaru row → edit sheet); undo from the toast.
 - **Flow:** open app → see where you stand in 3 seconds → type "makan 15k" → Enter → toast
   "Tercatat" → numbers update in place.
-- **Empty:** first run shows the welcome card (one mascot, "Atur sekarang"). Negative saldo:
-  neutral sentence + "Catat pemasukan". Fewer than one complete period: the insight strip
-  says when insights start (8.9).
-- **API:** summary, budgets, net worth, goals exist. **New★:** previous-period and usual
-  (average) totals in `GET /analytics/summary`; per-account period totals (section 4);
-  `GET /analytics/insights?limit=3` (5.6).
+- **Empty:** first run shows the welcome card (one mascot, "Atur sekarang"). Negative saldo offers
+  a quick `"Catat pemasukan"` action inside the Saldo KPI cell. Empty cards stay concise without
+  giant ghost illustrations.
+- **API:** `GET /analytics/summary`, `GET /budgets`, `GET /accounts/net-worth`, `GET /goals`,
+  `GET /transactions?limit=5`, `GET /recurring`, `GET /analytics/insights?limit=3`.
 
 ### 3.3 Riwayat — find and tidy up (kerja)
 

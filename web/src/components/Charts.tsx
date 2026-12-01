@@ -342,3 +342,127 @@ export function Bars({
     </div>
   );
 }
+
+export interface BudgetCategoryRow {
+  categoryId: number;
+  name: string;
+  spent: number;
+  budget: number;
+  pct: number;
+  /** CSS var(--cat-*-fg) token from categoryTone() */
+  color: string;
+}
+
+export interface BudgetTotalGauge {
+  spent: number;
+  budget: number;
+  pct: number;
+}
+
+function gaugeColor(pct: number): string {
+  if (pct >= 90) return "var(--tomato-500)";
+  if (pct >= 50) return "var(--honey-500)";
+  return "var(--leaf-500)";
+}
+
+/**
+ * Budget vs Aktual overview on Beranda (D-59):
+ *   - Left: semi-circle gauge for total budget (one colour at a time: <50% leaf, 50–89% honey,
+ *     >=90% tomato) with % inside and RpX / RpY below.
+ *   - Right: top budgeted category lines tinted with each category's own TOMO colour; shows
+ *     percentage by default and reveals spent / budget amounts on hover or focus.
+ */
+export function BudgetOverviewChart({
+  total,
+  categories,
+  onPickCategory,
+  onPickTotal,
+}: {
+  total: BudgetTotalGauge | null;
+  categories: BudgetCategoryRow[];
+  onPickCategory: (name: string) => void;
+  onPickTotal: () => void;
+}) {
+  const r = 70;
+  const halfC = Math.PI * r;
+  const fillLen = total ? (Math.min(Math.max(total.pct, 0), 100) / 100) * halfC : 0;
+
+  return (
+    <div className={"bva-layout" + (!total || categories.length === 0 ? " single" : "")}>
+      {total && (
+        <button
+          type="button"
+          className="bva-gauge-btn"
+          onClick={onPickTotal}
+          title={`Total budget: ${rupiah(total.spent)} / ${rupiah(total.budget)} (${total.pct}%)`}
+        >
+          <svg
+            className="bva-gauge-svg"
+            viewBox="0 0 184 108"
+            role="img"
+            aria-label={`Budget terpakai ${total.pct} persen, ${rupiah(total.spent)} dari ${rupiah(total.budget)}`}
+          >
+            <path
+              d="M 22 92 A 70 70 0 0 1 162 92"
+              fill="none"
+              stroke="var(--surface-sunken)"
+              strokeWidth={14}
+              strokeLinecap="round"
+            />
+            {fillLen > 0 && (
+              <path
+                d="M 22 92 A 70 70 0 0 1 162 92"
+                fill="none"
+                stroke={gaugeColor(total.pct)}
+                strokeWidth={14}
+                strokeLinecap="round"
+                strokeDasharray={`${fillLen} ${halfC}`}
+              />
+            )}
+            <text
+              x={92}
+              y={84}
+              textAnchor="middle"
+              className={"bva-gauge-pct tabular" + (total.pct >= 90 ? " over" : "")}
+            >
+              {total.pct}%
+            </text>
+          </svg>
+          <span className="bva-gauge-nums tabular">
+            <strong>{rupiahShort(total.spent)}</strong>
+            <span className="goal-pill-sep"> / </span>
+            {rupiahShort(total.budget)}
+          </span>
+        </button>
+      )}
+
+      {categories.length > 0 && (
+        <div className="bva-cats">
+          {categories.map((c) => (
+            <button
+              key={c.categoryId}
+              type="button"
+              className="bva-cat"
+              onClick={() => onPickCategory(c.name)}
+              title={`${c.name}: ${rupiah(c.spent)} / ${rupiah(c.budget)} (${c.pct}%)`}
+            >
+              <span className="bva-cat-top">
+                <span className="bva-cat-nm">{c.name}</span>
+                <span className="bva-cat-pct tabular">{c.pct}%</span>
+                <span className="bva-cat-amt tabular">
+                  {rupiahShort(c.spent)} / {rupiahShort(c.budget)}
+                </span>
+              </span>
+              <span className="bva-cat-track" aria-hidden="true">
+                <span
+                  className="bva-cat-fill"
+                  style={{ width: `${Math.min(c.pct, 100)}%`, background: c.color }}
+                />
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

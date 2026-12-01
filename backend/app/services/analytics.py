@@ -136,17 +136,19 @@ def _window_stats(db: Session, user_id: int, start: datetime, end: datetime, acc
     ).all()
     income = expense = fixed = count = 0
     by_cat: dict[int | None, int] = defaultdict(int)
+    by_inc_cat: dict[int | None, int] = defaultdict(int)
     for ttype, amount, cid, source in rows:
         count += 1
         amt = int(amount)
         if ttype == "income":
             income += amt
+            by_inc_cat[cid] += amt
         elif ttype == "expense":
             expense += amt
             by_cat[cid] += amt
             if source == "recurring":
                 fixed += amt
-    return income, expense, count, fixed, dict(by_cat)
+    return income, expense, count, fixed, dict(by_cat), dict(by_inc_cat)
 
 
 def _baseline(db: Session, user_id: int, period: str | None, day: int, start: datetime, end: datetime, acc_ids: list[int], compare: str):
@@ -158,7 +160,7 @@ def _baseline(db: Session, user_id: int, period: str | None, day: int, start: da
         p_end = start - timedelta(microseconds=1)
         if first is None or p_end < first:
             return 0, 0, {}, 0, None
-        b_inc, b_exp, _, _, b_cat = _window_stats(db, user_id, start - timedelta(days=n_days), p_end, acc_ids)
+        b_inc, b_exp, _, _, b_cat, _ = _window_stats(db, user_id, start - timedelta(days=n_days), p_end, acc_ids)
         return b_exp, b_inc, b_cat, 1, None
 
     cutoff = same_day_cutoff(period, day)
@@ -172,7 +174,7 @@ def _baseline(db: Session, user_id: int, period: str | None, day: int, start: da
     target = prev_period(period) if compare == "prev" else add_periods(period, -12)
     if first is None or period_bounds(target, day)[1] < first:
         return 0, 0, {}, 0, cutoff
-    b_inc, b_exp, _, _, b_cat = _window_stats(db, user_id, *capped_bounds(target, day, cutoff), acc_ids)
+    b_inc, b_exp, _, _, b_cat, _ = _window_stats(db, user_id, *capped_bounds(target, day, cutoff), acc_ids)
     return b_exp, b_inc, b_cat, 1, cutoff
 
 
@@ -196,7 +198,7 @@ def summary_report(
 ) -> dict:
     acc_ids = check_owned_accounts(db, user_id, account_ids)
     period, day, start, end = window_bounds(db, user_id, month, date_from, date_to)
-    income, expense, count, fixed, by_cat = _window_stats(db, user_id, start, end, acc_ids)
+    income, expense, count, fixed, by_cat, by_inc_cat = _window_stats(db, user_id, start, end, acc_ids)
     net = income - expense
     b_exp, b_inc, b_cat, b_periods, cutoff = _baseline(db, user_id, period, day, start, end, acc_ids, compare)
     has_base = b_periods > 0
@@ -215,6 +217,18 @@ def summary_report(
             "delta_pct": percent(total - base_val, base_val) if (base_val and base_val > 0) else None,
         })
 
+    inc_slices = [
+        {
+            "category_id": cid,
+            "name": names.get(cid, "Tanpa kategori") if cid is not None else "Tanpa kategori",
+            "total": total,
+            "share_pct": percent(total, income),
+            "baseline": None,
+            "delta_pct": None,
+        }
+        for cid, total in sorted(by_inc_cat.items(), key=lambda kv: (-kv[1], names.get(kv[0] or -1, "")))
+    ]
+
     return {
         "month": period or "", "start": start.date(), "end": end.date(),
         "total_expense": expense, "total_income": income, "net": net,
@@ -229,6 +243,7 @@ def summary_report(
         "expense_delta_pct": percent(expense - b_exp, b_exp) if (has_base and b_exp > 0) else None,
         "income_delta_pct": percent(income - b_inc, b_inc) if (has_base and b_inc > 0) else None,
         "per_category": slices,
+        "income_per_category": inc_slices,
     }
 
 
