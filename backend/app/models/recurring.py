@@ -27,10 +27,11 @@ class RecurringTx(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     next_run: Mapped[date] = mapped_column(Date, index=True)
     last_run: Mapped[date | None] = mapped_column(Date, nullable=True)
-    # weekly | monthly | yearly (0007); weekday only for weekly, month only for yearly
+    # weekly | monthly | yearly | interval (0007, 0012)
     frequency: Mapped[str] = mapped_column(String(10), default="monthly")
     weekday: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 0=Senin..6=Minggu
     month: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1..12
+    interval_days: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1..365 for interval
     # an installment ends: after this many payments, or after this date
     ends_after: Mapped[int | None] = mapped_column(Integer, nullable=True)
     end_date: Mapped[date | None] = mapped_column(Date, nullable=True)

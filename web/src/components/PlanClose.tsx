@@ -1,210 +1,148 @@
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Icon } from "./Icon";
 import { InsightList } from "./InsightList";
+import { Sheet } from "./Sheet";
 import { Tomato } from "./Tomato";
 import { rupiah, rupiahDiff, rupiahPlain, shortDate } from "../lib/format";
-import { incomeSourceNote } from "../lib/plan";
-import { parsePeriod, shiftPeriod, usePeriod } from "../lib/period";
+import { shiftPeriod, usePeriod } from "../lib/period";
 import { usePlanClose } from "../lib/queries";
 import type { PeriodClose } from "../lib/types";
 
 /**
- * Tutup buku (pages.md 6.7): a view of a finished period, nothing is locked or stored. By default
- * the last finished period; ‹ › step to earlier ones (`?tutup=YYYY-MM`). Plan against actual per
- * category, expected against actual income, what the goals asked and got. The highlights of 5.6
- * are not here yet (M19). "Susun periode berikutnya" opens the Budget tab on the period after
- * the one shown: that is never later than today's cycle, so the shared period can carry it.
+ * Tutup buku sheet (pages.md 6.7): read-only review of a finished period opened on demand from
+ * Budget (or via notification link `/rencana/tutup-buku`), instead of occupying a permanent tab.
  */
-export function PlanClose() {
-  const [params, setParams] = useSearchParams();
+export function PlanCloseSheet({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const { currentPeriod } = usePeriod();
-  const chosen = parsePeriod(params.get("tutup"));
-  const last = usePlanClose(); // the default; also tells how far › may go
-  const sel = usePlanClose(chosen ?? undefined); // same query as `last` while nothing is chosen
+  const [chosen, setChosen] = useState<string | undefined>(undefined);
+  const last = usePlanClose();
+  const sel = usePlanClose(chosen);
   const c = sel.data;
-
-  function go(label: string) {
-    setParams(
-      (old) => {
-        const p = new URLSearchParams(old);
-        if (last.data && label === last.data.period) p.delete("tutup");
-        else p.set("tutup", label);
-        return p;
-      },
-      { replace: true },
-    );
-  }
-
-  function arrange(of: PeriodClose) {
-    const next = shiftPeriod(of.period, 1);
-    // today's cycle is the default period of the other pages, so it is left out of the URL
-    navigate(`/rencana/budget${next === currentPeriod ? "" : `?periode=${next}`}`);
-  }
 
   const canNext = c !== undefined && last.data !== undefined && c.period < last.data.period;
 
+  function arrange(of: PeriodClose) {
+    const next = shiftPeriod(of.period, 1);
+    onClose();
+    navigate(`/rencana/budget${next === currentPeriod ? "" : `?periode=${next}`}`);
+  }
+
   return (
-    <>
-      <div className="toolbar">
+    <Sheet title={c ? `Tutup buku ${c.label}` : "Tutup buku"} onClose={onClose}>
+      <div className="between">
         <div className="periodnav">
-          <button type="button" className="icon-btn" onClick={() => c && go(shiftPeriod(c.period, -1))} disabled={!c} aria-label="Periode sebelumnya">
-            <Icon name="chevron-left" size={20} />
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => c && setChosen(shiftPeriod(c.period, -1))}
+            disabled={!c}
+            aria-label="Periode sebelumnya"
+          >
+            <Icon name="chevron-left" size={18} />
           </button>
-          <span className="periodnav-range">{c ? c.label : "Periode"}</span>
-          <button type="button" className="icon-btn" onClick={() => c && go(shiftPeriod(c.period, 1))} disabled={!canNext} aria-label="Periode berikutnya">
-            <Icon name="chevron-right" size={20} />
+          <span className="periodnav-range">{c ? `${shortDate(c.start)} – ${shortDate(c.end)}` : "Periode"}</span>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => c && setChosen(shiftPeriod(c.period, 1))}
+            disabled={!canNext}
+            aria-label="Periode berikutnya"
+          >
+            <Icon name="chevron-right" size={18} />
           </button>
         </div>
-        <span className="grow-space" />
-        {c && <button className="btn btn-primary btn-sm" onClick={() => arrange(c)}>Susun periode berikutnya</button>}
+        {c && (
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => arrange(c)}>
+            Susun periode berikutnya
+          </button>
+        )}
       </div>
 
       {sel.isError ? (
-        <div className="card">
-          <p className="muted">{sel.error instanceof Error ? sel.error.message : "Belum bisa menampilkan periode ini."}</p>
-        </div>
+        <p className="muted">{sel.error instanceof Error ? sel.error.message : "Belum bisa menampilkan periode ini."}</p>
       ) : !c ? (
         <div className="skeleton skeleton-md" aria-busy="true" aria-label="Memuat tutup buku" />
       ) : (
-        <CloseView c={c} />
+        <CloseBody c={c} />
       )}
-    </>
+    </Sheet>
   );
 }
 
-function CloseView({ c }: { c: PeriodClose }) {
-  const nothing = c.rows.length === 0 && c.income.actual === 0 && c.expense.actual === 0 && c.goals.length === 0;
+function CloseBody({ c }: { c: PeriodClose }) {
+  const nothing = c.rows.length === 0 && c.income.actual === 0 && c.expense.actual === 0;
+  if (nothing) {
+    return (
+      <div className="empty-state">
+        <Tomato size={72} />
+        <p>Periode ini tidak punya catatan. Tidak ada yang perlu ditutup.</p>
+      </div>
+    );
+  }
 
   return (
-    <>
-      <div className="card closehero">
-        <Tomato size={72} />
-        <div className="stack-xs">
-          <h2 className="card-title">Tutup buku {c.label}</h2>
-          <p className="muted">
-            {nothing
-              ? "Periode ini tidak punya catatan. Tidak ada yang perlu ditutup."
-              : "Ini rangkuman periode yang sudah selesai. Tidak ada yang dikunci, catatan lama tetap bisa kamu ubah."}
-          </p>
-          <span className="hint">{shortDate(c.start)} – {shortDate(c.end)}</span>
+    <div className="stack">
+      <div className="close-kpis">
+        <div className="stat">
+          <span className="stat-label">Pemasukan masuk</span>
+          <span className="stat-value row income tabular">{rupiah(c.income.actual)}</span>
+          <span className="hint">Rencana {rupiah(c.income.expected)}</span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">Pengeluaran</span>
+          <span className="stat-value row tabular">{rupiah(c.expense.actual)}</span>
+          <span className="hint">Rencana {rupiah(c.expense.plan)}</span>
         </div>
       </div>
 
-      {!nothing && (
-        <>
-          <div className="card-grid">
-            <Figure label="Pemasukan yang diharapkan" value={rupiah(c.income.expected)} caption={incomeSourceNote(c.income.expected_source)} />
-            <Figure label="Pemasukan yang masuk" value={rupiah(c.income.actual)} />
-            <Figure label="Rencana pengeluaran" value={rupiah(c.expense.plan)} />
-            <Figure label="Pengeluaran sebenarnya" value={rupiah(c.expense.actual)} />
-          </div>
-
-          {c.highlights && c.highlights.length > 0 && (
-            <div className="card">
-              <h2 className="card-title">Sorotan periode {c.label}</h2>
-              <InsightList items={c.highlights} compact />
-            </div>
-          )}
-
-          <div className="card">
-            <h2 className="card-title">Rencana dan kenyataan per kategori</h2>
-            <div className="table-box">
-              <table className="dtable">
-                <thead>
-                  <tr>
-                    <th>Kategori</th>
-                    <th className="num">Rencana (Rp)</th>
-                    <th className="num">Sebenarnya (Rp)</th>
-                    <th className="num">Selisih (Rp)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {c.rows.map((r) => (
-                    <tr key={r.category_id} className="static">
-                      <td className="cell-main">{r.name}</td>
-                      <td className="num tabular">{r.plan === null ? "—" : rupiahPlain(r.plan)}</td>
-                      <td className="num tabular">{rupiahPlain(r.actual)}</td>
-                      {/* colour only where it is a real status: spending above the plan */}
-                      <td className={"num tabular" + (r.diff !== null && r.diff < 0 ? " over-text" : "")}>{r.diff === null ? "—" : rupiahDiff(r.diff)}</td>
-                    </tr>
-                  ))}
-                  <tr className="static rowfoot">
-                    <td className="cell-main">Tanpa budget</td>
-                    <td className="num">—</td>
-                    <td className="num tabular">{rupiahPlain(c.unbudgeted_actual)}</td>
-                    <td />
-                  </tr>
-                  <tr className="static rowtotal">
-                    <td className="cell-main">Total</td>
-                    <td className="num tabular">{rupiahPlain(c.expense.plan)}</td>
-                    <td className="num tabular">{rupiahPlain(c.expense.actual)}</td>
-                    <td />
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <p className="hint mt-2">Selisih = rencana dikurangi yang sebenarnya; tanda minus berarti melewati rencana.</p>
-          </div>
-
-          {c.goals.length > 0 && (
-            <div className="card">
-              <h2 className="card-title">Target dan dana sisihan</h2>
-              <div className="table-box">
-                <table className="dtable">
-                  <thead>
-                    <tr>
-                      <th>Nama</th>
-                      <th className="num">Perlu per periode (Rp)</th>
-                      <th className="num">Disetor di periode ini (Rp)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {c.goals.map((g) => (
-                      <tr key={g.goal_id} className="static">
-                        <td className="cell-main">
-                          {g.name}
-                          <span className="hint cell-sub">{g.kind === "sisihan" ? "Dana sisihan" : "Tabungan"}</span>
-                        </td>
-                        <td className="num tabular">{rupiahPlain(g.need)}</td>
-                        <td className="num tabular">{rupiahPlain(g.deposited)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="hint mt-2">"Perlu" dihitung dari keadaan hari ini, karena jumlah tabungan saat itu tidak disimpan.</p>
-            </div>
-          )}
-        </>
+      {c.highlights && c.highlights.length > 0 && (
+        <div className="stack-xs">
+          <span className="field-label">Sorotan {c.label}</span>
+          <InsightList items={c.highlights} compact />
+        </div>
       )}
-    </>
-  );
-}
 
-function Figure({ label, value, caption }: { label: string; value: string; caption?: string }) {
-  return (
-    <div className="card card-s">
-      <div className="stat">
-        <div className="stat-label">{label}</div>
-        <div className="stat-value mid">{value}</div>
-        {caption && <div className="stat-caption">{caption}</div>}
+      <div className="table-box table-box-flow">
+        <table className="dtable hist-table">
+          <thead>
+            <tr>
+              <th>Kategori</th>
+              <th className="num">Rencana</th>
+              <th className="num">Aktual</th>
+              <th className="num">Selisih</th>
+            </tr>
+          </thead>
+          <tbody>
+            {c.rows.map((r) => (
+              <tr key={r.category_id} className="static">
+                <td className="cell-main">{r.name}</td>
+                <td className="num tabular">{r.plan === null ? "—" : rupiahPlain(r.plan)}</td>
+                <td className="num tabular">{rupiahPlain(r.actual)}</td>
+                <td className={"num tabular" + (r.diff !== null && r.diff < 0 ? " over-text" : "")}>
+                  {r.diff === null ? "—" : rupiahDiff(r.diff)}
+                </td>
+              </tr>
+            ))}
+            {c.unbudgeted_actual > 0 && (
+              <tr className="static rowfoot">
+                <td className="cell-main">Tanpa budget</td>
+                <td className="num">—</td>
+                <td className="num tabular">{rupiahPlain(c.unbudgeted_actual)}</td>
+                <td />
+              </tr>
+            )}
+            <tr className="static rowtotal">
+              <td className="cell-main">Total</td>
+              <td className="num tabular">{rupiahPlain(c.expense.plan)}</td>
+              <td className="num tabular">{rupiahPlain(c.expense.actual)}</td>
+              <td />
+            </tr>
+          </tbody>
+        </table>
       </div>
+      <p className="hint">Catatan lama tidak dikunci dan tetap bisa diubah kapan saja.</p>
     </div>
   );
-}
-
-/**
- * The close as three sentences, for Rencana ringan. Each uses the server's numbers as they are;
- * the goal sentence counts goals (a count, not an amount).
- */
-export function closeSentences(c: PeriodClose): string[] {
-  const funded = c.goals.filter((g) => g.deposited > 0).length;
-  return [
-    `Rencana pengeluaran ${rupiah(c.expense.plan)}, yang terpakai ${rupiah(c.expense.actual)}.`,
-    `Pemasukan yang diharapkan ${rupiah(c.income.expected)}, yang masuk ${rupiah(c.income.actual)}.`,
-    c.goals.length === 0
-      ? "Belum ada target atau dana sisihan di periode ini."
-      : `${funded} dari ${c.goals.length} target dan dana sisihan mendapat setoran.`,
-  ];
 }

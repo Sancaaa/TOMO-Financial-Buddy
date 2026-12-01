@@ -280,6 +280,26 @@ def test_workspace_totals_unbudgeted_and_status(auth_client):
     assert _ws(auth_client, _next(p0))["safe_per_day"] is None
 
 
+def test_workspace_income_category_plans_drive_expected_income(auth_client):
+    gaji = _cat(auth_client, "Gaji/Freelance")
+    kiriman = _cat(auth_client, "Kiriman")
+    makan = _cat(auth_client, "Makan")
+    p0 = _back(0)
+    _tx(auth_client, 5_000_000, p0, type="income", category_id=gaji)
+    auth_client.put("/budgets", json={"category_id": gaji, "amount": 5_000_000})
+    auth_client.put("/budgets", json={"category_id": kiriman, "amount": 1_000_000, "period": p0})
+    auth_client.put("/budgets", json={"category_id": makan, "amount": 1_500_000})
+
+    ws = _ws(auth_client, p0)
+    assert ws["expected_income"] == 6_000_000
+    assert ws["expected_income_source"] == "categories"
+    assert ws["income_total"] == {"plan": 6_000_000, "received": 5_000_000}
+    assert ws["unallocated"] == 4_500_000
+    inc_by_id = {r["category_id"]: r for r in ws["income_rows"]}
+    assert inc_by_id[gaji]["received"] == 5_000_000 and inc_by_id[gaji]["plan"] == 5_000_000
+    assert inc_by_id[kiriman]["plan_source"] == "override" and inc_by_id[kiriman]["plan"] == 1_000_000
+
+
 # --- period close --------------------------------------------------------------
 
 def test_close_defaults_to_the_last_finished_period(auth_client):

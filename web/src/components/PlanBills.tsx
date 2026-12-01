@@ -1,8 +1,11 @@
-import { useState } from "react";
-import { ConfirmButton } from "./ConfirmSheet";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ConfirmSheet } from "./ConfirmSheet";
+import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
 import { useToast } from "./Toast";
-import { rupiah, rupiahPlain, shortDate, weekdayDate } from "../lib/format";
+import { accountSlots } from "../lib/accounts";
+import { rupiah, rupiahPlain, shortDate, todayInput, weekdayDate } from "../lib/format";
 import {
   FREQUENCY_LABEL, WEEKDAYS, frequencyLabel, installmentLabel, recurringBody, recurringFormOf, recurringStatus,
   type RecurringForm,
@@ -25,9 +28,9 @@ export function groupByDate(items: UpcomingBill[]): { date: string; items: Upcom
 }
 
 /**
- * Tagihan (pages.md 3.6, 6.3): the next 30 days of bills and incomes by date, then the table of
- * recurring items with their frequency, next date, account and status, and installments with
- * "ke-3 dari 12" and what is still to pay (all from the server). Add, edit, pause, delete.
+ * Tagihan (pages.md 3.6, 6.3): clean 2-column layout on desktop:
+ *   - Left: recurring items & installments table with kebab row actions
+ *   - Right: sticky 30-day upcoming schedule card
  */
 export function PlanBills() {
   const recurring = useRecurring();
@@ -37,14 +40,16 @@ export function PlanBills() {
   const del = useDeleteRecurring();
   const toast = useToast();
   const [edit, setEdit] = useState<Partial<Recurring> | null>(null);
+  const [deleting, setDeleting] = useState<Recurring | null>(null);
 
-  const accountName = new Map((accounts.data ?? []).map((a) => [a.id, a.name]));
+  const accountName = useMemo(() => new Map((accounts.data ?? []).map((a) => [a.id, a.name])), [accounts.data]);
+  const slots = useMemo(() => accountSlots((accounts.data ?? []).map((a) => a.id)), [accounts.data]);
   const items = recurring.data ?? [];
 
   async function toggle(r: Recurring) {
     try {
       await save.mutateAsync({ id: r.id, body: { active: !r.active } });
-      toast({ message: r.active ? "Tagihan dijeda" : "Tagihan jalan lagi" });
+      toast({ message: r.active ? "Tagihan dijeda" : "Tagihan aktif lagi" });
     } catch (e) {
       toast({ message: e instanceof Error ? e.message : "Gagal mengubah" });
     }
@@ -52,114 +57,218 @@ export function PlanBills() {
 
   return (
     <>
-      <div className="toolbar">
-        <button className="btn btn-primary btn-sm" onClick={() => setEdit({})}>Tambah tagihan</button>
-      </div>
-
-      <div className="card">
-        <div className="card-head">
-          <h2 className="card-title">30 hari ke depan</h2>
-        </div>
-        {upcoming.isLoading ? (
-          <div className="skeleton skeleton-md" aria-busy="true" />
-        ) : (upcoming.data ?? []).length === 0 ? (
-          <p className="hint">Belum ada tagihan atau pemasukan berulang dalam 30 hari ke depan.</p>
-        ) : (
-          <ol className="billcal">
-            {groupByDate(upcoming.data ?? []).map((g) => (
-              <li key={g.date} className="billday">
-                <span className="billday-date">{weekdayDate(g.date)}</span>
-                <ul className="billday-items">
-                  {g.items.map((b, i) => (
-                    <li key={b.recurring_id + "-" + i} className="billitem">
-                      <span className="billitem-name">
-                        {b.description || (b.type === "income" ? "Pemasukan" : "Tagihan")}
-                        {b.installment && <span className="hint"> {b.installment}</span>}
-                      </span>
-                      <span className={"tabular " + (b.type === "income" ? "inc" : "")}>
-                        {b.type === "income" ? "+" : ""}{rupiah(b.amount)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
-
-      <div className="card">
-        <div className="card-head">
-          <h2 className="card-title">Transaksi berulang</h2>
-        </div>
-        {items.length === 0 && !recurring.isLoading ? (
-          <p className="hint">Belum ada. Contohnya kos, gaji, atau cicilan.</p>
-        ) : (
-          <div className="table-box">
-            <table className="dtable">
-              <thead>
-                <tr>
-                  <th>Deskripsi</th>
-                  <th className="num">Nominal (Rp)</th>
-                  <th>Frekuensi</th>
-                  <th>Berikutnya</th>
-                  <th>Akun</th>
-                  <th>Status</th>
-                  <th><span className="sr-only">Aksi</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((r) => {
-                  const status = recurringStatus(r);
-                  const inst = installmentLabel(r);
-                  return (
-                    <tr key={r.id} className="static">
-                      <td>
-                        <span className="cell-main">{r.description || "(tanpa nama)"}</span>
-                        {r.type === "income" && <span className="hint"> pemasukan</span>}
-                        {r.is_installment && (
-                          <span className="hint cell-sub">
-                            Cicilan {inst}
-                            {r.remaining_amount !== null && r.payments_left ? `, sisa ${rupiah(r.remaining_amount)}` : ""}
-                          </span>
-                        )}
-                      </td>
-                      <td className={"num tabular " + (r.type === "income" ? "inc" : "")}>
-                        {r.type === "income" ? "+" : ""}{rupiahPlain(r.amount)}
-                      </td>
-                      <td className="nowrap">{frequencyLabel(r)}</td>
-                      <td className="nowrap">{r.active ? shortDate(r.next_run) : "—"}</td>
-                      <td>{r.account_id != null ? accountName.get(r.account_id) ?? "—" : "—"}</td>
-                      <td>
-                        <span className={"pill" + (status === "aktif" ? "" : " pill-quiet")}>{STATUS_TEXT[status]}</span>
-                      </td>
-                      <td className="nowrap cell-actions">
-                        <button className="btn btn-sm" onClick={() => setEdit(r)}>Ubah</button>
-                        {status !== "selesai" && (
-                          <button className="btn btn-sm" onClick={() => toggle(r)} disabled={save.isPending}>
-                            {r.active ? "Jeda" : "Lanjut"}
-                          </button>
-                        )}
-                        <ConfirmButton
-                          title="Hapus transaksi berulang?"
-                          message={`"${r.description || "Tanpa nama"}" tidak akan dicatat otomatis lagi. Transaksi yang sudah tercatat tetap ada.`}
-                          confirmLabel="Hapus"
-                          onConfirm={() => del.mutateAsync(r.id)}
-                        >
-                          Hapus
-                        </ConfirmButton>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+      <div className="bills-split">
+        <section className="card histcard" aria-label="Transaksi berulang">
+          <div className="card-head">
+            <h2 className="card-title">Transaksi berulang &amp; cicilan</h2>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setEdit({})}>
+              <Icon name="plus" size={16} />
+              <span>Tambah tagihan</span>
+            </button>
           </div>
-        )}
+          {items.length === 0 && !recurring.isLoading ? (
+            <p className="hint pad-y">Belum ada tagihan atau pemasukan rutin. Contohnya kos, kuota, gaji, atau cicilan.</p>
+          ) : (
+            <div className="table-box table-box-flow">
+              <table className="dtable hist-table">
+                <thead>
+                  <tr>
+                    <th>Deskripsi</th>
+                    <th className="num">Nominal (Rp)</th>
+                    <th>Jadwal</th>
+                    <th>Berikutnya</th>
+                    <th>Akun</th>
+                    <th>Status</th>
+                    <th className="col-kebab"><span className="sr-only">Aksi</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((r) => {
+                    const status = recurringStatus(r);
+                    const inst = installmentLabel(r);
+                    const slot = r.account_id != null ? slots.get(r.account_id) : undefined;
+                    return (
+                      <tr key={r.id} className="static">
+                        <td>
+                          <span className="cell-main">{r.description || "(tanpa nama)"}</span>
+                          {r.is_installment && (
+                            <span className="hint cell-sub">
+                              Cicilan {inst}
+                              {r.remaining_amount !== null && r.payments_left ? ` · sisa ${rupiah(r.remaining_amount)}` : ""}
+                            </span>
+                          )}
+                        </td>
+                        <td className={"num tabular " + (r.type === "income" ? "inc" : "exp")}>
+                          {r.type === "income" ? "+" : ""}{rupiahPlain(r.amount)}
+                        </td>
+                        <td className="nowrap cell-date">{frequencyLabel(r)}</td>
+                        <td className="nowrap cell-date">{r.active ? shortDate(r.next_run) : "—"}</td>
+                        <td className="nowrap cell-acc">
+                          {r.account_id != null && accountName.has(r.account_id) ? (
+                            <span className="acc-cell">
+                              {slot !== undefined && (
+                                <span className="acc-dot" style={{ background: `var(--chart-${slot})` }} aria-hidden="true" />
+                              )}
+                              <span>{accountName.get(r.account_id)}</span>
+                            </span>
+                          ) : (
+                            <span className="hint">—</span>
+                          )}
+                        </td>
+                        <td>
+                          <span className={"pill" + (status === "aktif" ? "" : " pill-quiet")}>{STATUS_TEXT[status]}</span>
+                        </td>
+                        <td className="col-kebab">
+                          <RowKebab
+                            label={r.description || "tagihan"}
+                            canToggle={status !== "selesai"}
+                            active={r.active}
+                            onEdit={() => setEdit(r)}
+                            onToggle={() => void toggle(r)}
+                            onDelete={() => setDeleting(r)}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <aside className="card bills-upcoming" aria-label="30 hari ke depan">
+          <h2 className="card-title">30 hari ke depan</h2>
+          {upcoming.isLoading ? (
+            <div className="skeleton skeleton-md" aria-busy="true" />
+          ) : (upcoming.data ?? []).length === 0 ? (
+            <p className="hint">Belum ada tagihan atau pemasukan berulang dalam 30 hari ke depan.</p>
+          ) : (
+            <ol className="billcal">
+              {groupByDate(upcoming.data ?? []).map((g) => (
+                <li key={g.date} className="billday">
+                  <span className="billday-date">{weekdayDate(g.date)}</span>
+                  <ul className="billday-items">
+                    {g.items.map((b, i) => (
+                      <li key={b.recurring_id + "-" + i} className="billitem">
+                        <span className="billitem-name">
+                          {b.description || (b.type === "income" ? "Pemasukan" : "Tagihan")}
+                          {b.installment && <span className="hint"> {b.installment}</span>}
+                        </span>
+                        <span className={"tabular " + (b.type === "income" ? "inc" : "")}>
+                          {b.type === "income" ? "+" : ""}{rupiah(b.amount)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ol>
+          )}
+        </aside>
       </div>
 
       {edit && <RecurringSheet item={edit} onClose={() => setEdit(null)} />}
+      {deleting && (
+        <ConfirmSheet
+          title="Hapus transaksi berulang?"
+          message={`"${deleting.description || "Tanpa nama"}" tidak akan dicatat otomatis lagi. Transaksi yang sudah tercatat tetap ada.`}
+          confirmLabel="Hapus"
+          onConfirm={async () => {
+            await del.mutateAsync(deleting.id);
+            toast({ message: "Tagihan dihapus" });
+          }}
+          onClose={() => setDeleting(null)}
+        />
+      )}
     </>
+  );
+}
+
+function RowKebab({
+  label,
+  canToggle,
+  active,
+  onEdit,
+  onToggle,
+  onDelete,
+}: {
+  label: string;
+  canToggle: boolean;
+  active: boolean;
+  onEdit: () => void;
+  onToggle: () => void;
+  onDelete: () => void;
+}) {
+  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!pos) return;
+    const away = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (btnRef.current?.contains(t) || popRef.current?.contains(t)) return;
+      setPos(null);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setPos(null);
+    const close = () => setPos(null);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [pos]);
+
+  function toggleMenu() {
+    if (pos) {
+      setPos(null);
+      return;
+    }
+    const r = btnRef.current?.getBoundingClientRect();
+    if (!r) return;
+    // Flip upward if opening near the bottom of the viewport
+    const estH = canToggle ? 132 : 92;
+    const top = r.bottom + 6 + estH > window.innerHeight ? Math.max(8, r.top - estH - 6) : r.bottom + 6;
+    setPos({ top, right: Math.max(8, window.innerWidth - r.right) });
+  }
+
+  return (
+    <div className="kebab-wrap">
+      <button
+        ref={btnRef}
+        type="button"
+        className={"kebab-btn" + (pos ? " active" : "")}
+        aria-label={`Aksi ${label}`}
+        aria-expanded={pos !== null}
+        onClick={toggleMenu}
+      >
+        <Icon name="dots" size={18} />
+      </button>
+      {pos &&
+        createPortal(
+          <div
+            ref={popRef}
+            className="kebab-pop kebab-fixed"
+            style={{ top: pos.top, right: pos.right }}
+            role="menu"
+          >
+            <button type="button" className="kebab-item" role="menuitem" onClick={() => { setPos(null); onEdit(); }}>Ubah</button>
+            {canToggle && (
+              <button type="button" className="kebab-item" role="menuitem" onClick={() => { setPos(null); onToggle(); }}>
+                {active ? "Jeda" : "Aktifkan lagi"}
+              </button>
+            )}
+            <button type="button" className="kebab-item danger" role="menuitem" onClick={() => { setPos(null); onDelete(); }}>Hapus</button>
+          </div>,
+          document.body,
+        )}
+    </div>
   );
 }
 
@@ -173,7 +282,6 @@ export function RecurringSheet({ item, onClose }: { item: Partial<Recurring>; on
   const set = <K extends keyof RecurringForm>(k: K, v: RecurringForm[K]) => setF((old) => ({ ...old, [k]: v }));
 
   const catOptions = (categories ?? []).filter((c) => c.type === f.type);
-  // an archived account stays on the item it already has, but is not offered to a new one
   const accOptions = (accounts ?? []).filter((a) => !a.archived || a.id === item.account_id);
 
   async function submit() {
@@ -194,9 +302,9 @@ export function RecurringSheet({ item, onClose }: { item: Partial<Recurring>; on
 
   return (
     <Sheet title={item.id ? "Ubah transaksi berulang" : "Transaksi berulang"} onClose={onClose}>
-      <div className="seg">
-        <button className={f.type === "expense" ? "active" : ""} onClick={() => setF({ ...f, type: "expense", categoryId: "" })}>Pengeluaran</button>
-        <button className={f.type === "income" ? "active" : ""} onClick={() => setF({ ...f, type: "income", categoryId: "" })}>Pemasukan</button>
+      <div className="seg seg-sm">
+        <button type="button" className={f.type === "expense" ? "active" : ""} onClick={() => setF({ ...f, type: "expense", categoryId: "" })}>Pengeluaran</button>
+        <button type="button" className={f.type === "income" ? "active" : ""} onClick={() => setF({ ...f, type: "income", categoryId: "" })}>Pemasukan</button>
       </div>
       <div className="row">
         <div className="field">
@@ -211,7 +319,7 @@ export function RecurringSheet({ item, onClose }: { item: Partial<Recurring>; on
 
       <div className="row">
         <div className="field">
-          <label htmlFor="rc-freq">Seberapa sering</label>
+          <label htmlFor="rc-freq">Jadwal</label>
           <select id="rc-freq" value={f.frequency} onChange={(e) => set("frequency", e.target.value as Frequency)}>
             {(Object.keys(FREQUENCY_LABEL) as Frequency[]).map((k) => <option key={k} value={k}>{FREQUENCY_LABEL[k]}</option>)}
           </select>
@@ -232,7 +340,30 @@ export function RecurringSheet({ item, onClose }: { item: Partial<Recurring>; on
             </select>
           </div>
         )}
-        {f.frequency !== "weekly" && (
+        {f.frequency === "interval" && (
+          <>
+            <div className="field">
+              <label htmlFor="rc-interval">Setiap (hari)</label>
+              <input
+                id="rc-interval"
+                inputMode="numeric"
+                placeholder="28"
+                value={f.intervalDays}
+                onChange={(e) => set("intervalDays", e.target.value.replace(/\D/g, ""))}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="rc-start">Mulai / tgl beli</label>
+              <input
+                id="rc-start"
+                type="date"
+                value={f.startDate || todayInput()}
+                onChange={(e) => set("startDate", e.target.value)}
+              />
+            </div>
+          </>
+        )}
+        {f.frequency !== "weekly" && f.frequency !== "interval" && (
           <div className="field">
             <label htmlFor="rc-day">Tanggal (1–28)</label>
             <select id="rc-day" value={f.day} onChange={(e) => set("day", e.target.value)}>
@@ -241,19 +372,22 @@ export function RecurringSheet({ item, onClose }: { item: Partial<Recurring>; on
           </div>
         )}
       </div>
+      {f.frequency === "interval" && (
+        <span className="hint">Misal beli kuota 1 Des tiap 28 hari → otomatis lanjut 29 Des, 26 Jan, dst.</span>
+      )}
 
       <div className="row">
         <div className="field">
           <label htmlFor="rc-cat">Kategori</label>
           <select id="rc-cat" value={f.categoryId} onChange={(e) => set("categoryId", e.target.value)}>
-            <option value="">— tanpa —</option>
+            <option value="">Otomatis (Lainnya)</option>
             {catOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
         <div className="field">
           <label htmlFor="rc-acc">Akun</label>
           <select id="rc-acc" value={f.accountId} onChange={(e) => set("accountId", e.target.value)}>
-            <option value="">— tanpa —</option>
+            <option value="">— pilih akun —</option>
             {accOptions.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </div>
@@ -265,9 +399,9 @@ export function RecurringSheet({ item, onClose }: { item: Partial<Recurring>; on
       </label>
       {f.installment && (
         <div className="stack-xs">
-          <div className="seg">
-            <button className={f.endMode === "count" ? "active" : ""} onClick={() => set("endMode", "count")}>Berapa kali</button>
-            <button className={f.endMode === "date" ? "active" : ""} onClick={() => set("endMode", "date")}>Sampai tanggal</button>
+          <div className="seg seg-sm">
+            <button type="button" className={f.endMode === "count" ? "active" : ""} onClick={() => set("endMode", "count")}>Berapa kali</button>
+            <button type="button" className={f.endMode === "date" ? "active" : ""} onClick={() => set("endMode", "date")}>Sampai tanggal</button>
           </div>
           {f.endMode === "count" ? (
             <div className="field">
@@ -285,8 +419,7 @@ export function RecurringSheet({ item, onClose }: { item: Partial<Recurring>; on
       )}
 
       {err && <div className="err">{err}</div>}
-      <button className="btn btn-primary btn-block" onClick={submit} disabled={save.isPending}>Simpan</button>
-      {f.type === "income" && <p className="hint">Pemasukan berulang, misalnya gaji, membuat perkiraan saldo lebih tepat.</p>}
+      <button type="button" className="btn btn-primary btn-block" onClick={submit} disabled={save.isPending}>Simpan</button>
     </Sheet>
   );
 }

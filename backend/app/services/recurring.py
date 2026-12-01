@@ -41,9 +41,24 @@ def first_run(dom: int, today: date) -> date:
 
 
 def first_run_for(
-    frequency: str, today: date, dom: int, weekday: int | None, month: int | None
+    frequency: str,
+    today: date,
+    dom: int,
+    weekday: int | None,
+    month: int | None,
+    interval_days: int | None = None,
+    start_date: date | None = None,
 ) -> date:
     """First date on or after `today` that fits the schedule."""
+    if frequency == "interval":
+        step = max(1, interval_days or 28)
+        d = start_date or today
+        if d < today:
+            # Advance in exact `step`-day hops from anchor date so 1 Dec + 28d -> 29 Dec.
+            missed = (today - d).days
+            hops = (missed + step - 1) // step
+            d = d + timedelta(days=hops * step)
+        return d
     if frequency == "weekly":
         return today + timedelta(days=((weekday or 0) - today.weekday()) % 7)
     if frequency == "yearly":
@@ -62,6 +77,8 @@ def next_after(item: RecurringTx, d: date) -> date:
     It does not look at the end of an installment: `occurrences` and `run_due_recurring`
     stop the walk, so this stays a pure date step.
     """
+    if item.frequency == "interval":
+        return d + timedelta(days=max(1, item.interval_days or 28))
     if item.frequency == "weekly":
         return d + timedelta(days=7)
     if item.frequency == "yearly":

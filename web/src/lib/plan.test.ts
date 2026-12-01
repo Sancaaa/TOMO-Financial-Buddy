@@ -1,21 +1,33 @@
 import { describe, expect, it } from "vitest";
 import {
   forecastSentence, frequencyLabel, goalEtaLine, goalNeedLine, incomeSourceNote, installmentLabel, planEdit, planUndo,
-  readAmount, recurringBody, recurringFormOf, recurringStatus, tabFromPath, tabPath,
+  readAmount, recurringBody, recurringFormOf, recurringStatus, sortGoalsByPriority, tabFromPath, tabPath,
 } from "./plan";
 
 describe("tabs and URLs", () => {
   it("maps a path to its tab and back", () => {
     expect(tabFromPath("/rencana/budget")).toBe("budget");
-    expect(tabFromPath("/rencana/tutup-buku")).toBe("tutup-buku");
+    expect(tabFromPath("/rencana/tagihan")).toBe("tagihan");
     expect(tabFromPath("/rencana/target/12")).toBe("target");
-    expect(tabPath("perkiraan")).toBe("/rencana/perkiraan");
+    expect(tabPath("tagihan")).toBe("/rencana/tagihan");
   });
   it("has no tab for /rencana or an unknown segment", () => {
     expect(tabFromPath("/rencana")).toBeNull();
     expect(tabFromPath("/rencana/")).toBeNull();
     expect(tabFromPath("/rencana/lain")).toBeNull();
     expect(tabFromPath("/riwayat")).toBeNull();
+  });
+});
+
+describe("sortGoalsByPriority", () => {
+  it("orders high (1) -> medium (2) -> low (3), preserving id order on ties", () => {
+    const out = sortGoalsByPriority([
+      { id: 4, priority: 3 },
+      { id: 2, priority: 1 },
+      { id: 3, priority: 2 },
+      { id: 1, priority: 1 },
+    ]);
+    expect(out.map((g) => g.id)).toEqual([1, 2, 3, 4]);
   });
 });
 
@@ -29,6 +41,9 @@ describe("frequencyLabel", () => {
   });
   it("yearly names day and month", () => {
     expect(frequencyLabel({ frequency: "yearly", weekday: null, month: 8, day_of_month: 17 })).toBe("tiap 17 Agu");
+  });
+  it("interval names the day cadence", () => {
+    expect(frequencyLabel({ frequency: "interval", weekday: null, month: null, day_of_month: null, interval_days: 28 })).toBe("tiap 28 hari");
   });
 });
 
@@ -134,9 +149,11 @@ describe("sentences from the server's numbers", () => {
     expect(forecastSentence({ first_below_zero: null, next_income: null }, 90)).toBe("Saldo cukup sampai 90 hari ke depan");
   });
   it("income source", () => {
+    expect(incomeSourceNote("categories")).toBe("dari rencana pemasukan");
     expect(incomeSourceNote("usual", 3)).toBe("perkiraan dari rata-rata 3 periode");
     expect(incomeSourceNote("period", 3)).toContain("khusus");
     expect(incomeSourceNote("usual")).toBe("perkiraan dari rata-rata periode sebelumnya");
+    expect(incomeSourceNote("none")).toBe("isi di tabel Pemasukan");
   });
   it("goal lines", () => {
     expect(goalNeedLine({ need_per_period: 350000, achieved: false })).toBe("perlu Rp350.000 per periode");
@@ -165,7 +182,13 @@ describe("recurringBody", () => {
   });
   it("yearly: a month and a day", () => {
     const b = ok({ ...base, amount: "300000", frequency: "yearly", month: "8", day: "17" });
-    expect(b).toMatchObject({ month: 8, day_of_month: 17, weekday: null });
+    expect(b).toMatchObject({ month: 8, day_of_month: 17, weekday: null, interval_days: null });
+  });
+  it("interval: sends interval_days and optional start_date", () => {
+    const b = ok({ ...base, amount: "100000", frequency: "interval", intervalDays: "28", startDate: "2026-12-01" });
+    expect(b).toMatchObject({ frequency: "interval", interval_days: 28, start_date: "2026-12-01", weekday: null, month: null });
+    expect(recurringBody({ ...base, amount: "100000", frequency: "interval", intervalDays: "0" }).ok).toBe(false);
+    expect(recurringBody({ ...base, amount: "100000", frequency: "interval", intervalDays: "400" }).ok).toBe(false);
   });
   it("installment by count sends ends_after only", () => {
     const b = ok({ ...base, amount: "250000", installment: true, endMode: "count", endsAfter: "12" });

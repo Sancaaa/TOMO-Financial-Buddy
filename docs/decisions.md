@@ -1549,5 +1549,26 @@ run by the owner.
 
 **Consequence.** One idempotent data migration (`0011_income_lainnya_category.sql`, adding income `"Lainnya"` for existing users) and one additive optional field `dest_account_id` on `PATCH /transactions/{id}`. Existing `POST /transactions/bulk` `category_id: null` API contract stays intact for backwards compatibility.
 
+### D-55 — Web Rencana daily-driver overhaul: 3 focused desktop tabs, read-only mobile check, 6-column Budget · accepted · 2026-12-01
+
+**What.**
+- **Navigation & shell**: Drops `ContextStrip` from Rencana (and from Catat). Desktop reduces from 5 tabs to **3 focused tabs** (`Budget · Tagihan · Target`): `Tutup buku` becomes an on-demand sheet opened from the `Budget` toolbar (with `/rencana/tutup-buku` deep links still opening it directly), and `Perkiraan` moves out of Rencana tabs (to be folded into Analitik).
+- **Budget**:
+  - Cuts *Sisa aman per hari* (matching D-52 Telegram) and shows a uniform 4-cell hairline KPI bar (*Pemasukan rencana* · *Rencana keluar* · *Belum dialokasikan* · *Terpakai*). The separate lump-sum `"Ubah"` button/sheet on *Pemasukan rencana* is removed — it reads directly from the **Pemasukan** plan rows below (falling back to historical average if unset).
+  - Splits the workspace cleanly with **Pemasukan** first, then **Pengeluaran**, both sharing an identical fixed 6-column `<colgroup>` so *Kategori*, *Rencana*, actuals (*Masuk* / *Terpakai*), and *Status* align vertically across both sections. Setting per-category income plans automatically drives `expected_income` (`source: "categories"`) and `unallocated` (also used in `period_close`). Toolbar labels clarify `Susun: Periode ini / Berikutnya` vs `Simpan: Tiap bulan / Bulan ini saja`.
+  - *Siklus budget* compacts into a single-line footer inside the Budget card instead of a standalone card.
+- **Tagihan**: Desktop 2-column split with portal-rendered kebab `⋯` (avoiding table `overflow-x` clipping). Adds `"interval"` (`interval_days` 1..365 + optional `start_date`, migration `0012_recurring_interval_days.sql`) so irregular cadences like 28-day mobile data plans step accurately (e.g., 1 Des → 29 Des → 26 Jan). `POST /recurring` and `PATCH /recurring/{id}` default omitted/`null` `category_id` to `"Lainnya"`.
+- **Target**: Ordered by priority (`Tinggi` → `Sedang` → `Rendah`), stroke icons instead of emojis, uniform 2-cell *Sisa / Target–Estimasi* box per card, one primary `"Tambah tabungan"` CTA, and portal-rendered kebab `⋯`.
+- **Mobile (`< 1280px`, `PlanLight`)**: Strictly **read-only** quick check (budget progress, 14-day upcoming bills, priority-sorted goal progress + *"Atur budget, tagihan, dan target lengkapnya di layar lebar."*), removing mobile edit forms and add buttons.
+
+**Why.** Planning is a desktop job while mobile is for quick checks (D-44, confirmed by owner 2026-12-01). The previous 5-tab Rencana had redundant strips, a 9-column horizontal-scrolling Budget table, an abstract *Sisa aman per hari* metric, emoji clutter, no income category planning, and no way to schedule 28-day recurring expenses.
+
+**Rejected.**
+- Keeping mobile edit sheets for budget limits, bills, and goals: added form complexity on phone screens for a workflow the owner explicitly does on desktop *(confirmed)*.
+- Dropping Rollover: needed for irregular-cadence expenses like 28-day mobile data plans *(confirmed)*.
+
+**Consequence.** One tiny additive migration (`0012_recurring_interval_days.sql`, nullable `interval_days` column). `GET /budgets/workspace` adds backwards-compatible `income_rows` and `income_total`. Existing `/rencana/tutup-buku` notification links keep working by opening the Tutup buku sheet automatically.
+
+
 
 

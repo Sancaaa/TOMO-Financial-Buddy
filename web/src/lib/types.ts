@@ -454,7 +454,7 @@ export interface BudgetOverview {
   categories: CategoryBudget[];
 }
 
-export type Frequency = "weekly" | "monthly" | "yearly";
+export type Frequency = "weekly" | "monthly" | "yearly" | "interval";
 
 export interface Recurring {
   id: number;
@@ -466,6 +466,7 @@ export interface Recurring {
   frequency: Frequency;
   weekday: number | null; // 0 = Senin .. 6 = Minggu, weekly only
   month: number | null; // 1..12, yearly only
+  interval_days: number | null; // 1..365, interval only (e.g. 28)
   day_of_month: number | null; // 1..28, monthly and yearly
   ends_after: number | null;
   end_date: string | null;
@@ -517,7 +518,7 @@ export interface Cycle {
 // server's numbers; nothing below is added or divided in the browser. ---
 
 export type PlanStatus = "ok" | "warn" | "over" | "none";
-export type IncomeSource = "period" | "default" | "usual" | "none";
+export type IncomeSource = "categories" | "period" | "default" | "usual" | "none";
 
 export interface PlanGoal {
   goal_id: number;
@@ -544,6 +545,17 @@ export interface WorkspaceRow {
   status: PlanStatus;
 }
 
+export interface IncomeWorkspaceRow {
+  category_id: number;
+  name: string;
+  icon: string | null;
+  received: number;
+  plan: number;
+  plan_source: "override" | "default" | "none";
+  base: number | null;
+  default: number | null;
+}
+
 export interface Workspace {
   period: string;
   label: string;
@@ -559,6 +571,8 @@ export interface Workspace {
   safe_per_day: number | null;
   usual_periods: number; // 0..3
   rows: WorkspaceRow[];
+  income_rows: IncomeWorkspaceRow[];
+  income_total: { plan: number; received: number };
   unbudgeted: { spent: number };
   total: { usual: number; previous: number; spent: number; plan: number; left: number };
 }

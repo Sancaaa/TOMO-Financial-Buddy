@@ -22,6 +22,7 @@ from app.services.recurring import (
     numbered_occurrences,
     payments_total,
 )
+from app.services.transactions import default_category
 
 router = APIRouter(
     prefix="/recurring", tags=["recurring"], dependencies=[Depends(get_current_user)]
@@ -48,11 +49,13 @@ def _to_out(r: RecurringTx) -> RecurringOut:
 
 
 def _tidy(data: dict, frequency: str) -> None:
-    """Keep only the fields the frequency uses, so a stale weekday never lingers."""
+    """Keep only the fields the frequency uses, so stale schedule values never linger."""
     if frequency != "weekly":
         data["weekday"] = None
     if frequency != "yearly":
         data["month"] = None
+    if frequency != "interval":
+        data["interval_days"] = None
 
 
 def _422(message: str) -> HTTPException:
@@ -110,8 +113,13 @@ def create_recurring(
     user: User = Depends(get_current_user),
 ) -> RecurringOut:
     data = payload.model_dump()
+    start_date = data.pop("start_date", None)
     _assert_owned(db, Account, data.get("account_id"), user.id, "Akun")
     _assert_owned(db, Category, data.get("category_id"), user.id, "Kategori")
+    if data.get("category_id") is None:
+        fallback = default_category(db, user.id, data["type"])
+        if fallback is not None:
+            data["category_id"] = fallback.id
     _tidy(data, payload.frequency)
     first = first_run_for(
         payload.frequency,
@@ -119,6 +127,8 @@ def create_recurring(
         payload.day_of_month,
         data["weekday"],
         data["month"],
+        data["interval_days"],
+        start_date,
     )
     if payload.end_date is not None and payload.end_date < first:
         raise _422("Tanggal berakhir harus setelah pembayaran pertama")
@@ -140,16 +150,21 @@ def update_recurring(
     if r is None or r.user_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Recurring tidak ditemukan")
     data = payload.model_dump(exclude_unset=True)
+    start_date = data.pop("start_date", None)
     for key in ("frequency", "day_of_month", "amount", "type", "active"):
         if key in data and data[key] is None:  # these columns are NOT NULL
             raise _422("Isian tidak boleh dikosongkan")
     _assert_owned(db, Account, data.get("account_id"), user.id, "Akun")
     _assert_owned(db, Category, data.get("category_id"), user.id, "Kategori")
+    if "category_id" in data and data["category_id"] is None:
+        fallback = default_category(db, user.id, data.get("type", r.type))
+        if fallback is not None:
+            data["category_id"] = fallback.id
 
     # validate the merged result: a PATCH may send only one of the tied fields
     merged = {
         k: data.get(k, getattr(r, k))
-        for k in ("frequency", "weekday", "month", "ends_after", "end_date")
+        for k in ("frequency", "weekday", "month", "interval_days", "ends_after", "end_date")
     }
     try:
         check_schedule(**merged)
@@ -159,17 +174,23 @@ def update_recurring(
         merged["ends_after"] <= r.runs_done
     ):
         raise _422(f"Jumlah pembayaran harus lebih dari yang sudah dibayar ({r.runs_done})")
-    old = (r.frequency, r.weekday, r.month, r.day_of_month)
+    old = (r.frequency, r.weekday, r.month, r.day_of_month, r.interval_days)
     _tidy(data, merged["frequency"])
     for field, value in data.items():
         setattr(r, field, value)
 
-    if (r.frequency, r.weekday, r.month, r.day_of_month) != old:
-        if r.frequency == "monthly" and old[0] == "monthly" and r.last_run is not None:
+    if (r.frequency, r.weekday, r.month, r.day_of_month, r.interval_days) != old or start_date is not None:
+        if r.frequency == "monthly" and old[0] == "monthly" and r.last_run is not None and start_date is None:
             r.next_run = next_after(r, r.last_run)  # as before: from the last payment
         else:
             r.next_run = first_run_for(
-                r.frequency, now_local().date(), r.day_of_month, r.weekday, r.month
+                r.frequency,
+                now_local().date(),
+                r.day_of_month,
+                r.weekday,
+                r.month,
+                r.interval_days,
+                start_date,
             )
     db.commit()
     db.refresh(r)

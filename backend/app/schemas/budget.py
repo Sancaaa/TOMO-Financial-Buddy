@@ -118,6 +118,22 @@ class PlanGoalOut(BaseModel):
     deposited: int  # net deposits recorded in the period
 
 
+class IncomeWorkspaceRowOut(BaseModel):
+    category_id: int
+    name: str
+    icon: str | None
+    received: int
+    plan: int
+    plan_source: Literal["override", "default", "none"]
+    base: int | None
+    default: int | None
+
+
+class IncomeWorkspaceTotalOut(BaseModel):
+    plan: int
+    received: int
+
+
 class WorkspaceOut(BaseModel):
     period: str
     label: str
@@ -125,7 +141,7 @@ class WorkspaceOut(BaseModel):
     end: date
     next_period: str
     expected_income: int
-    expected_income_source: Literal["period", "default", "usual", "none"]
+    expected_income_source: Literal["categories", "period", "default", "usual", "none"]
     total_plan: int
     goals_need: int
     goals: list[PlanGoalOut]
@@ -133,6 +149,8 @@ class WorkspaceOut(BaseModel):
     safe_per_day: int | None
     usual_periods: int
     rows: list[WorkspaceRowOut]
+    income_rows: list[IncomeWorkspaceRowOut] = []
+    income_total: IncomeWorkspaceTotalOut = IncomeWorkspaceTotalOut(plan=0, received=0)
     unbudgeted: UnbudgetedOut
     total: WorkspaceTotalOut
 

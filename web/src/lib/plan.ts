@@ -7,14 +7,12 @@ import type { Forecast, Frequency, IncomeSource, PlanStatus, Recurring, SavingGo
 
 // --- tabs and their URLs (pages.md 3.6) ---
 
-export type RencanaTab = "budget" | "tagihan" | "target" | "perkiraan" | "tutup-buku";
+export type RencanaTab = "budget" | "tagihan" | "target";
 
 export const RENCANA_TABS: { key: RencanaTab; label: string }[] = [
   { key: "budget", label: "Budget" },
   { key: "tagihan", label: "Tagihan" },
-  { key: "target", label: "Target & dana sisihan" },
-  { key: "perkiraan", label: "Perkiraan" },
-  { key: "tutup-buku", label: "Tutup buku" },
+  { key: "target", label: "Target" },
 ];
 
 export function tabPath(tab: RencanaTab): string {
@@ -36,10 +34,14 @@ export const FREQUENCY_LABEL: Record<Frequency, string> = {
   weekly: "Mingguan",
   monthly: "Bulanan",
   yearly: "Tahunan",
+  interval: "Tiap N hari",
 };
 
-/** "tiap Senin", "tiap tgl 5", "tiap 17 Agu". */
-export function frequencyLabel(r: Pick<Recurring, "frequency" | "weekday" | "month" | "day_of_month">): string {
+/** "tiap Senin", "tiap tgl 5", "tiap 17 Agu", "tiap 28 hari". */
+export function frequencyLabel(
+  r: Pick<Recurring, "frequency" | "weekday" | "month" | "day_of_month"> & { interval_days?: number | null },
+): string {
+  if (r.frequency === "interval") return `tiap ${r.interval_days ?? 28} hari`;
   if (r.frequency === "weekly") return `tiap ${WEEKDAYS[r.weekday ?? 0] ?? "minggu"}`;
   if (r.frequency === "yearly") {
     const mm = String(r.month ?? 1).padStart(2, "0");
@@ -153,12 +155,13 @@ export const STATUS_LABEL: Record<PlanStatus, string> = {
 
 /** The small note under the expected income (pages.md 6.2). */
 export function incomeSourceNote(source: IncomeSource, usualPeriods?: number): string {
+  if (source === "categories") return "dari rencana pemasukan";
   if (source === "usual") {
     return usualPeriods === undefined ? "perkiraan dari rata-rata periode sebelumnya" : `perkiraan dari rata-rata ${usualPeriods} periode`;
   }
-  if (source === "period") return "kamu atur khusus untuk periode ini";
-  if (source === "default") return "berlaku untuk semua periode";
-  return "belum diisi dan belum ada periode lengkap untuk dirata-ratakan";
+  if (source === "period") return "khusus periode ini";
+  if (source === "default") return "berlaku tiap periode";
+  return "isi di tabel Pemasukan";
 }
 
 /** One sentence about the forecast, from the server's dates (pages.md 6.5). */
@@ -174,8 +177,16 @@ export const PRIORITY_LABEL: Record<1 | 2 | 3, string> = { 1: "Prioritas tinggi"
 
 export const KIND_LABEL = { tabungan: "Tabungan", sisihan: "Dana sisihan" } as const;
 
-// a small set to pick from; the column takes any short emoji
-export const GOAL_ICONS = ["🎯", "💻", "✈️", "🏠", "🏍️", "🎓", "🕌", "💍", "🛡️", "🎁", "📱", "🚗"];
+// Stroke icon names from Icon.tsx (no emojis, matching the rest of TOMO's UI).
+export const GOAL_ICONS = [
+  "target", "wallet", "home", "car", "school", "briefcase",
+  "award", "trophy", "star", "spark", "heartbeat", "coffee",
+] as const;
+
+/** Sort goals by priority (1 Tinggi -> 2 Sedang -> 3 Rendah), stable by id. */
+export function sortGoalsByPriority<T extends Pick<SavingGoal, "priority" | "id">>(list: T[]): T[] {
+  return [...list].sort((a, b) => a.priority - b.priority || a.id - b.id);
+}
 
 /** "perlu Rp350.000 per periode", or null when the goal has no date or is done. */
 export function goalNeedLine(g: Pick<SavingGoal, "need_per_period" | "achieved">): string | null {
@@ -201,6 +212,8 @@ export interface RecurringForm {
   weekday: string; // "0".."6"
   month: string; // "1".."12"
   day: string; // "1".."28"
+  intervalDays: string; // "1".."365"
+  startDate: string; // YYYY-MM-DD for interval anchor
   installment: boolean;
   endMode: "count" | "date";
   endsAfter: string;
@@ -211,9 +224,8 @@ export type RecurringBodyResult = { ok: true; body: Record<string, unknown> } | 
 
 /**
  * The request body for POST or PATCH /recurring. Fields that do not apply to the chosen frequency
- * are sent as null (weekday, month) or left out (day_of_month: the server takes no null there),
- * and an item that is not an installment clears both ends, so switching the form back and forth
- * always saves what is on screen.
+ * are sent as null (weekday, month, interval_days) or left out (day_of_month), and an item that
+ * is not an installment clears both ends, so switching the form always saves what is on screen.
  */
 export function recurringBody(f: RecurringForm): RecurringBodyResult {
   const amount = readAmount(f.amount);
@@ -229,10 +241,18 @@ export function recurringBody(f: RecurringForm): RecurringBodyResult {
     frequency: f.frequency,
     weekday: f.frequency === "weekly" ? Number(f.weekday) : null,
     month: f.frequency === "yearly" ? Number(f.month) : null,
+    interval_days: null,
     ends_after: null,
     end_date: null,
   };
-  if (f.frequency !== "weekly") body.day_of_month = Math.min(28, Math.max(1, Number(f.day) || 1));
+  if (f.frequency === "interval") {
+    const n = Number(f.intervalDays.replace(/\D/g, ""));
+    if (!(n >= 1 && n <= 365)) return { ok: false, message: "Isi jarak hari antara 1 dan 365 (mis. 28)." };
+    body.interval_days = n;
+    if (f.startDate) body.start_date = f.startDate;
+  } else if (f.frequency !== "weekly") {
+    body.day_of_month = Math.min(28, Math.max(1, Number(f.day) || 1));
+  }
 
   if (f.installment) {
     if (f.endMode === "count") {
@@ -259,6 +279,8 @@ export function recurringFormOf(r?: Recurring): RecurringForm {
     weekday: String(r?.weekday ?? 0),
     month: String(r?.month ?? 1),
     day: String(r?.day_of_month ?? 1),
+    intervalDays: String(r?.interval_days ?? 28),
+    startDate: r?.next_run ?? "",
     installment: r?.is_installment ?? false,
     endMode: r?.end_date ? "date" : "count",
     endsAfter: r?.ends_after != null ? String(r.ends_after) : "",

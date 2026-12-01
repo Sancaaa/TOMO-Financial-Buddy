@@ -126,6 +126,40 @@ def test_recurring_api_installment_numbers_and_validation(auth_client):
     nxt = date.fromisoformat(weekly.json()["next_run"])
     assert nxt.weekday() == 2 and 0 <= (nxt - now_local().date()).days < 7
 
+    # Omitted category_id defaults to "Lainnya" of the matching type
+    lainnya_exp = next(x["id"] for x in c.get("/categories", params={"type": "expense"}).json() if x["name"] == "Lainnya")
+    assert body["category_id"] == lainnya_exp
+    inc = c.post("/recurring", json={"amount": 1_000_000, "type": "income", "day_of_month": 1}).json()
+    lainnya_inc = next(x["id"] for x in c.get("/categories", params={"type": "income"}).json() if x["name"] == "Lainnya")
+    assert inc["category_id"] == lainnya_inc
+
+    # Custom day-interval (e.g. 28-day data plan): 1 Dec -> 29 Dec -> 26 Jan
+    assert c.post("/recurring", json={"amount": 100_000, "frequency": "interval"}).status_code == 422
+    kuota = c.post(
+        "/recurring",
+        json={
+            "amount": 100_000,
+            "description": "Kuota 28 hari",
+            "frequency": "interval",
+            "interval_days": 28,
+            "start_date": "2026-12-01",
+        },
+    )
+    assert kuota.status_code == 201, kuota.text
+    kdata = kuota.json()
+    assert kdata["frequency"] == "interval" and kdata["interval_days"] == 28
+    assert date.fromisoformat(kdata["next_run"]) >= now_local().date()
+
+
+def test_interval_schedule_steps_exact_days(db):
+    from app.services.recurring import first_run_for, occurrences
+
+    # Anchor 1 Dec with 28-day cadence: on 2 Dec next run is 29 Dec
+    assert first_run_for("interval", date(2026, 12, 2), 1, None, None, 28, date(2026, 12, 1)) == date(2026, 12, 29)
+    item = _item(db, frequency="interval", interval_days=28, next_run=date(2026, 12, 1))
+    dates = occurrences(item, date(2026, 12, 1), date(2027, 2, 1))
+    assert dates == [date(2026, 12, 1), date(2026, 12, 29), date(2027, 1, 26)]
+
 
 def test_payments_left_counts_down_and_end_date_total(db):
     r = _item(db, amount=300_000, ends_after=5, runs_done=2, next_run=date(2026, 3, 1))

@@ -2,8 +2,6 @@ import { Navigate, NavLink, useLocation, useSearchParams } from "react-router-do
 import { PageHead } from "../components/PageHead";
 import { PlanBills } from "../components/PlanBills";
 import { PlanBudget } from "../components/PlanBudget";
-import { PlanClose } from "../components/PlanClose";
-import { PlanForecast } from "../components/PlanForecast";
 import { PlanGoals } from "../components/PlanGoals";
 import { PlanLight } from "../components/PlanLight";
 import { parsePeriod } from "../lib/period";
@@ -11,53 +9,51 @@ import { RENCANA_TABS, tabFromPath, tabPath, type RencanaTab } from "../lib/plan
 import { useMediaQuery } from "../lib/useMediaQuery";
 
 /**
- * Rencana (pages.md 3.6). From 1280 px it is five tabs, each its own URL, so Back, a link and a
- * reload all land on the same tab. Below that it is "Rencana ringan": one scrolling page, and
- * every /rencana/... address shows it, so a link made on a computer never opens a broken page.
+ * Rencana (pages.md 3.6):
+ *   - Desktop (>= 1280px): 3 focused tabs (Budget · Tagihan · Target), no ContextStrip;
+ *     Tutup buku opens as a sheet from Budget (and `/rencana/tutup-buku` opens it directly).
+ *   - Mobile / tablet (< 1280px): calm, read-only overview (PlanLight) for quick checks.
  */
 export function Plan() {
   const wide = useMediaQuery("(min-width: 1280px)");
   const { pathname, search } = useLocation();
-  const tab = tabFromPath(pathname);
+  const wantsClose = pathname.startsWith("/rencana/tutup-buku");
+  const tab = wantsClose ? "budget" : tabFromPath(pathname);
 
   if (!wide) {
     return (
       <>
-        <PageHead title="Rencana" period strip />
+        <PageHead title="Rencana" period periodAlign="right" />
         <PlanLight />
       </>
     );
   }
-  // "/rencana" and an unknown tab go to Budget, keeping ?periode=
+  // "/rencana", "/rencana/perkiraan", or unknown segment redirects to Budget keeping ?periode=
   if (!tab) return <Navigate to={{ pathname: tabPath("budget"), search }} replace />;
-  return <PlanTabs tab={tab} />;
+  return <PlanTabs tab={tab} initialCloseOpen={wantsClose} />;
 }
 
-function PlanTabs({ tab }: { tab: RencanaTab }) {
+function PlanTabs({ tab, initialCloseOpen }: { tab: RencanaTab; initialCloseOpen: boolean }) {
   const [params] = useSearchParams();
-  // the shared period travels with the tabs; the tab-only choices (?berikutnya, ?tutup) do not
   const periode = parsePeriod(params.get("periode"));
 
   return (
     <>
-      {/* the shared period steers the budget; the other tabs are about dates of their own */}
-      <PageHead title="Rencana" period={tab === "budget"} strip />
+      <PageHead title="Rencana" period={tab === "budget"} periodAlign="right" />
       <nav className="tabs" aria-label="Bagian Rencana">
         {RENCANA_TABS.map((t) => (
           <NavLink
             key={t.key}
             to={{ pathname: tabPath(t.key), search: periode ? `?periode=${periode}` : "" }}
-            className={({ isActive }) => "tab" + (isActive ? " active" : "")}
+            className={({ isActive }) => "tab" + (isActive || (t.key === "budget" && initialCloseOpen) ? " active" : "")}
           >
             {t.label}
           </NavLink>
         ))}
       </nav>
-      {tab === "budget" && <PlanBudget />}
+      {tab === "budget" && <PlanBudget initialCloseOpen={initialCloseOpen} />}
       {tab === "tagihan" && <PlanBills />}
       {tab === "target" && <PlanGoals />}
-      {tab === "perkiraan" && <PlanForecast />}
-      {tab === "tutup-buku" && <PlanClose />}
     </>
   );
 }

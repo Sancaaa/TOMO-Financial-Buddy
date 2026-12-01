@@ -53,7 +53,7 @@ Rules:
 | **P1** | **Riwayat** | Pill | Result strip → search + type switch + sort picker → list grouped by day (with category & account), swipe to correct; other filters in a sheet; numbered pagination (25/page). No table, no multi-select |
 | **P1** | **Akun** | Pill | Saldo per account + share-of-spending bars; account detail short (saldo, top categories, rows); the pattern charts folded |
 | **P2** | **Insight** (Analitik, light) | Pill | Sentence cards (vs usual, rising category, unusual transaction) → donut of this period → 6-period mini trend → calendar |
-| **P2** | **Rencana ringan** | Budget card on Beranda, top bar | Sisa aman → progress per category (tap to change one limit) → bills in the next 7 days → goal rings + "Tambah tabungan" → one forecast sentence ("Saldo cukup sampai gajian") |
+| **P2** | **Rencana ringan** | Budget card on Beranda, top bar | Read-only check view (D-55): budget progress (total + budgeted categories) → upcoming bills (14 days) → priority-ordered goal progress → "Atur budget, tagihan, dan target lengkapnya di layar lebar." |
 | **P3** | Pemberitahuan | Bell in the top bar | Sheet with the list |
 | **P3** | Pengaturan, Kelola user | Gear in the top bar | Same as desktop, one column |
 
@@ -74,7 +74,7 @@ lebar" line.
 
 ### 2.5 Global elements
 
-- **Context strip** under the page title: "Saldo total" (red when negative), "Pemasukan" (green), "Pengeluaran", a thin budget bar, and one friendly sentence (with soft warning banner when saldo < 0). Full on Beranda, compact on Rencana / Analitik, hidden on Catat, Riwayat (D-54), Akun (D-53), Pengaturan and Kelola user.
+- **Context strip** under the page title: "Saldo total" (red when negative), "Pemasukan" (green), "Pengeluaran", a thin budget bar, and one friendly sentence (with soft warning banner when saldo < 0). Full on Beranda, compact on Analitik, hidden on Catat, Riwayat (D-54), Akun (D-53), Rencana (D-55), Pengaturan and Kelola user.
 - **One shared period** (the budget cycle, D-32) in the URL (`?periode=2026-11`), kept when
   moving between Beranda, Riwayat, Rencana and Analitik. `/akun` is always live; period
   browsing for an account lives inside `/akun/:id` (period picker docked right beside the bell).
@@ -245,31 +245,31 @@ Always live (no `ContextStrip` and no period picker on `/akun`; updated in D-53)
   `PATCH /accounts/{id}`, `POST /accounts/{id}/adjust`, `PUT /accounts/default`,
   `DELETE /accounts/{id}` (see [api.md](api.md)).
 
-### 3.6 Rencana — plan (kerja on desktop)
+### 3.6 Rencana — plan (kerja on desktop, updated D-55)
 
-**Desktop: five tabs**, each with its own URL (`/rencana/budget`, `/rencana/tagihan`,
-`/rencana/target`, `/rencana/perkiraan`, `/rencana/tutup-buku`). Definitions in section 6.
+No `ContextStrip`. Period picker docks right beside the bell on `Budget`.
+
+**Desktop: three tabs**, each with its own URL (`/rencana/budget`, `/rencana/tagihan`,
+`/rencana/target`). `Tutup buku` opens on demand as a sheet from `Budget` (and `/rencana/tutup-buku`
+opens it directly). `Perkiraan` moves out of Rencana tabs to Analitik.
 
 | Tab | Content |
 |---|---|
-| **Budget★** (workspace, 6.1) | Header (4 × S): "Pemasukan yang diharapkan" (editable) · "Total rencana" · "Belum dialokasikan" · "Sisa aman per hari". Table: category · usual (average of 3 periods) · previous period · spent so far · **plan (edited in the cell)** · left · status · "Sisa ikut ke periode berikutnya" (rollover switch). Rows at the bottom: "Tanpa budget" (spending in categories without a limit), "Dana sisihan & target" (6.4), total. Buttons: "Isi dari rata-rata" (one row or all), "Salin dari periode lalu". A switch for the whole table: "Berlaku: seterusnya / hanya periode ini". Period picker: this period or the next. Under the table: **Siklus budget** (start day 1–28) with a one-line explanation |
-| **Tagihan** | 30-day bill calendar★; table of recurring items: description · amount · **frequency**★ (weekly / monthly / yearly) · next date · account · active / paused; **installments**★ with "ke-3 dari 12" and the amount still to pay. Add, edit, pause, delete |
-| **Target & dana sisihan** | Grid of goal cards: icon★, ring, saved of target, **left**★, **needed per period**★, **estimated date**★, priority★. Two kinds (6.4): *Tabungan* and *Dana sisihan* (Lebaran, school fees, insurance, motor tax). Goal page: amount, saved, ring, deposit history★, "Tambah tabungan", "Tarik" |
-| **Perkiraan★** (6.5) | 90-day saldo chart: solid line for the past 30 days, dashed for the forecast, markers for income and bills, a zero line. Sentences: "Saldo diperkirakan di bawah nol pada 25 Des" or "Saldo cukup sampai gajian 1 Jan". **Dana darurat** card: "Saldomu cukup untuk 2,3 bulan pengeluaran" (6.6) |
-| **Tutup buku★** (6.7) | For the last finished period: plan vs actual per category, expected vs actual income, goal deposits vs need, three highlights (5.6). Button "Susun periode berikutnya" opens the Budget tab on the next period. A moment for the mascot when it is done |
+| **Budget** (workspace, 6.1) | 4-cell hairline KPI bar: *Pemasukan rencana* (driven directly from the **Pemasukan** table below, no separate edit button) · *Rencana keluar* · *Belum dialokasikan* · *Terpakai* (*Sisa aman per hari* removed). Unified workspace card: clearly labelled toolbar (*Susun: Periode ini / Berikutnya*, *Simpan: Tiap bulan / Bulan ini saja*, *Isi rata-rata*, *Salin lalu*, *Tutup buku* sheet) above two vertically aligned 6-column tables sharing identical column widths: **Pemasukan** first (*Kategori* · *Rencana* · *Masuk* · — · *Status* · —), then **Pengeluaran** (*Kategori* + subtle `Rata-rata Rp...` caption · *Rencana* · *Terpakai* · *Sisa* · *Status* · *Rollover* switch), plus compact one-line *Siklus budget* control at the bottom |
+| **Tagihan** | 2-column split: left = recurring & installment table (*Deskripsi*, *Nominal*, *Jadwal* supporting weekly / monthly / yearly / **custom N-day interval** e.g. 28 days, *Berikutnya*, *Akun* with Soft Studio dot, *Status*, portal-rendered kebab `⋯` for *Ubah / Jeda / Hapus*) with `"Tambah tagihan"` in the card header (category defaults to `"Lainnya"`); right = sticky *30 hari ke depan* upcoming bill schedule |
+| **Target** | Priority-sorted grid of clean goal cards (`Tinggi` → `Sedang` → `Rendah`), stroke icons (no emoji), ring progress, *Terkumpul / Target*, uniform 2-cell *Sisa / Target–Estimasi* box, primary `"Tambah tabungan"` button, and portal-rendered kebab `⋯` (*Riwayat setoran / Tarik / Ubah / Hapus*) |
 
-**Mobile (Rencana ringan):** one scrolling page, no tabs: sisa aman → progress per category
-(tap a row → sheet to change its limit, with the same "seterusnya / hanya periode ini"
-choice) → bills in the next 7 days → goal rings with "Tambah tabungan" → one forecast
-sentence → period close as three sentences after a period ends. The workspace table, the
-forecast chart and the full close show "Lengkapnya di layar lebar".
+**Mobile (`< 1280px`, Rencana ringan):** strictly **read-only** quick check (no edit forms, add
+buttons, or cycle picker): budget progress (total + budgeted categories) → upcoming bills in the
+next 14 days → priority-ordered goal progress → neutral note *"Atur budget, tagihan, dan target
+lengkapnya di layar lebar."*
 
 - **Flow (desktop):** a period ends → bell "Periode Nov selesai, yuk tutup buku" → Tutup buku
   → reads plan vs actual → "Susun periode berikutnya" → Budget tab, next period → "Isi dari
   rata-rata" → adjusts two cells → "Belum dialokasikan" reaches zero → toast "Budget
   Desember tersimpan".
-- **Flow (mobile):** Beranda "Atur budget" → Rencana ringan → tap Makan → type the amount →
-  Simpan → back on Beranda the safe amount per day has changed (the toast says so).
+- **Flow (mobile):** Beranda → Rencana ringan (read-only) → checks budget bars, upcoming 14-day
+  bills, and priority-ordered goals at a glance; switches to desktop to edit plans.
 - **Low data:** "Isi dari rata-rata" needs one complete period; the forecast needs recurring
   income to be meaningful ("Tambahkan gaji sebagai pemasukan berulang supaya perkiraannya
   lebih tepat").
@@ -431,27 +431,36 @@ per-category switch (D-49).*
 
 ### 6.1 Budget workspace
 
-- Rows: every expense category. Columns: **usual** (5.1), **previous period**, **spent so far**,
-  **plan** (the effective budget: override, else default, plus rollover when on), **left**,
-  **status** (ok / warn / over from the exact rule, D-25).
-- **"Isi dari rata-rata"** writes the usual into the plan, rounded down like every average. No
+- Two aligned 6-column tables inside one workspace card (updated D-55):
+  - **Pemasukan** (top): every income category — **Kategori**, **Rencana** (editable), **Masuk**
+    (received so far), —, **Status** (`Tercapai` / `Berjalan` / `—`), —. One-off expected income
+    (e.g. reimbursement) uses `Simpan: Bulan ini saja` on `Lainnya` or the matching category.
+  - **Pengeluaran** (bottom): every expense category — **Kategori** (with subtle 3-period average
+    caption when available), **Rencana** (effective budget: override, else default, plus rollover
+    when on), **Terpakai**, **Sisa**, **Status** (`Aman` / `Menipis` / `Lewat` from the exact
+    rule, D-25), **Rollover** switch.
+- **"Isi rata-rata"** writes the usual into expense plans, rounded down like every average. No
   "round to Rp10 rb": that would be a second rounding rule.
-- **"Salin dari periode lalu"** copies the previous period's effective budgets.
-- **"Berlaku: seterusnya"** writes the category default; **"hanya periode ini"** writes an
-  override for the chosen period (both exist today, D-15).
+- **"Salin lalu"** copies the previous period's effective expense budgets (without rollover).
+- **`Susun: Periode ini / Berikutnya`** picks which period is being planned; **`Simpan: Tiap
+  bulan / Bulan ini saja`** writes the category default vs a single-period override (D-15).
 - A cell saves on Enter or leaving it, with a toast and "Urungkan"; nothing is lost when the
   page is left.
 
 ### 6.2 Expected income and "belum dialokasikan"
 
-- **Expected income** for a period = a value the user sets (default for new periods), or,
-  when unset, the usual income (5.1), shown as "perkiraan dari rata-rata".
-- **Belum dialokasikan** = expected income − total plan − the per-period need of goals and
-  sinking funds (6.4). Below zero is shown neutrally: "Rencanamu Rp200 rb di atas pemasukan".
+- **Expected income** for a period = the sum of per-category plans in the **Pemasukan** table
+  (`source: "categories"`, also used in Tutup buku / `period_close`); when all income category
+  plans are empty, falls back to any legacy lump-sum setting or the usual income (5.1).
+- **Belum dialokasikan** = expected income − total expense plan − the per-period need of goals
+  (6.4). Below zero is shown neutrally in red (*"Melebihi pemasukan rencana"*).
 
 ### 6.3 Recurring items and installments
 
-- **Frequency:** weekly (a weekday), monthly (day 1–28, as today), yearly (a date).
+- **Frequency:** weekly (a weekday), monthly (day 1–28), yearly (a date), or **custom N-day
+  interval** (`interval`, `interval_days` 1–365 with optional `start_date` anchor, e.g. 28-day
+  mobile data plan stepping 1 Des → 29 Des → 26 Jan; D-55).
+- Omitted/`null` category defaults to `"Lainnya"` of the matching type.
 - **Installment** = a recurring expense with an end (`ends_after` a count, or `end_date`). It
   shows "ke-3 dari 12" and the amount still to pay (amount × payments left). After the last
   payment it stops by itself and the bell says so.
