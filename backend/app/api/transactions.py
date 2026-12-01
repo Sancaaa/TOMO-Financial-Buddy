@@ -527,12 +527,32 @@ def update_transaction(
 
     changes = payload.model_dump(exclude_unset=True)
     _assert_owned(db, Account, changes.get("account_id"), user.id, "Akun")
+    _assert_owned(db, Account, changes.get("dest_account_id"), user.id, "Akun tujuan")
     _assert_owned(db, Category, changes.get("category_id"), user.id, "Kategori")
+
+    next_type = changes.get("type", tx.type)
+    next_acc = changes.get("account_id", tx.account_id)
+    next_dest = changes.get("dest_account_id", tx.dest_account_id)
+    if next_type == "transfer":
+        if next_acc is None or next_dest is None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "Transfer harus punya akun asal dan tujuan",
+            )
+        if next_acc == next_dest:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "Akun asal dan tujuan harus beda",
+            )
+    elif changes.get("dest_account_id") is not None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Akun tujuan hanya untuk transfer",
+        )
 
     # Clearing the category on an expense/income (or switching type without picking one)
     # falls back to "Lainnya" instead of leaving the row uncategorised.
     explicit_category = "category_id" in changes and changes["category_id"] is not None
-    next_type = changes.get("type", tx.type)
     if next_type in ("expense", "income") and "category_id" in changes and changes["category_id"] is None:
         fallback = default_category(db, user.id, next_type)
         if fallback is not None:

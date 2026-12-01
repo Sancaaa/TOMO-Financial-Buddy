@@ -50,7 +50,7 @@ Rules:
 |---|---|---|---|
 | **P0** | **Catat** | Middle of the pill; PWA shortcut | Cepat tab open at once, then Struk, Form, Transfer. No batch entry |
 | **P0** | **Beranda** | Pill | Catat Cepat → sisa aman per hari → total budget bar → 1–3 insight cards → Terbaru (5 rows) → Mendatang |
-| **P1** | **Riwayat** | Pill | Search + type chips → list grouped by day, swipe to correct; other filters in a sheet. No table, no multi-select |
+| **P1** | **Riwayat** | Pill | Result strip → search + type switch + sort picker → list grouped by day (with category & account), swipe to correct; other filters in a sheet; numbered pagination (25/page). No table, no multi-select |
 | **P1** | **Akun** | Pill | Saldo per account + share-of-spending bars; account detail short (saldo, top categories, rows); the pattern charts folded |
 | **P2** | **Insight** (Analitik, light) | Pill | Sentence cards (vs usual, rising category, unusual transaction) → donut of this period → 6-period mini trend → calendar |
 | **P2** | **Rencana ringan** | Budget card on Beranda, top bar | Sisa aman → progress per category (tap to change one limit) → bills in the next 7 days → goal rings + "Tambah tabungan" → one forecast sentence ("Saldo cukup sampai gajian") |
@@ -74,7 +74,7 @@ lebar" line.
 
 ### 2.5 Global elements
 
-- **Context strip** under the page title: "Saldo total" (red when negative), "Pemasukan" (green), "Pengeluaran", a thin budget bar, and one friendly sentence (with soft warning banner when saldo < 0). Full on Beranda, compact on Riwayat / Catat / Rencana / Analitik, hidden on Akun, Pengaturan and Kelola user.
+- **Context strip** under the page title: "Saldo total" (red when negative), "Pemasukan" (green), "Pengeluaran", a thin budget bar, and one friendly sentence (with soft warning banner when saldo < 0). Full on Beranda, compact on Catat / Rencana / Analitik, hidden on Riwayat (D-54), Akun (D-53), Pengaturan and Kelola user.
 - **One shared period** (the budget cycle, D-32) in the URL (`?periode=2026-11`), kept when
   moving between Beranda, Riwayat, Rencana and Analitik. `/akun` is always live; period
   browsing for an account lives inside `/akun/:id` (period picker docked right beside the bell).
@@ -132,35 +132,46 @@ in Mendatang.
 
 ### 3.3 Riwayat — find and tidy up (kerja)
 
+No `ContextStrip` (avoids conflicting with filtered totals, D-54). Period picker docks on the
+right beside `Export CSV` and the notification bell.
+
 **Desktop**
 
-- **Filter bar** above the table: type chips *Semua / Pengeluaran / Pemasukan / Transfer* ·
-  categories (several) · accounts (several)★ · date or range★ · amount min–max★ · source
-  (bot / web / struk / berulang)★ · text. Active filters show as removable chips.
-- **Result strip★:** "23 transaksi · masuk Rp3,0 jt · keluar Rp1,1 jt · selisih +Rp1,9 jt"
-  (as separate blocks, not a mid-dot line); tapping "masuk" or "keluar" filters to it (ref).
-- **Table** (8.6): date and time · title · category · account · source · amount; sortable
-  columns; "Muat lebih" at the end.
-- **Multi-select★:** checkboxes, then an action bar "3 dipilih" with *Ubah kategori*, *Ubah
-  akun*, *Hapus* (confirm, then one toast with Urungkan for the batch). Changing the
-  category teaches the categorizer like a single edit.
-- **Right panel = the selected transaction**: the edit form, the **receipt photo**★ (FR-1.7),
-  and **"Lihat perubahan"**★, the stored revisions (D-27).
-- Export CSV of the current filter.
+- **Result strip:** one calm KPI card (`Pemasukan`, `Pengeluaran`, `Selisih`, and subordinate
+  `Transaksi` count) separated by hairline dividers, summed by the server over the full filter.
+- **Unified ledger card** (toolbar docked directly above the 5-column table):
+  - **Toolbar:** segmented type switch (*Semua · Keluar · Masuk · Transfer*), search box
+    (shortcut `/`), and four dropdown menus: **Kategori** (grouped Pengeluaran / Pemasukan),
+    **Akun** (active + archived, with Soft Studio colour dots), **Tanggal** (*Periode ini /
+    Semua waktu* + date range), and **Nominal** (min–max). *Sumber* is omitted from UI to
+    reduce noise. Active filters render as removable chips.
+  - **5-column data table** (natural page scroll, no nested vertical box): date (showing year
+    only outside the current year) · title (with small note and receipt icons, preserving
+    transfer descriptions) · category pill with tinted icon swatch · account with Soft Studio
+    dot · right-aligned tabular amount (transfers styled distinctly with `⇄`). Sortable by date
+    and amount; footer shows range (`"Menampilkan 1–25 dari 142 transaksi"`) with numbered
+    page-based pagination (25 rows per page).
+  - **Multi-select (`BulkBar`):** checkboxes (max 100), inline action bar *"N dipilih"* with
+    *Ubah kategori* (grouped/filtered by selected types, no "Tanpa kategori", disabled when a
+    transfer is selected), *Ubah akun* (active accounts with colour dots), and *Hapus* (confirm
+    + batch undo toast).
+- **Sticky detail sidebar card:** opens beside the table only when a row is clicked (so the
+  table uses full width while browsing), with close `×` and `Esc`. Uses `.form-compact` +
+  compact category chips + folded `Catatan` / `Riwayat ubah` + single-row `Simpan` & `Hapus`
+  actions so the entire editor fits inside one desktop viewport without scrolling. Supports
+  editing `Dari akun` and `Ke akun` on transfers, shows a save toast, and renders the receipt
+  photo when present.
 
-**Mobile:** search + type chips at the top; the other filters in a sheet; list grouped by day;
-swipe to edit / delete; the edit opens as a bottom sheet with the same form and photo.
+**Mobile:** search + `Filter` sheet button at the top; scrollable type chips + **sort picker**
+(*Terbaru / Terlama / Nominal terbesar / Nominal terkecil*) below; day-grouped list showing
+category and account badge per row (plus transfer description and note/receipt icons); swipe to
+edit / delete; tap opens the bottom edit sheet.
 
-- **Flow:** open (or arrive from a slice, an account, a calendar day, a matrix cell, with the
-  filters already set) → find → edit or delete → toast.
-- **Empty:** "Belum ada catatan di sini" + "Hapus filter" when a filter caused it; "Catat
-  yang pertama" when there is nothing at all.
-- **API:** `GET /transactions` exists with `type`, `account_id`, `q`, `category_id`, `month`.
-  **New★:** `from` / `to`, several categories and accounts, amount range, source, sort; a
-  totals block (`total_in`, `total_out`) in the list response; `receipt_id` in
-  `TransactionOut`; `GET /transactions/{id}/revisions`; a bulk endpoint (change category or
-  account, delete) that checks every id belongs to the caller and writes a revision for
-  each row.
+- **Empty:** `<Tomato />` mascot + neutral sentence + *"Hapus filter"* (when filtered) or
+  *"Catat yang pertama"* (when empty).
+- **API:** `GET /transactions`, `PATCH /transactions/{id}` (now supports `dest_account_id` and
+  defaults null expense/income categories to `"Lainnya"`), `GET /transactions/{id}/revisions`,
+  `POST /transactions/bulk`, `GET /export`.
 
 ### 3.4 Catat — record (ringkas)
 
@@ -542,7 +553,8 @@ never grown. Same padding, title style and empty shape everywhere.
 - **Kerja** pages (Riwayat, Rencana, Analitik): content uses the whole width right of the
   sidebar, up to 1440 px.
 - Every page keeps the **same left edge**; only the right edge differs by type.
-- Right panel: Beranda (Terbaru, Mendatang) and Riwayat (the selected transaction). Rencana
+- Right panel: Beranda (Terbaru, Mendatang) keeps a permanent panel; Riwayat opens a
+  contextual sticky detail card beside the table only when a row is clicked (D-54). Rencana
   and Analitik have no panel; they need the width.
 
 ### 8.6 New components

@@ -48,6 +48,7 @@ class TransactionUpdate(BaseModel):
     type: Literal["expense", "income", "transfer"] | None = None
     category_id: int | None = None
     account_id: int | None = None
+    dest_account_id: int | None = None
     description: str | None = Field(default=None, max_length=255)
     occurred_at: datetime | None = None
     note: str | None = Field(default=None, max_length=2000)

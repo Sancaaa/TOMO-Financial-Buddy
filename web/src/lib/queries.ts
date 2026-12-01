@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { scopeQuery, type AnalyticsScope } from "./analytics";
 import { txQueryString, type TxFilters } from "./txFilter";
@@ -96,22 +96,6 @@ export function useTransactions(filters: TxFilters, enabled = true) {
     queryKey: ["transactions", filters],
     queryFn: () => api.get<TransactionList>(`/transactions${txQueryString(filters)}`),
     enabled, // callers wait for the cycle's `current_period` before asking for "this month"
-  });
-}
-
-const PAGE = 50;
-
-// Riwayat: pages of PAGE rows added with "Muat lebih" (offset paging). The totals are the same
-// on every page (they cover the whole filter), so the first page's are used. Same "transactions"
-// key prefix as above, so every edit that invalidates the list refreshes this too.
-export function useTransactionPages(filters: TxFilters, enabled = true) {
-  return useInfiniteQuery({
-    queryKey: ["transactions", "pages", filters],
-    queryFn: ({ pageParam }) =>
-      api.get<TransactionList>(`/transactions${txQueryString({ ...filters, limit: PAGE, offset: pageParam })}`),
-    initialPageParam: 0,
-    getNextPageParam: (last) => (last.offset + last.items.length < last.total ? last.offset + PAGE : undefined),
-    enabled,
     placeholderData: keepPreviousData,
   });
 }

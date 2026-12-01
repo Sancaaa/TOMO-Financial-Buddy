@@ -812,59 +812,134 @@ a { color: var(--accent-700); text-decoration: none; }
 .btn-on { background: var(--accent-100); border-color: var(--accent-100); color: var(--accent-700); }
 .field-label { font-size: 13px; line-height: 18px; color: var(--text-2); }
 
-/* --- Riwayat: filter bar, result strip, table, multi-select bar (pages.md 3.3, 8.6) --- */
-.fbar { display: flex; flex-direction: column; gap: var(--s-2); }
-.fbar-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); }
-.fbar-row .chips { flex: none; }
-.fsearch { flex: 1; min-width: 200px; }
-.fsearch input { min-height: 44px; }
-/* a filter chip: 44px for a finger, 36px where there is a mouse (the same exception as the legend) */
-.fchip { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
-@media (min-width: 1280px) and (hover: hover) and (pointer: fine) { .fchip { min-height: 36px; } .fsearch input { min-height: 36px; } }
+/* --- Riwayat: KPI summary, unified ledger card, compact toolbar, sticky detail card --- */
+.rstrip {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3) var(--s-4);
+  padding: var(--s-4) var(--s-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
+}
+@media (min-width: 768px) {
+  .rstrip { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 0; }
+  .rstrip-cell { padding-inline: var(--s-4); }
+  .rstrip-cell:first-child { padding-left: 0; }
+  .rstrip-cell:last-child { padding-right: 0; }
+  .rstrip-cell + .rstrip-cell { border-left: 1px solid var(--border); }
+  .rstrip-count { min-width: 96px; }
+}
+
+.hist-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); align-items: start; }
+@media (min-width: 1280px) {
+  .hist-split.has-detail { grid-template-columns: minmax(0, 1fr) 344px; }
+}
+.histcard { padding: var(--s-3); }
+@media (min-width: 768px) { .histcard { padding: var(--s-4) var(--s-5); } }
+
+.hist-toolbar {
+  display: flex; flex-direction: column; gap: var(--s-2);
+  padding-bottom: var(--s-3); margin-bottom: var(--s-1); border-bottom: 1px solid var(--border);
+}
+.hist-toolbar-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); }
+.fbar-row { display: flex; align-items: center; gap: var(--s-2); }
+.fbar-compact-sub { display: flex; align-items: center; gap: var(--s-2); }
+.fbar-compact-sub .fscroll { flex: 1; min-width: 0; }
+.ftype { flex: none; }
+.fsort {
+  flex: none; min-height: 40px; padding: 0 var(--s-2); font-size: 13px;
+  border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text);
+}
+.fsearch { position: relative; flex: 1; min-width: 180px; display: flex; align-items: center; }
+.fsearch-ic { position: absolute; left: 10px; color: var(--text-3); pointer-events: none; }
+.fsearch input {
+  width: 100%; min-height: 40px; padding: 0 var(--s-3) 0 32px;
+  border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-sunken);
+  color: var(--text); font: inherit; font-size: 14px;
+}
+.fsearch input:focus { background: var(--surface); border-color: var(--accent-500); outline: none; }
+.fmenus { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.fdrop {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 var(--s-3);
+  border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface);
+  color: var(--text-2); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.fdrop:hover { background: var(--surface-sunken); color: var(--text); }
+.fdrop.active { background: var(--accent-100); border-color: var(--accent-500); color: var(--accent-700); }
+.fchip { min-height: 36px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 .fchip.removable { padding-right: var(--s-2); }
 .fchips { align-items: center; }
-/* the compact bar's type chips scroll sideways inside their own row, never the page */
+@media (min-width: 1280px) and (hover: hover) and (pointer: fine) {
+  .fsearch input, .fdrop { min-height: 36px; }
+  .fchip { min-height: 30px; font-size: 12px; }
+}
 .fscroll { overflow-x: auto; scrollbar-width: none; }
 .fscroll::-webkit-scrollbar { display: none; }
-.fscroll .chips { flex-wrap: nowrap; }
-.fscroll .chip { white-space: nowrap; }
 .fmenu { position: relative; }
 .fmenu-pop {
-  position: absolute; z-index: 20; top: calc(100% + var(--s-1)); left: 0; min-width: 260px; max-height: 340px; overflow-y: auto;
+  position: absolute; z-index: 20; top: calc(100% + var(--s-1)); left: 0; min-width: 240px; max-height: 340px; overflow-y: auto;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-2);
   padding: var(--s-3);
 }
+.fmenu-pop.right { left: auto; right: 0; }
+.fmenu-group { display: flex; flex-direction: column; }
+.fmenu-group + .fmenu-group { margin-top: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--border); }
+.fmenu-head { font-size: 12px; font-weight: 600; color: var(--text-3); padding-bottom: 2px; }
 .checks { display: flex; flex-direction: column; }
-.fmenu-pop .row .field { min-width: 120px; }
+.check-muted { color: var(--text-3); }
+.fmenu-pop .row .field { min-width: 112px; }
 
-.rstrip {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2) var(--s-4);
-  padding: var(--s-3) var(--s-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
+.acc-dot { display: inline-block; width: 8px; height: 8px; border-radius: var(--r-pill); flex: none; }
+.acc-cell { display: inline-flex; align-items: center; gap: 6px; }
+
+.hist-foot {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s-2);
+  margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--border);
 }
-@media (min-width: 768px) { .rstrip { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.stat-btn { border: 1px solid transparent; background: none; text-align: left; font: inherit; color: inherit; border-radius: var(--r-sm); padding: var(--s-1) var(--s-2); margin: calc(-1 * var(--s-1)) calc(-1 * var(--s-2)); cursor: pointer; }
-.stat-btn:hover { background: var(--surface-sunken); }
-.stat-btn.on { background: var(--accent-100); }
-
-.histcard { padding: var(--s-3); }
-@media (min-width: 768px) { .histcard { padding: var(--s-4); } }
-/* the panel of Riwayat only exists as a column from 1280 px; below that it would be an empty block */
+.pager { display: flex; align-items: center; gap: 4px; }
+.pager-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 38px; height: 38px; padding: 0 var(--s-2);
+  border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: var(--surface); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.pager-btn:hover:not(:disabled) { background: var(--surface-sunken); color: var(--text); }
+.pager-btn.active { background: var(--accent-100); border-color: var(--accent-500); color: var(--accent-700); font-weight: 600; }
+.pager-btn:disabled { opacity: 0.4; cursor: default; }
+.pager-gap { padding: 0 4px; color: var(--text-3); font-size: 13px; }
+@media (min-width: 1280px) and (hover: hover) and (pointer: fine) {
+  .pager-btn { min-width: 34px; height: 34px; }
+}
 .panel:empty { display: none; }
 
 .table-box { overflow: auto; max-height: 68vh; border-radius: var(--r-sm); }
+.table-box-flow { overflow-x: auto; overflow-y: visible; max-height: none; }
 .dtable { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; line-height: 20px; min-width: 640px; }
+.dtable.hist-table { min-width: 0; }
 .dtable th {
-  position: sticky; top: 0; z-index: 2; background: var(--surface); text-align: left; font-weight: 500; font-size: 13px;
+  position: sticky; top: 0; z-index: 2; background: var(--surface); text-align: left; font-weight: 500; font-size: 12px;
   color: var(--text-3); padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--border-strong); white-space: nowrap;
 }
-.dtable td { height: 44px; padding: var(--s-1) var(--s-3); border-bottom: 1px solid var(--border); vertical-align: middle; }
+.dtable td { height: 48px; padding: var(--s-1) var(--s-3); border-bottom: 1px solid var(--border); vertical-align: middle; }
 .dtable .num { text-align: right; white-space: nowrap; }
-.dtable td.inc { color: var(--income); }
+.dtable td.inc { color: var(--income); font-weight: 600; }
+.dtable td.exp { color: var(--expense); font-weight: 600; }
+.dtable td.tf, .tx .amt.tf { color: var(--text-2); font-weight: 500; }
 .dtable .nowrap { white-space: nowrap; }
-.dtable .cell-title { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dtable .col-check { width: 44px; padding-inline: var(--s-2); text-align: center; position: sticky; left: 0; z-index: 1; background: var(--surface); }
+.dtable .cell-date { color: var(--text-3); font-size: 13px; }
+.dtable .cell-acc { color: var(--text-2); font-size: 13px; }
+.dtable .cell-title { max-width: 320px; }
+.title-wrap { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
+.title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--text); }
+.row-ind { display: inline-flex; align-items: center; color: var(--text-3); flex: none; }
+.cat-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
+.cat-pill-muted { color: var(--text-3); }
+.cat-pill-ic {
+  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+  border-radius: 6px; background: var(--tile-bg, var(--surface-sunken)); color: var(--tile-fg, var(--text-2)); flex: none;
+}
+.tx-meta-row { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); }
+.tx-acc { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); }
+
+.dtable .col-check { width: 40px; padding-inline: var(--s-2); text-align: center; position: sticky; left: 0; z-index: 1; background: var(--surface); }
 .dtable th.col-check { z-index: 3; }
-.dtable .col-check input { width: 18px; height: 18px; accent-color: var(--accent-600); }
+.dtable .col-check input { width: 17px; height: 17px; accent-color: var(--accent-600); }
 .dtable tbody tr { cursor: pointer; }
 .dtable tbody tr:hover td { background: var(--surface-sunken); }
 .dtable tbody tr.selected td { background: var(--accent-100); }
@@ -874,9 +949,24 @@ a { color: var(--accent-700); text-decoration: none; }
 .th-sort:hover { color: var(--accent-700); }
 .dtable th.num .th-sort { text-align: right; }
 
+/* Sticky detail sidebar on desktop Riwayat — fits inside one viewport height without scrolling */
+.hist-detail {
+  position: sticky; top: var(--s-4); max-height: calc(100vh - 2 * var(--s-4)); overflow-y: auto;
+  padding: var(--s-4); display: flex; flex-direction: column; gap: var(--s-3);
+}
+.hist-detail-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2);
+  padding-bottom: var(--s-2); border-bottom: 1px solid var(--border);
+}
+.hist-detail-head .card-title { margin: 0; font-size: 16px; line-height: 22px; }
+.edit-form { padding: 0; gap: 10px; }
+.edit-extras { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; }
+.edit-actions { display: flex; align-items: center; gap: var(--s-2); padding-top: var(--s-1); }
+.edit-save { flex: 1; }
+
 .bulkbar {
-  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); position: sticky; top: var(--s-2); z-index: 5;
-  padding: var(--s-2) var(--s-3); background: var(--surface); border: 1px solid var(--accent-500); border-radius: var(--r-md); box-shadow: var(--shadow-1);
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); margin-bottom: var(--s-2);
+  padding: var(--s-2) var(--s-3); background: var(--surface-sunken); border: 1px solid var(--accent-500); border-radius: var(--r-sm);
 }
 .bulkbar strong { margin-right: var(--s-2); }
 .bulkbar-err { flex-basis: 100%; }
@@ -886,7 +976,7 @@ a { color: var(--accent-700); text-decoration: none; }
 
 /* the receipt photo and the kept versions in the edit form */
 .receipt-photo { display: block; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; background: var(--surface-sunken); }
-.receipt-photo img { display: block; width: 100%; max-height: 220px; object-fit: contain; }
+.receipt-photo img { display: block; width: 100%; max-height: 200px; object-fit: contain; }
 .revlist { margin: 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-2); font-size: 13px; line-height: 18px; color: var(--text-2); }
 
 /* --- Unified Catat Cepat preview rows (no horizontal scroll) & expandable detail toggle --- */

@@ -519,5 +519,32 @@ def test_uncategorised_create_batch_and_patch_default_to_lainnya(auth_client, db
     assert tf["category_id"] is None
 
 
+def test_patch_transfer_dest_account_updates_balances_and_validates(auth_client):
+    cash = _acc(auth_client)
+    gopay = _new_account(auth_client, "GoPay")
+    bca = _new_account(auth_client, "BCA")
+    tf = auth_client.post(
+        "/transactions/transfer",
+        json={"amount": 50_000, "account_id": cash, "dest_account_id": gopay},
+    ).json()
+
+    # Change destination from GoPay to BCA
+    r = auth_client.patch(f"/transactions/{tf['id']}", json={"dest_account_id": bca})
+    assert r.status_code == 200
+    assert r.json()["dest_account_id"] == bca
+    accs = {a["id"]: a["balance"] for a in auth_client.get("/accounts").json()}
+    assert accs[cash] == -50_000 and accs[gopay] == 0 and accs[bca] == 50_000
+
+    # Same source and destination is refused
+    r = auth_client.patch(f"/transactions/{tf['id']}", json={"dest_account_id": cash})
+    assert r.status_code == 422 and r.json()["detail"] == "Akun asal dan tujuan harus beda"
+
+    # Setting dest_account_id on a non-transfer is refused
+    exp = _tx(auth_client, 10_000, type="expense", account_id=cash)
+    r = auth_client.patch(f"/transactions/{exp['id']}", json={"dest_account_id": bca})
+    assert r.status_code == 422 and r.json()["detail"] == "Akun tujuan hanya untuk transfer"
+
+
+
 
 

@@ -1526,4 +1526,28 @@ run by the owner.
 
 **Consequence.** No schema migration required. `GET /accounts/overview` and `GET /accounts/{id}/pattern` gain additive fields (`can_delete`, `period_balance`, `income`, `expense`, `income_share_pct`, `balance_share_pct`, `positive_balance_total`, `trend[].income`), all backwards-compatible.
 
+### D-54 — Default category "Lainnya" & Riwayat daily-driver overhaul · accepted · 2026-12-01
+
+**What.**
+- **Default category `"Lainnya"`**:
+  - `DEFAULT_CATEGORIES` (`backend/app/seed.py`) gains `("Lainnya", "income", "dots")` alongside expense `"Lainnya"`, and migration `0011_income_lainnya_category.sql` backfills it idempotently for existing users.
+  - `services/transactions.py::default_category` resolves `null`/omitted `category_id` on `expense` and `income` to the user's `"Lainnya"` category of that type in `POST /transactions`, `POST /transactions/batch`, and `PATCH /transactions/{id}` (without teaching `keyword_rules` on fallback). `categorizer.py` also falls back to income `"Lainnya"` before `"Kiriman"`.
+- **Transfer destination editing**: `TransactionUpdate` (`PATCH /transactions/{id}`) accepts `dest_account_id`, validated for ownership, non-equality with `account_id`, and transfer-only usage.
+- **Riwayat page (`/riwayat`)**:
+  - Drops `ContextStrip` (avoiding conflicting totals alongside `ResultStrip`, matching `/akun`) and docks `PeriodNav` right beside `Export CSV` and the bell.
+  - Drops the permanently-reserved empty 320px right panel (`Layout.tsx` `PANEL_ROUTES = ["/"]`) and removes the noisy `Sumber` column and filter from the UI.
+  - Clear three-tier hierarchy: Page header → clean 4-cell KPI `ResultStrip` with hairline dividers → unified ledger card (segmented type switch, search `/`, 4 compact filter menus `Kategori / Akun / Tanggal / Nominal`, and a clean 5-column table with natural page scroll).
+  - Sticky side detail card opens beside the table only when a row is clicked (with close `×` and `Esc`), reusing `.form-compact` + compact category chips + folded `Catatan`/`Riwayat ubah` + single-row `Simpan` & `Hapus` so the full editor fits inside one desktop viewport height without scrolling.
+  - Upgraded `TxTable` & `TxList`: tinted category icon pills, Soft Studio account dots, distinct `⇄` transfer styling, transfer descriptions shown, clean dates (year shown outside current year), note/receipt icons replacing mid-dot text, account badges + sort picker on mobile, `<Tomato />` empty state, and numbered page-based pagination (25 rows/page, replacing infinite "Muat lebih").
+  - Polished `TxEditForm` & `BulkBar`: save toast, editable `Ke akun` on transfers, no accidental `— tanpa —` account or `"Tanpa kategori"` bulk option, and type-aware bulk category selection.
+
+**Why.** Leaving transactions without a category produced `"—"` / `"Tanpa kategori"` drift across Riwayat and analytics, while Riwayat had redundant summary strips, a wasted 320px empty column on desktop, flat low-scannability rows, missing mobile account/sort visibility, and silent desktop edits *(confirmed by owner, 2026-12-01)*.
+
+**Rejected.**
+- Auto-creating `"Lainnya"` inside `POST /transactions` whenever missing: would silently recreate `"Lainnya"` if a user intentionally deleted it; an idempotent one-time migration + seed keeps deletion respected.
+- Keeping a permanent empty 320px panel on desktop Riwayat: forced horizontal scrolling on 1280px screens even while browsing.
+
+**Consequence.** One idempotent data migration (`0011_income_lainnya_category.sql`, adding income `"Lainnya"` for existing users) and one additive optional field `dest_account_id` on `PATCH /transactions/{id}`. Existing `POST /transactions/bulk` `category_id: null` API contract stays intact for backwards compatibility.
+
+
 

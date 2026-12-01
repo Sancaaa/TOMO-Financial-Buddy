@@ -37,8 +37,9 @@ const PLAN: Tab = { to: "/rencana", label: "Rencana", icon: "target" };
 // Akun itself is always live; period browsing lives inside each account's detail page.
 const PERIOD_ROUTES = ["/", "/riwayat", "/rencana", "/analitik"];
 
-// Routes that have a side panel (DESIGN.md section 5: Beranda and Riwayat).
-const PANEL_ROUTES = ["/", "/riwayat"];
+// Routes that have a permanent side panel (Beranda). Riwayat uses its own contextual
+// detail drawer so the table enjoys full width until a row is selected.
+const PANEL_ROUTES = ["/"];
 
 // Page types (pages.md 8.5). *kerja* pages use the whole width right of the sidebar, up to
 // --kerja-max; every other page is *ringkas* and keeps the narrow reading width. Only the

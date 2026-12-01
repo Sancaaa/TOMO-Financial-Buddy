@@ -12,18 +12,24 @@ function tile(bg: string, fg: string) {
 
 /**
  * Transactions grouped under day headings ("Hari ini", "Kemarin", "27 Nov"), newest first as
- * the server sent them (DESIGN.md section 8). A row is: tile, title over category, amount
- * on the right. The day is in the heading, so it is not repeated in each row.
+ * the server sent them (DESIGN.md section 8). A row is: tile, title over category (and
+ * optional account chip on Riwayat), amount on the right. The day is in the heading, so it
+ * is not repeated in each row.
  */
 export function TxList({
   items,
   onSelect,
   loading = false,
+  showAccount = false,
+  accountSlots,
 }: {
   items: Transaction[];
   onSelect?: (tx: Transaction) => void;
   /** true while the list is still being fetched: rows in the shape of the real ones, not a blank */
   loading?: boolean;
+  /** show the account badge beside category (used on Riwayat mobile/tablet) */
+  showAccount?: boolean;
+  accountSlots?: Map<number, number>;
 }) {
   const deleteTx = useDeleteTx();
 
@@ -77,10 +83,10 @@ export function TxList({
                     <Icon name="wallet" size={20} />
                   </span>
                   <span className="body">
-                    <span className="desc">Penyesuaian saldo</span>
+                    <span className="desc">{tx.description || "Penyesuaian saldo"}</span>
                     <span className="meta">{adjustmentAccountName(tx)}</span>
                   </span>
-                  <span className="amt tabular">
+                  <span className="amt tabular tf">
                     {adjustmentSign(tx)}
                     {rupiah(tx.amount)}
                   </span>
@@ -88,24 +94,27 @@ export function TxList({
               );
             } else if (tx.type === "transfer") {
               const tone = categoryTone("Lainnya");
+              const route = `${tx.account?.name ?? "?"} → ${tx.dest_account?.name ?? "?"}`;
               content = (
                 <div className="tx">
                   <span className="cat-badge" style={tile(tone.bg, tone.fg)}>
                     <Icon name="swap" size={20} />
                   </span>
                   <span className="body">
-                    <span className="desc">
-                      {tx.account?.name ?? "?"} → {tx.dest_account?.name ?? "?"}
+                    <span className="desc ico-txt">
+                      {tx.description || route}
+                      {tx.note && <Icon name="note" size={13} />}
                     </span>
-                    <span className="meta">Transfer</span>
+                    <span className="meta">{tx.description ? route : "Transfer"}</span>
                   </span>
-                  <span className="amt tabular">{rupiah(tx.amount)}</span>
+                  <span className="amt tabular tf">⇄ {rupiah(tx.amount)}</span>
                 </div>
               );
             } else {
               const income = tx.type === "income";
               const catName = tx.category?.name ?? (income ? "Pemasukan" : "Lainnya");
               const tone = categoryTone(tx.category?.name, income);
+              const accSlot = tx.account_id != null ? accountSlots?.get(tx.account_id) : undefined;
               content = (
                 <div className="tx">
                   <span className="cat-badge" style={tile(tone.bg, tone.fg)}>
@@ -114,9 +123,20 @@ export function TxList({
                   <span className="body">
                     <span className="desc ico-txt">
                       {tx.description || catName}
-                      {tx.source === "ocr" && <Icon name="camera" size={13} />}
+                      {tx.note && <Icon name="note" size={13} />}
+                      {(tx.receipt_id !== null || tx.source === "ocr") && <Icon name="camera" size={13} />}
                     </span>
-                    <span className="meta">{catName}</span>
+                    <span className="meta tx-meta-row">
+                      <span>{catName}</span>
+                      {showAccount && tx.account && (
+                        <span className="tx-acc">
+                          {accSlot !== undefined && (
+                            <span className="acc-dot" style={{ background: `var(--chart-${accSlot})` }} aria-hidden="true" />
+                          )}
+                          <span>{tx.account.name}</span>
+                        </span>
+                      )}
+                    </span>
                   </span>
                   <span className={"amt tabular " + (income ? "inc" : "exp")}>
                     {income ? "+" : ""}

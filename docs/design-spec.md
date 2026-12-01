@@ -94,8 +94,8 @@ Halaman **Kelola** yang sekarang mencampur dua hal berbeda. Pecah menjadi:
 - SEMUA halaman punya tepi kiri konten yang sama. Yang berbeda hanya tepi kanan, menurut jenis halaman:
   - **Ringkas** (Beranda, Catat, Akun, Pengaturan, Kelola user): konten sampai 880px dengan panel, sampai 1200px tanpa panel.
   - **Kerja** (Riwayat, Rencana, Analitik): konten memakai seluruh lebar di kanan sidebar, sampai `--kerja-max` (1440px).
-- Panel kanan hanya ada di Beranda (Terbaru, Mendatang) dan Riwayat (transaksi terpilih). Rencana dan Analitik tidak punya panel karena butuh lebarnya.
-- Semua halaman kecuali Beranda, Pengaturan, dan Kelola user punya strip konteks ringkas di bawah judul (bagian 8).
+- Panel kanan permanen hanya ada di Beranda (Terbaru, Mendatang). Riwayat membuka kartu detail kontekstual di sebelah kanan tabel hanya saat baris dipilih (D-54). Rencana dan Analitik tidak punya panel karena butuh lebarnya.
+- Strip konteks ringkas di bawah judul dipakai di Catat, Rencana, dan Analitik (tidak dipakai di Beranda, Riwayat, Akun, Pengaturan, dan Kelola user).
 
 ### Mobile <768px (Beranda)
 
@@ -304,7 +304,7 @@ di bawah tidak perlu 4,5:1; yang dihitung adalah teks.
 - Teks nama dan tanggalnya datang dari server (siklus budget); web tidak menghitung tanggal.
 
 **Strip konteks (ContextStrip)**
-- Di bawah judul semua halaman kecuali Beranda, Pengaturan, dan Kelola user: dua angka (Saldo total, Pengeluaran periode ini) dalam gaya stat, bar budget tipis, dan satu kalimat ramah yang sama dengan strip mobile Beranda. Satu kartu rendah, bukan dua baris kartu.
+- Di bawah judul halaman Catat, Rencana, dan Analitik: Saldo total, Pemasukan, Pengeluaran periode ini, bar budget tipis, dan satu kalimat ramah. Dihapus dari Akun (D-53) dan Riwayat (D-54) agar tidak bentrok dengan kartu saldo/hasil filter.
 
 **Teks angka (`.stat`)**
 - Setiap blok angka: label (13px, `--text-3`) di atas, nilai, lalu paling banyak SATU caption (13px, `--text-2`) hanya kalau menambah sesuatu. Angka tidak pernah tampil tanpa label.
@@ -318,14 +318,12 @@ di bawah tidak perlu 4,5:1; yang dihitung adalah teks.
 **Low-data (`LowData`)**
 - Blok yang butuh lebih banyak periode daripada yang ada menampilkan bayangan bentuk aslinya (abu muda, dekoratif), satu kalimat ("Muncul setelah 2 periode data, kamu baru punya 1."), dan satu aksi kalau ada. Tidak pernah grafik kosong atau deretan nol. Lihat bagian 11.
 
-**Tabel data, filter, pilih banyak, Catat banyak (M16, Riwayat dan Catat)**
-- Tabel data (`.dtable` di dalam `.table-box`): kepala kolom menempel (sticky) saat tabel digulir di dalam kotaknya (tinggi maks. 68vh); nominal rata kanan dengan angka tabular. Kolom tanggal dan nominal bisa diurutkan (urutan dari server, `sort`), tanda panah di kepala kolom. Hanya dari 1280px; di bawahnya Riwayat tetap daftar per hari.
-- Filter bar (`HistoryFilters`): chip tipe (Semua / Pengeluaran / Pemasukan / Transfer), lalu kategori, akun, tanggal, nominal, sumber, dan kotak cari. Filter yang aktif tampil sebagai chip yang bisa dihapus, plus "Hapus filter". Di HP hanya cari dan chip tipe di atas; sisanya di sheet "Filter". Seluruh filter ada di URL, jadi tautan dari kartu lain membuka Riwayat yang sudah tersaring.
-- Strip hasil (`.rstrip`): "Transaksi", "Masuk", "Keluar", "Selisih" sebagai empat blok stat terpisah, angka dari server untuk seluruh filter. Masuk dan Keluar adalah tombol yang menyaring ke tipe itu (dan kembali).
-- Pilih banyak (`BulkBar`): kolom centang, centang di kepala = semua baris yang termuat (maks. 100). Bar aksi "3 dipilih" dengan Ubah kategori, Ubah akun, Hapus (lewat sheet konfirmasi), dan Batal; Esc mengosongkan pilihan. Satu toast untuk seluruh aksi, dengan Urungkan.
-- Panel detail (kolom kanan, dari 1280px): form edit baris terpilih, foto struk (ketuk = ukuran penuh), dan "Lihat perubahan" (revisi lama, terbaru di atas). Di HP isi yang sama ada di sheet edit.
-- Catat Cepat punya chip akun di samping chip nominal, kategori, dan hari; tanpa disentuh, chip itu menunjukkan akun utama (Pengaturan).
-- Catat banyak (tab "Banyak", hanya dari 1280px): kotak tempel → "Pratinjau" → tabel satu baris per baris teks, tiap sel bisa diubah; baris yang tidak terbaca diberi pill "Belum terbaca" dan tidak ikut disimpan; tombol "Simpan semua (N)".
+**Tabel data, filter, pilih banyak, detail transaksi (Riwayat, diperbarui D-54)**
+- Strip hasil (`.rstrip`): "Pemasukan", "Pengeluaran", "Selisih" (ukuran `mid` 22px, dipisah garis tipis) dan "Transaksi" (subordinat) — murni angka ringkasan dari server untuk seluruh filter aktif.
+- Kartu Ledger terpadu (`.histcard`): toolbar filter menempel di bagian atas kartu (`HistoryFilters`: saklar segmen *Semua · Keluar · Masuk · Transfer*, kotak cari dengan shortcut `/`, dan 4 menu dropdown *Kategori* terkelompok, *Akun* aktif + arsip bertitik Soft Studio, *Tanggal*, *Nominal*; tanpa *Sumber*). Di HP/tablet tersedia pemilih *Urutkan* di sebelah saklar tipe, dan filter lainnya di sheet "Filter". Filter aktif tampil sebagai chip yang bisa dihapus.
+- Tabel data 5 kolom (`.dtable.hist-table`, mengikuti scroll halaman normal tanpa nested scroll): Tanggal · Judul (ikon kecil catatan/struk tanpa titik tengah) · Kategori (ikon bertinta + label) · Akun (titik warna Soft Studio) · Nominal (Rp, Transfer bertanda `⇄` dan warna sekunder). Pagination bernomor 25 baris/halaman (`Menampilkan 1–25 dari N transaksi` + `‹ 1 2 … ›`). Di bawah 1280px tampil sebagai daftar per hari (`TxList`) dengan badge akun per baris.
+- Pilih banyak (`BulkBar`): kolom centang, bar aksi inline *"N dipilih"* dengan *Ubah kategori* (terkelompok sesuai tipe, tanpa "Tanpa kategori", nonaktif jika ada transfer), *Ubah akun*, *Hapus* (konfirmasi + toast Urungkan), dan *Batal*; `Esc` mengosongkan pilihan.
+- Kartu detail kontekstual (`.hist-detail`, dari 1280px): muncul sticky di samping kanan tabel hanya saat baris dipilih (tutup dengan `×` atau `Esc`), memakai `.form-compact` + chip kategori compact + `Catatan`/`Riwayat ubah` terlipat + tombol `Simpan` & `Hapus` satu baris agar muat utuh dalam 1 layar desktop. Mendukung edit `Dari akun` & `Ke akun` untuk Transfer, toast `"Perubahan tersimpan"`, dan foto struk. Di HP isi yang sama tampil di sheet edit.
 
 **Grafik halaman Akun (M17, `components/AccountCharts.tsx`)**
 - Semua digambar tangan (SVG/CSS), tanpa library. Warna hanya lewat token `--chart-1…8` dan `--chart-other`; satu akun = satu warna tetap menurut urutan id (bukan urutan pengeluaran, yang berubah tiap periode), dan nama akun selalu tertulis di samping tanda warnanya. Pengeluaran tanpa akun = `--chart-other`.
