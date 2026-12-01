@@ -400,3 +400,76 @@ def test_export_with_filter_has_note_column(auth_client):
     r = auth_client.get("/export", params={"month": "2026-03"})
     assert 'filename="tomo-2026-03.csv"' in r.headers["content-disposition"]
     assert auth_client.get("/export", params={"month": "2026-03", "to": "2026-03-31"}).status_code == 422
+
+
+def test_transfer_with_optional_fee_debits_source_and_records_expense(auth_client):
+    cash = auth_client.get("/accounts").json()[0]
+    bca = auth_client.post("/accounts", json={"name": "BCA", "type": "bank", "balance": 500_000}).json()
+    r = auth_client.post(
+        "/transactions/transfer",
+        json={"amount": 200_000, "fee": 2_500, "account_id": bca["id"], "dest_account_id": cash["id"]},
+    )
+    assert r.status_code == 201
+    accs = {a["id"]: a["balance"] for a in auth_client.get("/accounts").json()}
+    assert accs[bca["id"]] == 297_500  # 500k - 200k transfer - 2.5k fee
+    assert accs[cash["id"]] == 200_000
+    txs = auth_client.get("/transactions").json()["items"]
+    assert any(t["type"] == "expense" and t["amount"] == 2_500 and "Biaya transfer" in (t["description"] or "") for t in txs)
+
+
+def test_quick_preview_detects_account_from_text(auth_client):
+    qris = auth_client.post("/accounts", json={"name": "QRIS", "type": "ewallet"}).json()
+    r = auth_client.post("/transactions/quick/preview", json={"text": "kopi fore 28k qris"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["readable"] is True
+    assert body["amount"] == 28_000
+    assert body["description"] == "kopi fore"
+    assert body["account"]["id"] == qris["id"]
+
+
+def test_quick_detects_transfer_and_pindahin(auth_client):
+    cash = auth_client.get("/accounts").json()[0]
+    bca = auth_client.post("/accounts", json={"name": "BCA", "type": "bank", "balance": 500_000}).json()
+
+    prev = auth_client.post("/transactions/quick/preview", json={"text": "pindahin bca ke cash 150k"}).json()
+    assert prev["readable"] is True
+    assert prev["type"] == "transfer"
+    assert prev["amount"] == 150_000
+    assert prev["account"]["id"] == bca["id"]
+    assert prev["dest_account"]["id"] == cash["id"]
+    assert prev["category"] is None
+
+    saved = auth_client.post("/transactions/quick", json={"text": "pindahin bca ke cash 150k"})
+    assert saved.status_code == 201
+    tx = saved.json()
+    assert tx["type"] == "transfer"
+    assert tx["account_id"] == bca["id"] and tx["dest_account_id"] == cash["id"]
+
+    # Unknown account in a transfer line is unreadable with a helpful error, never an expense
+    bad = auth_client.post("/transactions/quick/preview", json={"text": "tf bca dana 50k"}).json()
+    assert bad["readable"] is False and "dana" in (bad["error"] or "")
+
+
+def test_quick_transfer_admin_vs_potong_fee(auth_client):
+    bni = auth_client.post("/accounts", json={"name": "Bank BNI", "type": "bank", "balance": 1_000_000}).json()
+    gopay = auth_client.post("/accounts", json={"name": "GoPay", "type": "ewallet", "balance": 0}).json()
+
+    # "admin 5k" -> BNI -205k, GoPay +200k
+    p1 = auth_client.post("/transactions/quick/preview", json={"text": "transfer bni ke gopay 200k admin 5k"}).json()
+    assert p1["readable"] is True and p1["type"] == "transfer"
+    assert p1["amount"] == 200_000 and p1["fee"] == 5_000 and p1["fee_deducted"] is False
+    assert auth_client.post("/transactions/quick", json={"text": "transfer bni ke gopay 200k admin 5k"}).status_code == 201
+    accs = {a["id"]: a["balance"] for a in auth_client.get("/accounts").json()}
+    assert accs[bni["id"]] == 795_000 and accs[gopay["id"]] == 200_000
+
+    # "potong 5k" -> BNI -200k, GoPay +195k
+    p2 = auth_client.post("/transactions/quick/preview", json={"text": "transfer bni ke gopay 200k potong 5k"}).json()
+    assert p2["readable"] is True and p2["type"] == "transfer"
+    assert p2["amount"] == 200_000 and p2["fee"] == 5_000 and p2["fee_deducted"] is True
+    assert auth_client.post("/transactions/quick", json={"text": "transfer bni ke gopay 200k potong 5k"}).status_code == 201
+    accs = {a["id"]: a["balance"] for a in auth_client.get("/accounts").json()}
+    assert accs[bni["id"]] == 595_000 and accs[gopay["id"]] == 395_000
+
+
+

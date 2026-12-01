@@ -190,11 +190,21 @@ def _parse_lines(text: str, db: Session, user: User, now: datetime) -> tuple[lis
             first_err = first_err or tf.message
             continue
         if isinstance(tf, ParsedTransfer):
+            tf_amt = tf.amount - tf.fee if tf.fee_deducted else tf.amount
             rows.append({
-                "amount": tf.amount, "type": "transfer", "category_id": None,
+                "amount": tf_amt, "type": "transfer", "category_id": None,
                 "account_id": tf.account_id, "dest_account_id": tf.dest_account_id,
                 "description": tf.description or None, "occurred_at": tf.occurred_at, "raw_input": line,
             })
+            if tf.fee > 0:
+                by_id = {a.id: a.name for a in accounts}
+                fee_desc = f"Biaya transfer {by_id.get(tf.account_id, '?')} → {by_id.get(tf.dest_account_id, '?')}"
+                fee_cat = suggest_category(db, fee_desc, "expense", user.id)
+                rows.append({
+                    "amount": tf.fee, "type": "expense", "category_id": fee_cat.id if fee_cat else None,
+                    "account_id": tf.account_id, "dest_account_id": None,
+                    "description": fee_desc, "occurred_at": tf.occurred_at, "raw_input": line,
+                })
             continue
         acc, stripped = extract_account(line, accounts)
         parsed = parse_quick_input(stripped, now)

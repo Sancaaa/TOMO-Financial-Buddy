@@ -32,7 +32,7 @@ export function SummaryStrip({ onAddIncome }: { onAddIncome: () => void }) {
       <div className="strip-row">
         <div className="stat">
           <div className="stat-label">Saldo total</div>
-          <div className="stat-value hero">{rupiahSigned(total)}</div>
+          <div className={"stat-value hero" + (total < 0 ? " neg" : "")}>{rupiahSigned(total)}</div>
         </div>
         <div className="stat strip-right">
           <div className="stat-label">Pengeluaran periode ini</div>

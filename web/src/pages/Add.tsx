@@ -4,11 +4,10 @@ import { BatchAdd } from "../components/BatchAdd";
 import { CategoryPicker } from "../components/CategoryPicker";
 import { Icon } from "../components/Icon";
 import { PageHead } from "../components/PageHead";
-import { QuickAdd } from "../components/QuickAdd";
 import { TxEditSheet } from "../components/TxEditSheet";
 import { TxList } from "../components/TxList";
 import { useToast } from "../components/Toast";
-import { parseCatatParams, type CatatParams } from "../lib/accounts";
+import { parseCatatParams, type CatatParams, type CatatTab } from "../lib/accounts";
 import { rupiah, todayInput } from "../lib/format";
 import {
   useAccounts,
@@ -19,12 +18,8 @@ import {
   useTransactions,
   useTransfer,
 } from "../lib/queries";
-import { useMediaQuery } from "../lib/useMediaQuery";
 import type { OCRResult, Transaction } from "../lib/types";
 
-type Mode = "quick" | "form" | "ocr" | "transfer" | "batch";
-
-/** Reports a saved row with a toast that can undo it (the same pattern as Catat Cepat). */
 function useSaved() {
   const toast = useToast();
   const del = useDeleteTransaction();
@@ -33,19 +28,13 @@ function useSaved() {
 }
 
 export function Add() {
-  // Links from the account page (/catat?akun=2, /catat?tab=transfer&dari=2) say which tab and
-  // which account to start with; the values are read once here and checked in parseCatatParams.
   const [search] = useSearchParams();
   const link = parseCatatParams(search);
-  const [picked, setMode] = useState<Mode>(link.tab ?? "quick");
+  const [mode, setMode] = useState<CatatTab>(link.tab ?? "quick");
   const linkKey = search.toString();
   useEffect(() => {
     if (link.tab) setMode(link.tab);
-    // only when the link itself changes, not on every render
   }, [linkKey]);
-  // Catat banyak is a table: it is offered where the table fits (pages.md 3.4), as a fifth tab.
-  const wide = useMediaQuery("(min-width: 1280px)");
-  const mode: Mode = picked === "batch" && !wide ? "quick" : picked;
   const recent = useTransactions({ limit: 6 });
   const [selected, setSelected] = useState<Transaction | null>(null);
 
@@ -58,16 +47,14 @@ export function Add() {
         <button role="tab" aria-selected={mode === "form"} className={mode === "form" ? "active" : ""} onClick={() => setMode("form")}>Form</button>
         <button role="tab" aria-selected={mode === "ocr"} className={mode === "ocr" ? "active" : ""} onClick={() => setMode("ocr")}>Struk</button>
         <button role="tab" aria-selected={mode === "transfer"} className={mode === "transfer" ? "active" : ""} onClick={() => setMode("transfer")}>Transfer</button>
-        {wide && <button role="tab" aria-selected={mode === "batch"} className={mode === "batch" ? "active" : ""} onClick={() => setMode("batch")}>Banyak</button>}
       </div>
 
       <div className="cols">
         <div className="col">
-          {mode === "quick" && <QuickAdd accountPreset={link.accountId} />}
+          {mode === "quick" && <BatchAdd accountPreset={link.accountId} />}
           {mode === "form" && <FormMode link={link} />}
           {mode === "ocr" && <OcrMode />}
           {mode === "transfer" && <TransferMode link={link} />}
-          {mode === "batch" && <BatchAdd />}
         </div>
         <div className="col">
           <div className="card">
@@ -95,16 +82,18 @@ function FormMode({ link }: { link: CatatParams }) {
   const [date, setDate] = useState(todayInput());
   const [description, setDescription] = useState("");
   const [note, setNote] = useState("");
+  const [showMore, setShowMore] = useState(false);
 
   const catOptions = (categories ?? []).filter((c) => c.type === type);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const resolvedAcc = accountId ? Number(accountId) : accounts?.[0]?.id ?? null;
     const tx = await create.mutateAsync({
       type,
       amount: Number(amount),
       category_id: categoryId,
-      account_id: accountId ? Number(accountId) : null,
+      account_id: resolvedAcc,
       description: description || null,
       note: note || null,
       occurred_at: new Date(date + "T12:00:00").toISOString(),
@@ -118,28 +107,19 @@ function FormMode({ link }: { link: CatatParams }) {
   }
 
   return (
-    <form className="card stack" onSubmit={submit}>
-      <div className="seg">
+    <form className="card form-compact" onSubmit={submit}>
+      <div className="seg seg-sm">
         <button type="button" className={type === "expense" ? "active" : ""} onClick={() => { setType("expense"); setCategoryId(null); }}>Pengeluaran</button>
         <button type="button" className={type === "income" ? "active" : ""} onClick={() => { setType("income"); setCategoryId(null); }}>Pemasukan</button>
       </div>
-      <div className="field">
-        <label htmlFor="f-amount">Jumlah (Rp)</label>
-        <input id="f-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
-      </div>
-      <div className="field">
-        <label>Kategori</label>
-        <CategoryPicker categories={catOptions} value={categoryId} onChange={setCategoryId} income={type === "income"} />
-      </div>
       <div className="row">
         <div className="field">
-          <label htmlFor="f-date">Tanggal</label>
-          <input id="f-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <label htmlFor="f-amount">Jumlah (Rp)</label>
+          <input id="f-amount" inputMode="numeric" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
         </div>
         <div className="field">
           <label htmlFor="f-acc">Akun</label>
-          <select id="f-acc" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-            <option value="">Akun pertama</option>
+          <select id="f-acc" value={accountId || (accounts?.[0] ? String(accounts[0].id) : "")} onChange={(e) => setAccountId(e.target.value)}>
             {(accounts ?? []).map((a) => (
               <option key={a.id} value={a.id}>{a.name}</option>
             ))}
@@ -147,16 +127,36 @@ function FormMode({ link }: { link: CatatParams }) {
         </div>
       </div>
       <div className="field">
-        <label htmlFor="f-desc">Deskripsi</label>
-        <input id="f-desc" maxLength={255} value={description} onChange={(e) => setDescription(e.target.value)} />
+        <label>Kategori</label>
+        <CategoryPicker categories={catOptions} value={categoryId} onChange={setCategoryId} income={type === "income"} compact />
       </div>
-      <div className="field">
-        <label htmlFor="f-note">Catatan</label>
-        <textarea id="f-note" rows={3} maxLength={2000} placeholder="opsional" value={note} onChange={(e) => setNote(e.target.value)} />
+      <div className="row">
+        <div className="field field-desc">
+          <label htmlFor="f-desc">Deskripsi</label>
+          <input id="f-desc" maxLength={255} placeholder="opsional" value={description} onChange={(e) => setDescription(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="f-date">Tanggal</label>
+          <input id="f-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </div>
       </div>
-      <button className="btn btn-primary btn-block" disabled={create.isPending || !amount}>
-        {create.isPending ? "Menyimpan…" : "Simpan"}
-      </button>
+
+      {showMore && (
+        <div className="field">
+          <label htmlFor="f-note">Catatan</label>
+          <textarea id="f-note" rows={2} maxLength={2000} placeholder="opsional" value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+      )}
+
+      <div className="form-foot">
+        <button type="button" className="more-toggle" onClick={() => setShowMore((v) => !v)} aria-expanded={showMore}>
+          <Icon name="dots" size={16} />
+          <span>{showMore ? "Sembunyikan catatan" : "Tambah catatan"}</span>
+        </button>
+        <button className="btn btn-primary form-submit" disabled={create.isPending || !amount}>
+          {create.isPending ? "Menyimpan…" : "Simpan"}
+        </button>
+      </div>
     </form>
   );
 }
@@ -166,12 +166,15 @@ function OcrMode() {
   const create = useCreateTransaction();
   const saved = useSaved();
   const { data: accounts } = useAccounts();
+  const { data: categories } = useCategories();
   const fileRef = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<OCRResult | null>(null);
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [accountId, setAccountId] = useState("");
+  const [note, setNote] = useState("");
+  const [showMore, setShowMore] = useState(false);
   const [err, setErr] = useState("");
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -186,6 +189,11 @@ function OcrMode() {
         setAmount(String(res.draft.amount));
         setDescription(res.draft.description ?? "");
         setCategoryId(res.draft.category_id);
+        setNote(
+          res.items.length > 0
+            ? "Item: " + res.items.slice(0, 6).map((it) => (it.price ? `${it.name} ${rupiah(it.price)}` : it.name)).join(", ")
+            : "",
+        );
       }
     } catch (e2) {
       setErr(e2 instanceof Error ? e2.message : "Struk belum terbaca. Coba foto lagi dengan cahaya lebih terang.");
@@ -194,7 +202,6 @@ function OcrMode() {
 
   async function confirm() {
     if (!result?.draft) return;
-    // account_id wajib ada agar saldo ikut berkurang (tanpa akun, transaksi tidak masuk ke saldo mana pun).
     const resolvedAccount = accountId ? Number(accountId) : accounts?.[0]?.id ?? null;
     const tx = await create.mutateAsync({
       type: "expense",
@@ -202,14 +209,18 @@ function OcrMode() {
       category_id: categoryId,
       account_id: resolvedAccount,
       description: description || null,
+      note: note || null,
       occurred_at: result.draft.occurred_at,
       source: "ocr",
       receipt_id: result.receipt_id,
     });
     saved(tx, `Tercatat dari struk: ${rupiah(tx.amount)}`);
     setResult(null);
+    setShowMore(false);
     if (fileRef.current) fileRef.current.value = "";
   }
+
+  const expCats = (categories ?? []).filter((c) => c.type === "expense");
 
   return (
     <div className="card stack">
@@ -228,42 +239,58 @@ function OcrMode() {
 
       {result?.draft && (
         <>
-          <div className="between">
-            <span className="hint">{result.merchant ?? "Struk"}</span>
-            <span className="pill">yakin {Math.round(result.confidence * 100)}%</span>
+          <div className="row">
+            <div className="field">
+              <label htmlFor="o-amount">Jumlah (Rp)</label>
+              <input id="o-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
+            </div>
+            <div className="field">
+              <label htmlFor="o-acc">Akun</label>
+              <select
+                id="o-acc"
+                value={accountId || (accounts?.[0] ? String(accounts[0].id) : "")}
+                onChange={(e) => setAccountId(e.target.value)}
+              >
+                {(accounts ?? []).map((a) => (
+                  <option key={a.id} value={a.id}>{a.name}</option>
+                ))}
+              </select>
+            </div>
           </div>
-          <div className="field">
-            <label htmlFor="o-amount">Jumlah (Rp)</label>
-            <input id="o-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
+          <div className="row">
+            <div className="field">
+              <label htmlFor="o-desc">Deskripsi</label>
+              <input id="o-desc" value={description} onChange={(e) => setDescription(e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="o-cat">Kategori</label>
+              <select id="o-cat" value={categoryId ?? ""} onChange={(e) => setCategoryId(e.target.value ? Number(e.target.value) : null)}>
+                <option value="">Tanpa kategori</option>
+                {expCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
           </div>
-          <div className="field">
-            <label htmlFor="o-desc">Deskripsi</label>
-            <input id="o-desc" value={description} onChange={(e) => setDescription(e.target.value)} />
-          </div>
-          <div className="field">
-            <label htmlFor="o-acc">Akun</label>
-            <select
-              id="o-acc"
-              value={accountId || (accounts?.[0] ? String(accounts[0].id) : "")}
-              onChange={(e) => setAccountId(e.target.value)}
-            >
-              {(accounts ?? []).map((a) => (
-                <option key={a.id} value={a.id}>{a.name}</option>
-              ))}
-            </select>
-            <span className="hint">Saldo akun ini yang akan berkurang.</span>
-          </div>
-          {result.items.length > 0 && (
+
+          <button type="button" className="more-toggle" onClick={() => setShowMore((v) => !v)} aria-expanded={showMore}>
+            <Icon name="dots" size={16} />
+            <span>{showMore ? "Sembunyikan detail" : `Detail & item (${result.items.length})`}</span>
+          </button>
+
+          {showMore && (
             <div className="stack-xs">
-              <span className="hint">Item terbaca ({result.items.length}):</span>
               {result.items.map((it, i) => (
                 <div key={i} className="between">
                   <span className="hint">{it.name}</span>
                   {it.price && <span className="hint tabular">{rupiah(it.price)}</span>}
                 </div>
               ))}
+              <div className="field">
+                <label htmlFor="o-note">Catatan</label>
+                <textarea id="o-note" rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+              </div>
             </div>
           )}
+
           <button className="btn btn-primary btn-block" onClick={confirm} disabled={create.isPending || !amount}>
             {create.isPending ? "Menyimpan…" : "Simpan transaksi"}
           </button>
@@ -280,9 +307,18 @@ function TransferMode({ link }: { link: CatatParams }) {
   const [from, setFrom] = useState(link.from ? String(link.from) : "");
   const [to, setTo] = useState(link.to ? String(link.to) : "");
   const [amount, setAmount] = useState("");
+  const [fee, setFee] = useState("");
+  const [feeDeducted, setFeeDeducted] = useState(false);
   const [description, setDescription] = useState("");
   const [note, setNote] = useState("");
+  const [showMore, setShowMore] = useState(false);
   const [err, setErr] = useState("");
+
+  const amtNum = Number(amount) || 0;
+  const feeNum = Number(fee) || 0;
+  const fromName = (accounts ?? []).find((a) => String(a.id) === from)?.name ?? "Asal";
+  const toName = (accounts ?? []).find((a) => String(a.id) === to)?.name ?? "Tujuan";
+  const feeTooBig = feeDeducted && feeNum > 0 && feeNum >= amtNum;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -291,17 +327,26 @@ function TransferMode({ link }: { link: CatatParams }) {
       setErr("Akun asal dan tujuan harus beda.");
       return;
     }
+    if (feeTooBig) {
+      setErr("Potongan harus lebih kecil dari nominal transfer.");
+      return;
+    }
+    const feeVal = feeNum;
     try {
       const tx = await transfer.mutateAsync({
-        amount: Number(amount),
+        amount: amtNum,
+        fee: feeVal,
+        fee_deducted: feeDeducted,
         account_id: Number(from),
         dest_account_id: Number(to),
         description: description || null,
         note: note || null,
       });
-      const names = (accounts ?? []).reduce<Record<string, string>>((m, a) => ((m[a.id] = a.name), m), {});
-      saved(tx, `${rupiah(tx.amount)} dipindah dari ${names[from]} ke ${names[to]}`);
+      const feeMsg = feeVal > 0 ? ` (admin ${rupiah(feeVal)})` : "";
+      saved(tx, `${rupiah(tx.amount)} masuk ke ${toName} dari ${fromName}${feeMsg}`);
       setAmount("");
+      setFee("");
+      setFeeDeducted(false);
       setDescription("");
       setNote("");
     } catch (e2) {
@@ -327,18 +372,51 @@ function TransferMode({ link }: { link: CatatParams }) {
           </select>
         </div>
       </div>
-      <div className="field">
-        <label htmlFor="t-amount">Jumlah (Rp)</label>
-        <input id="t-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
+      <div className="row">
+        <div className="field">
+          <label htmlFor="t-amount">Jumlah (Rp)</label>
+          <input id="t-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
+        </div>
+        <div className="field">
+          <label htmlFor="t-fee">Potongan / biaya admin (Rp)</label>
+          <input id="t-fee" inputMode="numeric" placeholder="0 (opsional)" value={fee} onChange={(e) => setFee(e.target.value.replace(/\D/g, ""))} />
+        </div>
       </div>
-      <div className="field">
-        <label htmlFor="t-desc">Deskripsi</label>
-        <input id="t-desc" maxLength={255} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="opsional" />
-      </div>
-      <div className="field">
-        <label htmlFor="t-note">Catatan</label>
-        <textarea id="t-note" rows={3} maxLength={2000} placeholder="opsional" value={note} onChange={(e) => setNote(e.target.value)} />
-      </div>
+
+      {feeNum > 0 && (
+        <div className="stack-xs">
+          <label className="check">
+            <input type="checkbox" checked={feeDeducted} onChange={(e) => setFeeDeducted(e.target.checked)} />
+            Potong dari nominal (tujuan terima lebih kecil)
+          </label>
+          {amtNum > 0 && (
+            <span className={feeTooBig ? "err" : "hint tabular"}>
+              {feeTooBig
+                ? "Potongan harus lebih kecil dari nominal transfer."
+                : `${fromName} −${rupiah(feeDeducted ? amtNum : amtNum + feeNum)} → ${toName} +${rupiah(feeDeducted ? amtNum - feeNum : amtNum)}`}
+            </span>
+          )}
+        </div>
+      )}
+
+      <button type="button" className="more-toggle" onClick={() => setShowMore((v) => !v)} aria-expanded={showMore}>
+        <Icon name="dots" size={16} />
+        <span>{showMore ? "Sembunyikan catatan" : "Deskripsi & catatan"}</span>
+      </button>
+
+      {showMore && (
+        <div className="stack">
+          <div className="field">
+            <label htmlFor="t-desc">Deskripsi</label>
+            <input id="t-desc" maxLength={255} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="opsional" />
+          </div>
+          <div className="field">
+            <label htmlFor="t-note">Catatan</label>
+            <textarea id="t-note" rows={3} maxLength={2000} placeholder="opsional" value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+        </div>
+      )}
+
       {err && <div className="err">{err}</div>}
       <button className="btn btn-primary btn-block" disabled={transfer.isPending || !amount || !from || !to}>
         {transfer.isPending ? "Memindahkan…" : "Pindahkan"}

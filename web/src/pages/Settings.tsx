@@ -17,7 +17,6 @@ import {
   useLogoutAll,
   useSaveCategory,
   useSessions,
-  useSetDefaultAccount,
   useUnlinkTelegram,
 } from "../lib/queries";
 import type { Category } from "../lib/types";
@@ -84,51 +83,6 @@ function TelegramLinkCard() {
           </button>
         </>
       )}
-    </div>
-  );
-}
-
-// "Akun utama untuk catat cepat" (FR-6.8): the account Catat Cepat, the bot and the receipt
-// flow use when none is named. The select shows what /auth/me resolved (the chosen account,
-// else the first one), so it is never blank while there are accounts.
-function DefaultAccountCard() {
-  const { user, refreshUser } = useAuth();
-  const { data: accounts } = useAccounts();
-  const setDefault = useSetDefaultAccount();
-  const toast = useToast();
-  const [err, setErr] = useState("");
-
-  if (!accounts || accounts.length === 0) return null;
-
-  async function change(id: number) {
-    setErr("");
-    try {
-      await setDefault.mutateAsync(id);
-      refreshUser();
-      toast({ message: "Tersimpan" });
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "Belum tersimpan. Coba lagi ya.");
-    }
-  }
-
-  return (
-    <div className="card stack">
-      <h2 className="card-title">Catat cepat</h2>
-      <div className="field">
-        <label htmlFor="default-account">Akun utama untuk catat cepat</label>
-        <select
-          id="default-account"
-          value={user?.default_account_id ?? ""}
-          disabled={setDefault.isPending}
-          onChange={(e) => void change(Number(e.target.value))}
-        >
-          {(accounts ?? []).map((a) => (
-            <option key={a.id} value={a.id}>{a.name}</option>
-          ))}
-        </select>
-        <span className="hint">Dipakai kalau kamu tidak memilih akun, juga oleh bot Telegram dan foto struk.</span>
-      </div>
-      {err && <div className="err">{err}</div>}
     </div>
   );
 }
@@ -261,7 +215,6 @@ export function Settings() {
         <div className="col">
           <AdminLinkCard />
           <SecurityCard />
-          <DefaultAccountCard />
           <TelegramLinkCard />
           <DataCard />
         </div>

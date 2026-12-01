@@ -36,6 +36,8 @@ class TransferCreate(BaseModel):
     amount: Amount
     account_id: int
     dest_account_id: int
+    fee: int = Field(default=0, ge=0, le=10**15)
+    fee_deducted: bool = False
     description: str | None = Field(default=None, max_length=255)
     occurred_at: datetime | None = None
     note: str | None = Field(default=None, max_length=2000)
@@ -116,11 +118,15 @@ class QuickPreview(BaseModel):
 
     readable: bool
     amount: int | None = None
-    type: Literal["expense", "income"] | None = None
+    type: Literal["expense", "income", "transfer"] | None = None
     description: str | None = None
     occurred_at: datetime | None = None
     category: CategoryOut | None = None
     account: AccountBrief | None = None
+    dest_account: AccountBrief | None = None
+    fee: int = 0
+    fee_deducted: bool = False
+    error: str | None = None
 
     model_config = {"from_attributes": True}
 

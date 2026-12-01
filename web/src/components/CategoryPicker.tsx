@@ -12,14 +12,16 @@ export function CategoryPicker({
   value,
   onChange,
   income = false,
+  compact = false,
 }: {
   categories: Category[];
   value: number | null;
   onChange: (id: number | null) => void;
   income?: boolean;
+  compact?: boolean;
 }) {
   return (
-    <div className="tiles" role="radiogroup" aria-label="Kategori">
+    <div className={"tiles" + (compact ? " tiles-compact" : "")} role="radiogroup" aria-label="Kategori">
       {categories.map((c) => {
         const tone = categoryTone(c.name, income || c.type === "income");
         const on = value === c.id;
@@ -33,7 +35,7 @@ export function CategoryPicker({
             onClick={() => onChange(on ? null : c.id)}
           >
             <span className="tile" style={{ "--tile-bg": tone.bg, "--tile-fg": tone.fg } as React.CSSProperties}>
-              <Icon name={categoryIcon(c.icon, c.name)} size={24} />
+              <Icon name={categoryIcon(c.icon, c.name)} size={compact ? 15 : 24} />
             </span>
             <span className="tile-label">{c.name}</span>
           </button>

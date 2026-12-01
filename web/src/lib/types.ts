@@ -137,11 +137,15 @@ export interface Transaction {
 export interface QuickPreview {
   readable: boolean;
   amount: number | null;
-  type: "expense" | "income" | null;
+  type: "expense" | "income" | "transfer" | null;
   description: string | null;
   occurred_at: string | null;
   category: Category | null;
   account: AccountBrief | null;
+  dest_account?: AccountBrief | null;
+  fee?: number;
+  fee_deducted?: boolean;
+  error?: string | null;
 }
 
 export type GoalKind = "tabungan" | "sisihan";

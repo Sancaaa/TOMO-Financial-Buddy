@@ -72,8 +72,12 @@ export function QuickAdd({
     setErr("");
     try {
       const tx = await quick.mutateAsync({ text, accountId });
+      const msg =
+        tx.type === "transfer"
+          ? `Transfer ${rupiah(tx.amount)}: ${tx.account?.name ?? "?"} → ${tx.dest_account?.name ?? "?"}`
+          : `Tercatat: ${rupiah(tx.amount)}, ${tx.category?.name ?? "tanpa kategori"}`;
       toast({
-        message: `Tercatat: ${rupiah(tx.amount)}, ${tx.category?.name ?? "tanpa kategori"}`,
+        message: msg,
         actions: [
           { label: "Urungkan", onClick: () => del.mutate(tx.id) },
           { label: "Ubah", onClick: () => setEditing(tx) },
@@ -136,17 +140,32 @@ export function QuickAdd({
             </>
           )}
           {!err && text.trim() && p?.readable && p.amount != null && p.occurred_at && (
-            <>
-              <span className="chip guess">{income ? "+" : ""}{rupiah(p.amount)}</span>
-              <span className="chip guess">
-                <span className="chip-tile" style={{ "--tile-bg": tone.bg, "--tile-fg": tone.fg } as React.CSSProperties}>
-                  <Icon name={categoryIcon(p.category?.icon, p.category?.name)} size={14} />
+            p.type === "transfer" ? (
+              <>
+                <span className="chip guess">{rupiah(p.amount)}</span>
+                <span className="chip guess">
+                  <Icon name="swap" size={14} /> {p.account?.name ?? "?"} → {p.dest_account?.name ?? "?"}
                 </span>
-                {p.category?.name ?? (income ? "Pemasukan" : "Lainnya")}
-              </span>
-              <span className="chip guess">{dayHeading(p.occurred_at)}</span>
-              {accountChip}
-            </>
+                {p.fee != null && p.fee > 0 && (
+                  <span className="chip guess">
+                    {p.fee_deducted ? `potong ${rupiah(p.fee)}` : `+admin ${rupiah(p.fee)}`}
+                  </span>
+                )}
+                <span className="chip guess">{dayHeading(p.occurred_at)}</span>
+              </>
+            ) : (
+              <>
+                <span className="chip guess">{income ? "+" : ""}{rupiah(p.amount)}</span>
+                <span className="chip guess">
+                  <span className="chip-tile" style={{ "--tile-bg": tone.bg, "--tile-fg": tone.fg } as React.CSSProperties}>
+                    <Icon name={categoryIcon(p.category?.icon, p.category?.name)} size={14} />
+                  </span>
+                  {p.category?.name ?? (income ? "Pemasukan" : "Lainnya")}
+                </span>
+                <span className="chip guess">{dayHeading(p.occurred_at)}</span>
+                {accountChip}
+              </>
+            )
           )}
           {!err && text.trim() && p && !p.readable && !preview.stale && (
             <>

@@ -39,7 +39,7 @@ export default defineConfig({
         name: "TOMO — teman catat keuangan",
         short_name: "TOMO",
         description: "Finance tracker pribadi: quick-add, OCR struk, analitik.",
-        theme_color: "#C93F35",
+        theme_color: "#5C3A28",
         background_color: "#F6ECDD",
         display: "standalone",
         start_url: "/",

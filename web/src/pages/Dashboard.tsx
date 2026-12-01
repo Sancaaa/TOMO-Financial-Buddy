@@ -127,7 +127,7 @@ export function Dashboard() {
               <>
                 <div className="stat">
                   <div className="stat-label">Total semua akun</div>
-                  <div className="stat-value hero">{rupiahSigned(netWorth.data.total)}</div>
+                  <div className={"stat-value hero" + (netWorth.data.total < 0 ? " neg" : "")}>{rupiahSigned(netWorth.data.total)}</div>
                 </div>
                 {netWorth.data.total < 0 && (
                   <div className="stack-xs mt-2">

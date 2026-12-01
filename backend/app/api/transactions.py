@@ -31,7 +31,13 @@ from app.schemas.transaction import (
 )
 from app.services.categorizer import learn_from_correction, suggest_category
 from app.services.money import MAX_AMOUNT
-from app.services.parser import parse_quick_input
+from app.services.parser import (
+    ParsedTransfer,
+    TransferError,
+    extract_account,
+    parse_quick_input,
+    parse_transfer_input,
+)
 from app.services.receipts import build_draft, process_receipt
 from app.services.revisions import record_revision
 from app.services.storage import detect_image_media_type
@@ -165,33 +171,125 @@ def create_batch(
 
 
 def _resolve_quick(db: Session, user: User, text: str, account_id: int | None = None):
-    """The one place that turns free text into (parsed, category, account).
+    """The one place that turns free text into (parsed, category, account, dest_account).
 
     Used by `quick_add` (saves), `quick_preview` and `preview-batch` (do not), so the chips
-    the web shows while typing can never differ from what Enter saves (D-42). A named
-    `account_id` replaces the default account; the caller has checked it is the user's.
+    the web shows while typing can never differ from what Enter saves (D-42). Detects transfers
+    (`tf`, `transfer`, `pindah`/`pindahin`, `topup`, `tarik/setor tunai`) and active accounts
+    named in `text` (same parser as Telegram).
     """
-    parsed = parse_quick_input(text, now_local())
+    from sqlalchemy import select
+
+    now = now_local()
+    active = list(
+        db.scalars(
+            select(Account)
+            .where(Account.user_id == user.id, Account.archived_at.is_(None))
+            .order_by(Account.id)
+        ).all()
+    )
+
+    tf = parse_transfer_input(text, active, now)
+    if isinstance(tf, TransferError):
+        return tf, None, None, None
+    if isinstance(tf, ParsedTransfer):
+        by_id = {a.id: a for a in active}
+        return tf, None, by_id.get(tf.account_id), by_id.get(tf.dest_account_id)
+
+    matched_acc = None
+    candidate = text
+    if account_id is None:
+        matched_acc, stripped = extract_account(text, active)
+        candidate = stripped if matched_acc is not None else text
+
+    parsed = parse_quick_input(candidate, now)
+    if parsed is None and matched_acc is not None:
+        parsed, matched_acc = parse_quick_input(text, now), None
     if parsed is None:
-        return None, None, None
+        return None, None, None, None
     category = suggest_category(db, parsed.description, parsed.type, user.id)
-    account = db.get(Account, account_id) if account_id is not None else default_account(db, user)
-    return parsed, category, account
+    account = (
+        db.get(Account, account_id)
+        if account_id is not None
+        else (matched_acc or default_account(db, user))
+    )
+    return parsed, category, account, None
 
 
-def _preview(parsed, category, account) -> QuickPreview:
+def _preview(parsed, category, account, dest_account=None) -> QuickPreview:
     if parsed is None:
         return QuickPreview(readable=False)
+    if isinstance(parsed, TransferError):
+        plain = parsed.message.replace("<code>", "").replace("</code>", "").replace("\n", " ")
+        return QuickPreview(readable=False, error=plain)
+    is_tf = isinstance(parsed, ParsedTransfer)
     return QuickPreview(
         readable=True,
         amount=parsed.amount,
-        type=parsed.type,
+        type="transfer" if is_tf else parsed.type,
         description=parsed.description or None,
         # Normalise to UTC to match saved TransactionOut timestamps (D-36, closes gap O14).
         occurred_at=parsed.occurred_at.astimezone(timezone.utc),
-        category=category,
+        category=None if is_tf else category,
         account=account,
+        dest_account=dest_account if is_tf else None,
+        fee=parsed.fee if is_tf else 0,
+        fee_deducted=parsed.fee_deducted if is_tf else False,
     )
+
+
+def _transfer_rows(
+    db: Session,
+    user_id: int,
+    *,
+    amount: int,
+    account_id: int,
+    dest_account_id: int,
+    fee: int,
+    fee_deducted: bool,
+    occurred_at: datetime,
+    description: str | None = None,
+    note: str | None = None,
+    raw_input: str | None = None,
+) -> list[Transaction]:
+    if fee_deducted and fee >= amount:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Potongan harus lebih kecil dari nominal transfer",
+        )
+    transfer_amount = amount - fee if fee_deducted else amount
+    rows = [
+        Transaction(
+            user_id=user_id,
+            amount=transfer_amount,
+            type="transfer",
+            account_id=account_id,
+            dest_account_id=dest_account_id,
+            description=description,
+            note=note,
+            occurred_at=occurred_at,
+            source="web",
+            raw_input=raw_input,
+        )
+    ]
+    if fee > 0:
+        src_acc = db.get(Account, account_id)
+        dst_acc = db.get(Account, dest_account_id)
+        fee_desc = f"Biaya transfer {src_acc.name if src_acc else '?'} → {dst_acc.name if dst_acc else '?'}"
+        fee_cat = suggest_category(db, fee_desc, "expense", user_id)
+        rows.append(
+            Transaction(
+                user_id=user_id,
+                amount=fee,
+                type="expense",
+                category_id=fee_cat.id if fee_cat else None,
+                account_id=account_id,
+                description=fee_desc,
+                occurred_at=occurred_at,
+                source="web",
+            )
+        )
+    return rows
 
 
 @router.post("/quick/preview", response_model=QuickPreview)
@@ -230,26 +328,48 @@ def quick_add(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> Transaction:
-    """Quick-add via teks bebas (mis. "makan 15k") — parser sama dengan bot."""
+    """Quick-add via teks bebas (mis. "makan 15k" atau "tf bca qris 200k") — parser sama dengan bot."""
     _assert_owned(db, Account, payload.account_id, user.id, "Akun")
-    parsed, category, account = _resolve_quick(db, user, payload.text, payload.account_id)
+    parsed, category, account, dest_account = _resolve_quick(
+        db, user, payload.text, payload.account_id
+    )
     if parsed is None:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "Nominal tidak terbaca. Contoh: makan 15k / gojek 24rb",
+            "Nominal tidak terbaca. Contoh: makan 15k / tf bca qris 200k",
         )
-    tx = Transaction(
-        user_id=user.id,
-        amount=parsed.amount,
-        type=parsed.type,
-        category_id=category.id if category else None,
-        account_id=account.id if account else None,
-        description=parsed.description or None,
-        occurred_at=parsed.occurred_at,
-        source="web",
-        raw_input=payload.text,
-    )
-    db.add(tx)
+    if isinstance(parsed, TransferError):
+        plain = parsed.message.replace("<code>", "").replace("</code>", "").replace("\n", " ")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, plain)
+    is_tf = isinstance(parsed, ParsedTransfer)
+    if is_tf:
+        rows = _transfer_rows(
+            db,
+            user.id,
+            amount=parsed.amount,
+            account_id=account.id,
+            dest_account_id=dest_account.id,
+            fee=parsed.fee,
+            fee_deducted=parsed.fee_deducted,
+            occurred_at=parsed.occurred_at,
+            description=parsed.description or None,
+            raw_input=payload.text,
+        )
+        db.add_all(rows)
+        tx = rows[0]
+    else:
+        tx = Transaction(
+            user_id=user.id,
+            amount=parsed.amount,
+            type=parsed.type,
+            category_id=category.id if category else None,
+            account_id=account.id if account else None,
+            description=parsed.description or None,
+            occurred_at=parsed.occurred_at,
+            source="web",
+            raw_input=payload.text,
+        )
+        db.add(tx)
     db.flush()
     db.commit()
     db.refresh(tx)
@@ -262,29 +382,30 @@ def create_transfer(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> Transaction:
-    """Pindah saldo antar akun (bukan pengeluaran/pemasukan)."""
+    """Pindah saldo antar akun (bukan pengeluaran/pemasukan). Optional `fee` becomes an expense on source."""
     if payload.account_id == payload.dest_account_id:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "Akun asal dan tujuan harus beda"
         )
     _assert_owned(db, Account, payload.account_id, user.id, "Akun asal")
     _assert_owned(db, Account, payload.dest_account_id, user.id, "Akun tujuan")
-    tx = Transaction(
-        user_id=user.id,
+    rows = _transfer_rows(
+        db,
+        user.id,
         amount=payload.amount,
-        type="transfer",
         account_id=payload.account_id,
         dest_account_id=payload.dest_account_id,
+        fee=payload.fee,
+        fee_deducted=payload.fee_deducted,
+        occurred_at=payload.occurred_at or now_local(),
         description=payload.description,
         note=payload.note,
-        occurred_at=payload.occurred_at or now_local(),
-        source="web",
     )
-    db.add(tx)
+    db.add_all(rows)
     db.flush()
     db.commit()
-    db.refresh(tx)
-    return tx
+    db.refresh(rows[0])
+    return rows[0]
 
 
 @router.post("/ocr", response_model=OCRResult)

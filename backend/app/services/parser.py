@@ -23,6 +23,8 @@ class ParsedTransfer:
     dest_account_id: int
     description: str
     occurred_at: datetime
+    fee: int = 0
+    fee_deducted: bool = False  # True ("potong"): dest gets amount - fee; False ("admin"): src pays amount + fee
 
 
 @dataclass
@@ -50,7 +52,12 @@ _ROUND_RE = re.compile(
     r"(?:ke\s+)?(?:(?:rp|idr)\.?\s*)?(\d[\d.,]*\d|\d)\s*(juta|ribu|jt|rb|k)?(?![a-z\d])",
     re.IGNORECASE,
 )
-_TF_RE = re.compile(r"^(tf|transfer|pindah(?:\s+saldo)?|top\s*up|isi\s+saldo|tarik\s+(?:tunai|atm)|atm|setor\s+(?:tunai|atm))\b", re.IGNORECASE)
+_TF_RE = re.compile(r"^(tf|transfer|pindah(?:in)?(?:\s+saldo)?|top\s*up|isi\s+saldo|tarik\s+(?:tunai|atm)|atm|setor\s+(?:tunai|atm))\b", re.IGNORECASE)
+_FEE_RE = re.compile(
+    r"\b(?:(potong|dipotong|potongan)|(admin|biaya|fee))\s+"
+    r"(?:(?:rp|idr)\.?\s*)?(\d[\d.,]*\d|\d)\s*(juta|ribu|jt|rb|k)?(?![a-z\d])",
+    re.IGNORECASE,
+)
 
 
 def _amount_value(num_raw: str, suffix: str | None) -> int | None:
@@ -153,6 +160,14 @@ def parse_quick_input(text: str, now: datetime) -> ParsedInput | None:
 
 def _alias_pairs(accounts: list) -> list[tuple[str, object]]:
     pairs = {a.name.strip().lower(): a for a in accounts}
+    hits: dict[str, list] = {}
+    for a in accounts:
+        for tok in re.findall(r"[a-z0-9]+", a.name.lower()):
+            if len(tok) >= 2 and tok not in ("bank", "akun", "rekening", "my", "dompet", "kartu"):
+                hits.setdefault(tok, []).append(a)
+    for tok, accs in hits.items():
+        if len(accs) == 1:
+            pairs.setdefault(tok, accs[0])
     cash = pairs.get("cash") or next((a for a in accounts if getattr(a, "type", None) == "cash"), None)
     if cash is not None:
         for alias in ("cash", "tunai", "dompet"):
@@ -191,10 +206,22 @@ def parse_transfer_input(
     is_tarik = verb.startswith(("tarik", "atm"))
     is_setor = verb.startswith("setor")
 
+    fee = 0
+    fee_deducted = False
+    fm = _FEE_RE.search(rest)
+    if fm:
+        parsed_fee = _amount_value(fm.group(3), fm.group(4))
+        if parsed_fee is not None:
+            fee = parsed_fee
+            fee_deducted = bool(fm.group(1))
+            rest = re.sub(r"\s+", " ", rest[: fm.start()] + " " + rest[fm.end() :]).strip()
+
     best = _best_amount_match(rest)
     if best is None:
         return None if is_topup else TransferError("Nominal transfer belum terbaca. Contoh: <code>tf bca qris 200k</code>")
     _, s, e, amount, _ = best
+    if fee_deducted and fee >= amount:
+        return TransferError("Potongan harus lebih kecil dari nominal transfer.")
     body = re.sub(r"\s+", " ", rest[:s] + " " + rest[e:]).strip()
 
     # Collect non-overlapping account matches left-to-right.
@@ -212,7 +239,7 @@ def parse_transfer_input(
         if cash is None or other is None:
             return TransferError(f"Sebutkan akun sumber/tujuannya ya.\nAkun aktifmu: {names}.")
         src, dst = (other, cash) if is_tarik else (cash, other)
-        return ParsedTransfer(amount, src.id, dst.id, "Tarik tunai" if is_tarik else "Setor tunai", occurred_at)
+        return ParsedTransfer(amount, src.id, dst.id, "Tarik tunai" if is_tarik else "Setor tunai", occurred_at, fee, fee_deducted)
 
     if is_topup and not found:
         return None  # e.g. "topup moblig 20k" -> regular expense
@@ -235,7 +262,7 @@ def parse_transfer_input(
     if src.id == dst.id:
         return TransferError("Akun asal dan tujuan harus beda.")
     cleaned = re.sub(r"\b(?:dari|ke|via|pake|pakai|->|→)\b", " ", body[:s0] + " " + body[e0:s1] + " " + body[e1:], flags=re.IGNORECASE)
-    return ParsedTransfer(amount, src.id, dst.id, _clean_desc(cleaned), occurred_at)
+    return ParsedTransfer(amount, src.id, dst.id, _clean_desc(cleaned), occurred_at, fee, fee_deducted)
 
 
 # --- Receipt caption / reply helpers ------------------------------------------

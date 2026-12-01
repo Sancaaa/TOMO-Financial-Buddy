@@ -9,10 +9,17 @@
  * draft: --tomato-700 (new), --text-3, --leaf-700, sidebar active text.
  */
 :root {
-  /* Brand (read from the logo SVG) */
+  /* Interactive accent: warm dark cocoa / espresso so everyday actions feel calm,
+     not alarming; red (--tomato-* / --danger) is reserved for warnings, errors & deletes. */
+  --accent-500: #7a523c;   /* focus rings, selected outlines */
+  --accent-600: #5c3a28;   /* primary solid buttons, white text 10.1:1 */
+  --accent-700: #462b1d;   /* button hover, links & active text on cream/accent-100 > 9:1 */
+  --accent-100: #e6d2ba;   /* soft warm latte tint for active nav, selected rows & chips */
+
+  /* Brand & semantic red (logo mascot, danger/delete, over-budget, negative balance) */
   --tomato-500: #df4e42;
-  --tomato-600: #c93f35;   /* solid button, white text 4.95:1. Not for small text on cream. */
-  --tomato-700: #b2352b;   /* tomato TEXT on cream 5.23:1, on --tomato-100 4.75:1 */
+  --tomato-600: #c93f35;   /* solid badge/heat, white text 4.95:1. Not for small text on cream. */
+  --tomato-700: #b2352b;   /* danger TEXT on cream 5.23:1, on --tomato-100 4.75:1 */
   --tomato-100: #fbdcd6;
   --blush-400:  #f36b57;
   --leaf-500:   #43b074;
@@ -24,7 +31,7 @@
 
   /* Warm neutrals */
   --bg:             #f6ecdd;
-  --bg-glow:        #fbe6e0;   /* the one faint glow, top right */
+  --bg-glow:        #f3e4d0;   /* soft warm top-right glow */
   --surface:        #fdf8ef;
   --surface-sunken: #f1e5d2;   /* right panel, inactive input, progress track */
   --border:         #e6d6bf;
