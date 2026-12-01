@@ -60,7 +60,7 @@ function SearchBox({
 }: {
   value: string;
   onCommit: (q: string) => void;
-  inputRef?: RefObject<HTMLInputElement | null>;
+  inputRef?: RefObject<HTMLInputElement>;
   placeholder: string;
 }) {
   const [text, setText] = useState(value);
@@ -306,7 +306,7 @@ interface Props {
   categories: Category[];
   accounts: Account[];
   accountSlots: Map<number, number>;
-  searchRef?: RefObject<HTMLInputElement | null>;
+  searchRef?: RefObject<HTMLInputElement>;
   onChange: Change;
 }
 
