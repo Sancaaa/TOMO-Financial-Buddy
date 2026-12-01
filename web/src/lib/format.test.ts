@@ -31,6 +31,13 @@ describe("rupiahShort", () => {
   it("nilai kecil apa adanya", () => {
     expect(rupiahShort(500)).toBe("Rp500");
   });
+  it("miliar, triliun, dan nilai negatif", () => {
+    expect(rupiahShort(1_500_000_000)).toBe("Rp1,5 M");
+    expect(rupiahShort(1_231_321_123_123)).toBe("Rp1,2 T");
+    expect(rupiahShort(-320_000)).toBe("−Rp320 rb");
+    expect(rupiahShort(-2_500_000)).toBe("−Rp2,5 jt");
+    expect(rupiahShort(-500)).toBe("−Rp500");
+  });
 });
 
 describe("label bulan", () => {

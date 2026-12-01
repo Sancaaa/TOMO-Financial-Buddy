@@ -15,9 +15,15 @@ export function rupiahSigned(value: number | null | undefined): string {
 // Short form for chart labels and chips, "Rp15 rb" / "Rp1,2 jt" (DESIGN.md section 7);
 // display only. A trailing ",0" is dropped, so 1.010.000 reads "Rp1 jt".
 export function rupiahShort(n: number): string {
-  if (n >= 1_000_000) return "Rp" + (n / 1_000_000).toFixed(1).replace(".", ",").replace(/,0$/, "") + " jt";
-  if (n >= 1_000) return "Rp" + Math.round(n / 1000) + " rb";
-  return "Rp" + n;
+  const sign = n < 0 ? "−" : "";
+  const abs = Math.abs(n);
+  const compact = (div: number, unit: string) =>
+    `${sign}Rp${(abs / div).toFixed(1).replace(".", ",").replace(/,0$/, "")} ${unit}`;
+  if (abs >= 1_000_000_000_000) return compact(1_000_000_000_000, "T");
+  if (abs >= 1_000_000_000) return compact(1_000_000_000, "M");
+  if (abs >= 1_000_000) return compact(1_000_000, "jt");
+  if (abs >= 1_000) return `${sign}Rp${Math.round(abs / 1000)} rb`;
+  return `${sign}Rp${abs}`;
 }
 
 const MONTHS = ["", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];

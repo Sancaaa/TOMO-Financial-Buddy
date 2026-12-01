@@ -373,7 +373,7 @@ function TransferMode({ link }: { link: CatatParams }) {
           </select>
         </div>
       </div>
-      <div className="row">
+      <div className="row row-end">
         <div className="field">
           <label htmlFor="t-amount">Jumlah (Rp)</label>
           <input id="t-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />

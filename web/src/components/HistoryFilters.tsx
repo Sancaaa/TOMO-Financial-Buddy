@@ -347,23 +347,25 @@ export function FilterBarCompact({ filter, categories, accounts, accountSlots, s
     <div className="hist-toolbar">
       <div className="fbar-row">
         <SearchBox value={filter.q} onCommit={(q) => onChange({ q })} inputRef={searchRef} placeholder="Cari transaksi" />
-        <button type="button" className={"btn btn-sm" + (inSheet > 0 ? " btn-on" : "")} onClick={() => setOpen(true)}>
-          <Icon name="sliders" size={15} />
-          <span>Filter{inSheet > 0 ? ` (${inSheet})` : ""}</span>
-        </button>
+        <div className="fbar-actions">
+          <button type="button" className={"btn btn-sm" + (inSheet > 0 ? " btn-on" : "")} onClick={() => setOpen(true)}>
+            <Icon name="sliders" size={15} />
+            <span>Filter{inSheet > 0 ? ` (${inSheet})` : ""}</span>
+          </button>
+          <select
+            className="fsort"
+            aria-label="Urutkan transaksi"
+            value={filter.sort}
+            onChange={(e) => onChange({ sort: e.target.value as TxSort })}
+          >
+            {SORT_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+        </div>
       </div>
       <div className="fbar-compact-sub">
         <div className="fscroll"><TypeSwitch filter={filter} onChange={onChange} /></div>
-        <select
-          className="fsort"
-          aria-label="Urutkan transaksi"
-          value={filter.sort}
-          onChange={(e) => onChange({ sort: e.target.value as TxSort })}
-        >
-          {SORT_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </select>
       </div>
       <ActiveChips filter={filter} categories={categories} accounts={accounts} onChange={onChange} />
       {open && (

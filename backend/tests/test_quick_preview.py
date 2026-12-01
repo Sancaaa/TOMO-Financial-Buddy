@@ -35,6 +35,10 @@ def test_preview_unreadable_is_200_not_an_error(auth_client):
         "occurred_at": None,
         "category": None,
         "account": None,
+        "dest_account": None,
+        "fee": 0,
+        "fee_deducted": False,
+        "error": None,
     }
     # an empty box (the user cleared the field) is also just "not readable"
     assert auth_client.post("/transactions/quick/preview", json={"text": ""}).json()["readable"] is False
