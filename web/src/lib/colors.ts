@@ -55,16 +55,29 @@ export const TOP_SLICES = 5;
  * summed amount would be money maths in the web (CLAUDE.md), so the row shows a count of
  * categories instead. A "Lainnya" amount needs the server to return it (a later API change).
  */
-export function chartSlices(items: { name: string; total: number }[]): Slice[] {
+export function chartSlices(items: { name: string; total: number; share_pct?: number | null }[]): Slice[] {
   const named = items.filter((c) => c.name !== "Lainnya");
-  const top = named.slice(0, TOP_SLICES).map((c, i) => ({
+  const top: Slice[] = named.slice(0, TOP_SLICES).map((c, i) => ({
     name: c.name,
     value: c.total,
     color: `var(--chart-${i + 1})`,
     slot: i + 1,
+    pct: c.share_pct ?? undefined,
   }));
   const rest = [...named.slice(TOP_SLICES), ...items.filter((c) => c.name === "Lainnya")];
   if (rest.length === 0) return top;
+  if (rest.length === 1 && rest[0].name === "Lainnya") {
+    return [
+      ...top,
+      {
+        name: "Lainnya",
+        value: rest[0].total,
+        color: "var(--chart-other)",
+        slot: "other",
+        pct: rest[0].share_pct ?? undefined,
+      },
+    ];
+  }
   const value = rest.reduce((sum, c) => sum + c.total, 0); // arc size only, see above
   return [...top, { name: "Lainnya", value, color: "var(--chart-other)", slot: "other", rest: true, count: rest.length }];
 }

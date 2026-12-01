@@ -1569,6 +1569,26 @@ run by the owner.
 
 **Consequence.** One tiny additive migration (`0012_recurring_interval_days.sql`, nullable `interval_days` column). `GET /budgets/workspace` adds backwards-compatible `income_rows` and `income_total`. Existing `/rencana/tutup-buku` notification links keep working by opening the Tutup buku sheet automatically.
 
+### D-56 — Web Analitik & Insight overhaul: 3 focused desktop tabs, lean low-text hierarchy, consistent Donut charts · accepted · 2026-12-02
+
+**What.**
+- **Shell & filters**: Removes `ContextStrip`, the confusing `Bandingkan` comparison dropdown (defaulting silently to `avg3`), and permanent date-range inputs from Analitik. `PeriodNav` and the compact `Akun` select dock right in `PageHead` beside the bell, eliminating the extra filter bar on `Ringkasan` and `Kategori` altogether (only `Arus kas & Tahunan` renders the compact `Bulanan | Tahunan` segmented switch + inline year stepper). Strips verbose filler captions, click instructions, and redundant calendar hints for low-text scannability (`deltaShort` displays `+12%` with full wording in tooltip).
+- **6 tabs → 3 focused desktop tabs** with proportional charts (`wide`/`full` viewBox + `max-height: 230px`, compact calendar cells, fixed `chartSlices` so a lone `"Lainnya"` category shows its real rupiah amount + `%` instead of `"1 kategori lain"`):
+  1. **`Ringkasan` (`/analitik/ringkasan`)**: 4-cell hairline KPI bar → 2-col hero (*Masuk & keluar* proportional flow bar chart defaulting to `Minggu` with `.active` switch + *Sorotan* compact) → 2-col detail (compact *Kalender pengeluaran* + *Pengeluaran per kategori* Donut & conditional *Merchant teratas*) → conditional *Transaksi tidak biasa*.
+  2. **`Kategori` (`/analitik/kategori`)**: 2 even-height Donut charts side-by-side (*Sebaran kategori* on left; *Tetap vs fleksibel* on right) → *Matriks kategori × 12 periode* (when ≥ 2 periods exist) → *Tren kategori* (`ValueBars wide` always rendered, showing a clean empty axis & period baseline when a category has no entries yet).
+  3. **`Arus kas & Tahunan` (`/analitik/arus-kas`)**: `Bulanan` view shows *Arus kas* (`Bars full tone="flow"`) + *Ringkasan per periode* table. `Tahunan` view shows 4-cell yearly KPI bar → 2-col hero (*12 periode* `Bars wide` + yearly *Per kategori* Donut matching `/akun`). Drops both *Perkiraan 90 hari* (`ForecastChart`) and *Daya tahan saldo* cards from the UI.
+- **Removed duplicates & redirects**: Drops the duplicate `Akun` tab (redirects `/analitik/akun` → `/akun`), folds useful `Pola` items into `Ringkasan` (dropping *Per hari dalam seminggu*, *Per hari siklus*, *Belanja kecil*, and *Langganan*; redirects `/analitik/pola` → `/analitik/ringkasan`), folds `Tahunan` into `Arus kas & Tahunan` (redirects `/analitik/tahunan` → `/analitik/arus-kas?tampilan=tahunan`), redirects `/rencana/perkiraan` → `/analitik/arus-kas`, updates `services/insights.py` forecast warning link to `/analitik/arus-kas`, and deletes unused `PlanForecast.tsx` and `ForecastChart.tsx`.
+- **Mobile (`InsightLight`, `< 768px`)**: Lean read-only scroll without `ContextStrip` — 4-cell KPI bar → *Sorotan* (only when present) → *Per kategori* Donut → *Kalender pengeluaran*.
+
+**Why.** Analitik had 6 overlapping tabs (an entire duplicate of `/akun`, repeated bar charts, 7 cluttered cards in `Pola`), double KPIs from `ContextStrip`, oversized SVG bar charts, verbose text clutter, and meaningless/questionable *Perkiraan 90 hari* (flat cliff graph) and *Daya tahan saldo* cards *(confirmed by owner, 2026-12-02)*.
+
+**Rejected.**
+- Keeping *Perkiraan 90 hari* line chart and *Daya tahan saldo* card: produced flat/cliff graphs and questionable multi-year runway figures from partial history; dedicated Account + Target handles emergency savings cleanly *(confirmed)*.
+- Keeping `Bandingkan` dropdown, `Per hari dalam seminggu`, `Per hari siklus`, and `Belanja kecil`: added toolbar confusion and low-value micro-charts *(confirmed)*.
+
+**Consequence.** No schema migration or breaking API change. Backend endpoints (`/analytics/*`, `/plan/forecast`, `/plan/emergency`) stay intact; `services/insights.py` points forecast warnings to `/analitik/arus-kas`.
+
+
 
 
 

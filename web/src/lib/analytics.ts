@@ -3,15 +3,12 @@ import type { CompareMode } from "./types";
 // Pure helpers for the Analitik / Insight screens (M19, pages.md 3.7 and 5).
 // No money maths: every sum, average, percentage and level comes from the server.
 
-export type AnalitikTab = "ringkasan" | "kategori" | "arus-kas" | "akun" | "pola" | "tahunan";
+export type AnalitikTab = "ringkasan" | "kategori" | "arus-kas";
 
 export const ANALITIK_TABS: { key: AnalitikTab; label: string }[] = [
   { key: "ringkasan", label: "Ringkasan" },
   { key: "kategori", label: "Kategori" },
-  { key: "arus-kas", label: "Arus kas & kekayaan" },
-  { key: "akun", label: "Akun" },
-  { key: "pola", label: "Pola" },
-  { key: "tahunan", label: "Tahunan" },
+  { key: "arus-kas", label: "Arus kas & Tahunan" },
 ];
 
 const TAB_KEYS = new Set<string>(ANALITIK_TABS.map((t) => t.key));
@@ -20,7 +17,7 @@ export function tabPath(tab: AnalitikTab): string {
   return `/analitik/${tab}`;
 }
 
-/** Tab key from a pathname like "/analitik/pola"; null for "/analitik" or an unknown path. */
+/** Tab key from a pathname like "/analitik/kategori"; null for "/analitik" or an unknown path. */
 export function tabFromPath(pathname: string): AnalitikTab | null {
   const m = /^\/analitik\/([^/]+)\/?$/.exec(pathname);
   return m && TAB_KEYS.has(m[1]) ? (m[1] as AnalitikTab) : null;
@@ -62,6 +59,13 @@ export function deltaText(
   if (pct === 0) return `Sama dengan ${base}${cutoffNote}`;
   const sign = pct > 0 ? `+${pct}%` : `−${Math.abs(pct)}%`;
   return `${sign} dari ${base}${cutoffNote}`;
+}
+
+/** Compact delta badge ("+12%", "−5%", "0%"), or null when there is no baseline. */
+export function deltaShort(pct: number | null | undefined, periodsUsed: number): string | null {
+  if (pct === null || pct === undefined || periodsUsed === 0) return null;
+  if (pct === 0) return "0%";
+  return pct > 0 ? `+${pct}%` : `−${Math.abs(pct)}%`;
 }
 
 /** Integer tenths -> "3,5×" or "3×" (display only; computed on server). */

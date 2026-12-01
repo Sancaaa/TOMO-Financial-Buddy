@@ -290,47 +290,92 @@ export function ValueBars({
   labels,
   titles,
   labelEvery = 1,
+  wide = false,
   ariaLabel,
 }: {
   values: number[];
   labels: string[];
   titles: string[];
   labelEvery?: number;
+  wide?: boolean;
   ariaLabel: string;
 }) {
-  const W = 320;
-  const H = 150;
-  const chartH = 104;
-  const base = 18 + chartH;
+  const [hovered, setHovered] = useState<number | null>(null);
+  const W = wide ? 860 : 380;
+  const H = 190;
+  const topPad = 18;
+  const leftPad = 56;
+  const chartH = 132;
+  const base = topPad + chartH;
+  const hasAny = values.some((v) => v > 0);
+  const maxVal = hasAny ? maxOf(values) : 0;
+  const halfVal = Math.round(maxVal / 2);
   const heights = barHeights(values, chartH);
   const n = Math.max(1, values.length);
-  const slot = W / n;
-  const barW = Math.min(28, slot * 0.7);
+  const slot = (W - leftPad) / n;
+  const barW = Math.min(wide ? 32 : 24, slot * 0.56);
+
   return (
-    <svg width="100%" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={ariaLabel}>
-      <text x={0} y={11} className="chart-text" fill="var(--text-3)">{rupiahShort(maxOf(values))}</text>
-      <line x1={0} x2={W} y1={base} y2={base} stroke="var(--border)" />
-      {values.map((v, i) => {
-        const x = i * slot + slot / 2;
-        return (
-          <g key={i}>
-            {v > 0 ? (
-              <rect x={x - barW / 2} y={base - heights[i]} width={barW} height={heights[i]} rx={Math.min(3, barW / 2)} fill="var(--series-expense)">
-                <title>{`${titles[i]}: ${rupiah(v)}`}</title>
-              </rect>
-            ) : (
-              <rect x={x - barW / 2} y={base - 2} width={barW} height={2} fill="var(--surface-sunken)">
-                <title>{`${titles[i]}: tidak ada pengeluaran`}</title>
-              </rect>
-            )}
-            {i % labelEvery === 0 && (
-              <text x={x} y={H - 6} textAnchor="middle" className="chart-text" fill="var(--text-3)">
-                {labels[i]}
-              </text>
-            )}
-          </g>
-        );
-      })}
-    </svg>
+    <div className="chart-wrap">
+      <div className="chart-readout tabular" aria-live="polite">
+        {hovered !== null && (
+          <span>
+            <strong>{titles[hovered]}</strong> · {rupiah(values[hovered] ?? 0)}
+          </span>
+        )}
+      </div>
+      <svg
+        width="100%"
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={ariaLabel}
+        onMouseLeave={() => setHovered(null)}
+      >
+        {hasAny && (
+          <text x={leftPad - 8} y={topPad + 4} textAnchor="end" className="chart-axis" fill="var(--text-3)">
+            {rupiahShort(maxVal)}
+          </text>
+        )}
+        <line x1={leftPad} x2={W} y1={topPad} y2={topPad} stroke="var(--border)" strokeDasharray="3 3" />
+        {hasAny && (
+          <text x={leftPad - 8} y={topPad + chartH / 2 + 4} textAnchor="end" className="chart-axis" fill="var(--text-3)">
+            {rupiahShort(halfVal)}
+          </text>
+        )}
+        <line x1={leftPad} x2={W} y1={topPad + chartH / 2} y2={topPad + chartH / 2} stroke="var(--border)" strokeDasharray="3 3" />
+        <text x={leftPad - 8} y={base + 4} textAnchor="end" className="chart-axis" fill="var(--text-3)">
+          0
+        </text>
+        <line x1={leftPad} x2={W} y1={base} y2={base} stroke="var(--border-strong)" />
+        {values.map((v, i) => {
+          const x = leftPad + i * slot + slot / 2;
+          const dimmed = hovered !== null && hovered !== i;
+          return (
+            <g
+              key={i}
+              opacity={dimmed ? 0.35 : 1}
+              onMouseEnter={() => setHovered(i)}
+              style={{ transition: "opacity 140ms ease" }}
+            >
+              <rect x={leftPad + i * slot} y={topPad - 4} width={slot} height={chartH + 8} fill="transparent" />
+              {v > 0 ? (
+                <rect x={x - barW / 2} y={base - heights[i]} width={barW} height={heights[i]} fill="var(--series-expense)">
+                  <title>{`${titles[i]}: ${rupiah(v)}`}</title>
+                </rect>
+              ) : (
+                <rect x={x - barW / 2} y={base - 3} width={barW} height={3} fill="var(--surface-sunken)">
+                  <title>{`${titles[i]}: tidak ada pengeluaran`}</title>
+                </rect>
+              )}
+              {i % labelEvery === 0 && (
+                <text x={x} y={H - 10} textAnchor="middle" className="chart-text" fill="var(--text-3)">
+                  {labels[i]}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
   );
 }

@@ -224,15 +224,17 @@ export function Bars({
   ariaLabel = "Tren bulanan",
   tone = "neutral",
   wide = false,
+  full = false,
 }: {
   data: TrendBar[];
   onPick?: (index: number) => void;
   ariaLabel?: string;
   tone?: "neutral" | "flow";
   wide?: boolean;
+  full?: boolean;
 }) {
   const [hovered, setHovered] = useState<number | null>(null);
-  const W = wide ? 640 : 380;
+  const W = full ? 880 : wide ? 640 : 380;
   const H = 196;
   const topPad = 20;
   const leftPad = 56;

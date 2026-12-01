@@ -18,7 +18,10 @@ export function Plan() {
   const wide = useMediaQuery("(min-width: 1280px)");
   const { pathname, search } = useLocation();
   const wantsClose = pathname.startsWith("/rencana/tutup-buku");
+  const wantsForecast = pathname.startsWith("/rencana/perkiraan");
   const tab = wantsClose ? "budget" : tabFromPath(pathname);
+
+  if (wantsForecast) return <Navigate to={{ pathname: "/analitik/arus-kas", search }} replace />;
 
   if (!wide) {
     return (
@@ -28,7 +31,7 @@ export function Plan() {
       </>
     );
   }
-  // "/rencana", "/rencana/perkiraan", or unknown segment redirects to Budget keeping ?periode=
+  // "/rencana" or unknown segment redirects to Budget keeping ?periode=
   if (!tab) return <Navigate to={{ pathname: tabPath("budget"), search }} replace />;
   return <PlanTabs tab={tab} initialCloseOpen={wantsClose} />;
 }

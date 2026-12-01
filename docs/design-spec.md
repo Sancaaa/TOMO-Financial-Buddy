@@ -95,7 +95,7 @@ Halaman **Kelola** yang sekarang mencampur dua hal berbeda. Pecah menjadi:
   - **Ringkas** (Beranda, Catat, Akun, Pengaturan, Kelola user): konten sampai 880px dengan panel, sampai 1200px tanpa panel.
   - **Kerja** (Riwayat, Rencana, Analitik): konten memakai seluruh lebar di kanan sidebar, sampai `--kerja-max` (1440px).
 - Panel kanan permanen hanya ada di Beranda (Terbaru, Mendatang). Riwayat membuka kartu detail kontekstual di sebelah kanan tabel hanya saat baris dipilih (D-54). Rencana dan Analitik tidak punya panel karena butuh lebarnya.
-- Strip konteks ringkas di bawah judul dipakai di Analitik (tidak dipakai di Beranda, Catat, Riwayat, Akun, Rencana, Pengaturan, dan Kelola user).
+- Strip konteks (`ContextStrip`) sudah tidak dipakai lagi di semua halaman (dihapus bertahap di Catat, Akun D-53, Riwayat D-54, Rencana D-55, dan Analitik D-56) karena setiap halaman kerja sudah memiliki strip KPI spesifiknya sendiri.
 
 ### Mobile <768px (Beranda)
 
@@ -304,7 +304,7 @@ di bawah tidak perlu 4,5:1; yang dihitung adalah teks.
 - Teks nama dan tanggalnya datang dari server (siklus budget); web tidak menghitung tanggal.
 
 **Strip konteks (ContextStrip)**
-- Di bawah judul halaman Analitik: Saldo total, Pemasukan, Pengeluaran periode ini, bar budget tipis, dan satu kalimat ramah. Dihapus dari Catat, Akun (D-53), Riwayat (D-54), dan Rencana (D-55).
+- Sudah dihentikan di seluruh halaman (dihapus dari Catat, Akun D-53, Riwayat D-54, Rencana D-55, dan Analitik D-56) agar tidak terjadi double KPI.
 
 **Teks angka (`.stat`)**
 - Setiap blok angka: label (13px, `--text-3`) di atas, nilai, lalu paling banyak SATU caption (13px, `--text-2`) hanya kalau menambah sesuatu. Angka tidak pernah tampil tanpa label.
@@ -331,10 +331,17 @@ di bawah tidak perlu 4,5:1; yang dihitung adalah teks.
 - Geometri (skala terhadap nilai terbesar) ada di `lib/chartGeom.ts` dan diuji; tidak ada angka hasil hitungan yang ditampilkan.
 
 **Tab, ruang kerja Budget, Tagihan & Target (Rencana, diperbarui D-55)**
-- Tab (`.tabs`): 3 tab bersih di bawah judul halaman desktop (`Budget · Tagihan · Target`); `Tutup buku` dibuka lewat tombol di toolbar Budget sebagai sheet, dan `Perkiraan` dipindah ke Analitik. Di bawah 1280px tampil `Rencana ringan` murni baca (read-only: progress budget, tagihan 14 hari, progress target terurut prioritas).
+- Tab (`.tabs`): 3 tab bersih di bawah judul halaman desktop (`Budget · Tagihan · Target`); `Tutup buku` dibuka lewat tombol di toolbar Budget sebagai sheet, dan `Perkiraan` dihentikan dari UI (D-56; `/rencana/perkiraan` dialihkan ke `/analitik/arus-kas`). Di bawah 1280px tampil `Rencana ringan` murni baca (read-only: progress budget, tagihan 14 hari, progress target terurut prioritas).
 - Budget: KPI 4 blok (`.rstrip.plan-kpi`: *Pemasukan rencana* yang langsung diambil dari tabel Pemasukan tanpa tombol `Ubah` terpisah, *Rencana keluar*, *Belum dialokasikan*, *Terpakai*; tanpa *Sisa aman per hari*) di atas satu kartu workspace terpadu berisi toolbar berlabel jelas (`Susun: Periode ini / Berikutnya`, `Simpan: Tiap bulan / Bulan ini saja`, `Isi rata-rata`, `Salin lalu`, `Tutup buku`), dua tabel 6 kolom sejajar dengan lebar kolom identik (`.plan-table` `table-layout: fixed`) — **Pemasukan** dulu (*Kategori*, *Rencana*, *Masuk*, —, *Status*, —) lalu **Pengeluaran** (*Kategori* + subteks rata-rata, *Rencana* editable cell, *Terpakai*, *Sisa*, *Status*, *Rollover* switch) — dan kontrol siklus budget sebaris di dasar kartu.
 - Tagihan: split 2 kolom desktop (kiri tabel berulang & cicilan mendukung jadwal `Mingguan / Bulanan / Tahunan / Tiap N hari` dengan kebab `⋯` via portal; kanan kartu sticky *30 hari ke depan*).
 - Target: grid kartu terurut prioritas (`Tinggi` → `Sedang` → `Rendah`), ikon garis (tanpa emoji), ring progress, kotak statistik 2 kolom *Sisa / Target–Estimasi*, satu tombol utama `Tambah tabungan`, dan kebab `⋯` via portal (*Riwayat setoran / Tarik / Ubah / Hapus*).
+
+**Analitik & Insight (diperbarui D-56)**
+- Desktop/tablet (`>= 768px`): 3 tab bersih (`Ringkasan · Kategori · Arus kas & Tahunan`) tanpa `ContextStrip`, tanpa dropdown `Bandingkan`, dan tanpa baris toolbar tambahan di `Ringkasan` / `Kategori` — filter `Akun` sejajar di header bersama `PeriodNav` dan bel (hanya `Arus kas & Tahunan` yang menampilkan saklar ringkas `Bulanan | Tahunan` + pemilih tahun). Teks dijaga seminimal mungkin: delta singkat (`+12%`, detail di tooltip), tanpa caption pengisi atau instruksi klik. Semua grafik dibatasi proporsional (`wide` viewBox + `max-height: 230–240px`) dalam grid 2 kolom berhierarki.
+- `Ringkasan`: KPI 4 blok → Hero 2 kolom (`Masuk & keluar` default `Minggu` + `Sorotan`) → Detail 2 kolom sejajar sama tinggi (`Kalender pengeluaran` dengan legenda ringkas `Sedikit ■■■■■ Banyak` + `Pengeluaran per kategori` Donut) → `Merchant teratas` & `Transaksi tidak biasa` kondisional.
+- `Kategori`: 2 Donut sejajar sama tinggi (`Sebaran kategori` di kiri, `Tetap vs fleksibel` di kanan) → `Matriks` (muncul saat ≥ 2 periode) → `Tren kategori` (`ValueBars wide` selalu tampil termasuk chart kosong saat kategori belum punya transaksi).
+- `Arus kas & Tahunan`: `Bulanan` menampilkan `Arus kas` (`Bars full`) + tabel `Ringkasan per periode` (tanpa `Perkiraan 90 hari` & `Daya tahan saldo`); `Tahunan` menampilkan KPI 4 blok → Hero 2 kolom (`12 periode` + `Per kategori` Donut seperti di `/akun`).
+- Mobile (`< 768px`, `Insight`): satu halaman baca ringan tanpa `ContextStrip` — KPI 4 sel → `Sorotan` (hanya bila ada) → `Per kategori` donut → `Kalender pengeluaran`.
 
 ## 9. Maskot dan cuteness
 

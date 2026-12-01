@@ -47,12 +47,10 @@ export function Heatmap({
 
   const selectedDay = selected ? days.find((d) => d.date === selected) : null;
   const hasThresholds = thresholds && thresholds[2] > 0;
-  const refCaption =
-    referenceSource === "budget"
-      ? "Warna = total pengeluaran hari itu (dibanding batas harian budget)."
-      : referenceSource === "usual"
-        ? "Warna = total pengeluaran hari itu (dibanding rata-rata harian biasanya)."
-        : "Warna = total pengeluaran hari itu.";
+  void referenceSource;
+  const levelTips = hasThresholds
+    ? ["Rp0", `≤ ${rupiahShort(thresholds[0])}`, `≤ ${rupiahShort(thresholds[1])}`, `≤ ${rupiahShort(thresholds[2])}`, `> ${rupiahShort(thresholds[2])}`]
+    : ["Rp0", "Rendah", "Sedang", "Tinggi", "Sangat tinggi"];
 
   return (
     <div>
@@ -86,23 +84,15 @@ export function Heatmap({
         })}
       </div>
 
-      <div className="heat-legend-ranges" aria-label="Skala warna pengeluaran harian">
-        {hasThresholds ? (
-          <>
-            <span className="heat-leg-item"><span className="heat heat-0 swatch" /> Rp0</span>
-            <span className="heat-leg-item"><span className="heat heat-1 swatch" /> ≤ {rupiahShort(thresholds[0])}</span>
-            <span className="heat-leg-item"><span className="heat heat-2 swatch" /> ≤ {rupiahShort(thresholds[1])}</span>
-            <span className="heat-leg-item"><span className="heat heat-3 swatch" /> ≤ {rupiahShort(thresholds[2])}</span>
-            <span className="heat-leg-item"><span className="heat heat-4 swatch" /> &gt; {rupiahShort(thresholds[2])}</span>
-          </>
-        ) : (
-          <>
-            <span className="heat-leg-item"><span className="heat heat-0 swatch" /> Rp0</span>
-            <span className="heat-leg-item"><span className="heat heat-2 swatch" /> Ada pengeluaran</span>
-          </>
-        )}
+      <div className="heat-legend" aria-label="Skala warna pengeluaran harian">
+        <span>Sedikit</span>
+        <span className="heat-swatches" aria-hidden="true">
+          {[0, 1, 2, 3, 4].map((lvl) => (
+            <span key={lvl} className={`heat heat-${lvl} swatch`} title={levelTips[lvl]} />
+          ))}
+        </span>
+        <span>Banyak</span>
       </div>
-      <p className="hint mt-2">{refCaption}</p>
 
       {selected && (
         <Sheet

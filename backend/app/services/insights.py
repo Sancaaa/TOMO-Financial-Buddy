@@ -49,7 +49,7 @@ def build_insights(db: Session, user_id: int, month: str | None = None, limit: i
         fz: date | None = forecast(db, user_id, days=90)["first_below_zero"]
         if fz is not None:
             when = f"{fz.day} {_MON[fz.month]}"
-            _add(items, "warning", f"Saldo diperkirakan di bawah nol pada {when}.", when, "/rencana/perkiraan", "alert")
+            _add(items, "warning", f"Saldo diperkirakan di bawah nol pada {when}.", when, "/analitik/arus-kas", "alert")
 
     budgeted = [c for c in ov.categories if c.budget > 0]
     if ov.total_budget and ov.total_spent > ov.total_budget and (ov.total_budget_explicit or len(budgeted) != 1):

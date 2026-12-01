@@ -251,7 +251,8 @@ No `ContextStrip`. Period picker docks right beside the bell on `Budget`.
 
 **Desktop: three tabs**, each with its own URL (`/rencana/budget`, `/rencana/tagihan`,
 `/rencana/target`). `Tutup buku` opens on demand as a sheet from `Budget` (and `/rencana/tutup-buku`
-opens it directly). `Perkiraan` moves out of Rencana tabs to Analitik.
+opens it directly). `Perkiraan` was retired from the UI (D-56; `/rencana/perkiraan` redirects to
+`/analitik/arus-kas`).
 
 | Tab | Content |
 |---|---|
@@ -281,33 +282,38 @@ lengkapnya di layar lebar."*
   `GET /plan/close?period=`. *Built in M18 as `GET /budgets/workspace`, `PUT /budgets/expected-income`, `POST /budgets/fill`, `GET /recurring/upcoming`, `GET /goals/{id}/deposits`, `GET /plan/forecast`, `GET /plan/emergency`, `GET /plan/close` (D-49).* Names are candidates; they are fixed in `docs/api.md` when
   built.
 
-### 3.7 Analitik (desktop) and Insight (mobile) — analysis (kerja on desktop)
+### 3.7 Analitik (desktop) and Insight (mobile) — analysis (kerja on desktop, updated D-56)
 
-**Desktop:** a **toolbar** under the title, shared by every tab (8.6): period or free range★ ·
-**"Bandingkan dengan"**★ *periode lalu / rata-rata 3 periode / rata-rata 6 periode / periode
-yang sama tahun lalu* · accounts★. Then **six tabs**, each with its own URL
-(`/analitik/ringkasan`, …). Definitions in section 5.
+No `ContextStrip` on either breakpoint. `PeriodNav` docks right beside the bell (hidden only in
+the `Tahunan` view).
+
+**Desktop / tablet (`>= 768px`): three focused tabs**, each with its own URL
+(`/analitik/ringkasan`, `/analitik/kategori`, `/analitik/arus-kas`). Legacy URLs redirect cleanly
+(`/analitik/akun` → `/akun`, `/analitik/pola` → `/analitik/ringkasan`,
+`/analitik/tahunan` → `/analitik/arus-kas?tampilan=tahunan`). The `Akun` filter docks directly in
+the header beside `PeriodNav` and the bell (no `Bandingkan` dropdown, no date-range toolbar, and
+no extra filter row on `Ringkasan` or `Kategori`; `Arus kas & Tahunan` has only the compact
+`Bulanan | Tahunan` switch and inline year stepper). Copy stays deliberately minimal: compact
+`+12%` deltas (full wording in hover tooltip), no filler captions or instructional hints.
+Definitions in section 5.
 
 | Tab | Content |
 |---|---|
-| **Ringkasan** | 4 × S: masuk · keluar · selisih · **savings rate**★, each with Δ against the chosen comparison. In vs out chart with granularity *Hari / Minggu / Bulan / Tahun*★ (ref): grid lines, a few axis values, a value bubble on hover or tap. Insight list★ (5.6), up to eight sentences |
-| **Kategori** | Donut + bar list with amount and Δ ("Makan Rp770 rb, +20% dari biasanya"). **Category × period matrix★** (12 periods; cells coloured on the spending scale; a cell opens Riwayat for that category and period). Trend of one chosen category★. **Tetap vs fleksibel**★ (5.4) |
-| **Arus kas & kekayaan★** | Net (in − out) per period; total saldo over time; savings rate over time |
-| **Akun** | Share per account over time, link to each account page (section 4) |
-| **Pola** | Calendar (8.4; a day opens a sheet with its rows); spending per weekday★; per day of the cycle★; small expenses★ (count and share); **unusual transactions★** (5.5); top merchants; subscriptions (recurring) |
-| **Tahunan★** | Twelve periods on one screen; total per category for the year; the most expensive period; seasons (Lebaran, school year) as notes on the chart |
+| **Ringkasan** | **Tier 1:** 4-cell hairline KPI bar (*Pemasukan · Pengeluaran · Selisih · Tabungan* with compact deltas). **Tier 2 (Hero 2-col):** *Masuk & keluar* proportional flow bar chart (`wide`, default *Minggu*, switchable *Hari · Minggu · Bulan*) beside *Sorotan* (`InsightList`, compact). **Tier 3 (2-col):** compact *Kalender pengeluaran* (`Heatmap`) beside *Pengeluaran per kategori* (`CategoryDonut` + `Detail` link to `Kategori`) and conditional *Merchant teratas*; conditional *Transaksi tidak biasa* below only when present |
+| **Kategori** | **Tier 1 (2 even-height Donut charts):** left = *Sebaran kategori* (`CategoryDonut`); right = *Tetap vs fleksibel* (`CategoryDonut`). **Tier 2:** *Matriks kategori × 12 periode* (6 on tablet; shown once ≥ 2 periods exist). **Tier 3:** *Tren kategori* (`ValueBars wide` — always rendered with axis & empty baseline even when a category has no entries yet) |
+| **Arus kas & Tahunan** | **`Bulanan` (default):** *Arus kas 12 periode* (`Bars full tone="flow"`) + *Ringkasan per periode* table (*Masuk · Keluar · Selisih · Tabungan · Saldo akhir*, click row → Riwayat). *Perkiraan 90 hari* and *Daya tahan saldo* are omitted to avoid flat/misleading projections. **`Tahunan`:** 4-cell yearly KPI bar → 2-col *12 periode {year}* (`Bars wide`) beside *Per kategori* (`CategoryDonut`, matching `/akun`) |
 
-**Mobile (Insight):** one scrolling page, no tabs, no toolbar beyond the shared period:
-sentence cards (5.6) → donut of the period with names → 6-period mini trend → calendar → top
-merchants. The matrix, Tahunan, free ranges and the comparison picker are desktop only (2.3).
+**Mobile (`< 768px`, Insight):** calm read-only vertical check without `ContextStrip`: 4-cell KPI
+bar (*Pemasukan · Pengeluaran · Selisih · Tabungan*) → *Sorotan periode ini* → *Per kategori*
+donut → *Kalender pengeluaran* → neutral desktop note.
 
-- **Actions:** change tab, period, range, comparison, accounts; tap a bar → Riwayat of its
-  range; a slice or matrix cell → Riwayat of the category; a calendar day → day sheet; an
-  account → its page; an insight → its drill-down.
-- **Flow:** Analitik → Kategori → the matrix shows Jajan darker for three periods → click the
-  latest cell → Riwayat filtered → sort by amount → finds the big rows.
-- **Low data:** every block that needs more periods than exist shows the low-data state (8.9)
-  instead of an empty chart.
+- **Actions:** change tab, period, custom date range, comparison, account, monthly/yearly view;
+  click a bar, slice, matrix cell, or category row → filtered Riwayat; tap a calendar day → day
+  sheet; click an insight → its drill-down.
+- **Flow:** Analitik → Ringkasan → scans KPIs, Sorotan, and spending calendar → switches to
+  Kategori → clicks a hot matrix cell → Riwayat filtered to that category and period.
+- **Low data:** multi-period blocks show calm low-data guidance instead of empty charts;
+  conditional blocks (*Transaksi tidak biasa*, *Merchant teratas*) hide completely when empty.
 - **API:** summary, trend, comparison, heatmap, top merchants exist. **New★:**
   `compare=prev|avg3|avg6|last_year`, `from` / `to` and `account_id` on the analytics
   endpoints; `?by=day|week|month|year` on trend; `GET /analytics/category-matrix?periods=`;
@@ -547,8 +553,8 @@ never grown. Same padding, title style and empty shape everywhere.
 - Colour = total spent that day, in absolute levels against a reference: the daily allowance
   when a budget exists, the usual per day otherwise. Levels: none, up to half, up to the
   reference, up to 1.5×, above 1.5×.
-- The legend prints the ranges in rupiah; the caption says "Warna = total pengeluaran hari
-  itu".
+- The legend shows a compact five-step swatch bar (`Sedikit ■■■■■ Banyak`, D-56), with the exact
+  rupiah threshold on each swatch's hover tooltip.
 - Today = a small dot under the number. Selected = a tomato outline; a tap opens the day's
   rows.
 - The same cream → honey → tomato scale colours the category × period matrix, so the colour
@@ -573,7 +579,7 @@ never grown. Same padding, title style and empty shape everywhere.
 | **Data table** | Sticky header and first column; numbers right-aligned and tabular; sortable headers; selected row highlighted. Cells show `1.250.000` with "Rp" in the column header. On a tablet the table scrolls sideways **inside its box**; the page never does |
 | **Editable cell** | Enter saves, Esc cancels, Tab moves to the next row; toast with Urungkan. Scope ("seterusnya / hanya periode ini") is one switch for the table, not per cell |
 | **Tabs** | Under the page header; each tab is a URL so Back and links work. Not used on mobile, where the light pages are one scroll |
-| **Toolbar** | Period or range, "Bandingkan dengan", accounts; sticky under the header |
+| **Filter controls** | Period and account selectors sit in `PageHead`; tab-local switches (e.g. `Bulanan \| Tahunan` on `Arus kas & Tahunan`) sit inline directly below tabs (D-56) |
 | **Range picker** | Two months side by side on desktop, a sheet on mobile; presets "Periode ini", "3 periode", "Tahun ini" |
 | **Insight card** | Icon tile + one sentence with the key number in bold + "Lihat". No chart inside |
 | **Multi-select bar** | Appears when rows are checked: "3 dipilih" + actions; Esc clears |

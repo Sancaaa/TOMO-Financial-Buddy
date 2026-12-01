@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { deltaText, parseCompare, ratioLabel, scopeQuery, tabFromPath, tabPath } from "./analytics";
+import { deltaShort, deltaText, parseCompare, ratioLabel, scopeQuery, tabFromPath, tabPath } from "./analytics";
 
 describe("analitik tabs", () => {
-  it("resolves known tabs and rejects unknown paths", () => {
+  it("resolves the 3 active tabs and rejects removed or unknown paths", () => {
     expect(tabFromPath("/analitik/ringkasan")).toBe("ringkasan");
-    expect(tabFromPath("/analitik/arus-kas")).toBe("arus-kas");
-    expect(tabFromPath("/analitik/tahunan/")).toBe("tahunan");
+    expect(tabFromPath("/analitik/kategori")).toBe("kategori");
+    expect(tabFromPath("/analitik/arus-kas/")).toBe("arus-kas");
+    expect(tabFromPath("/analitik/akun")).toBeNull();
+    expect(tabFromPath("/analitik/pola")).toBeNull();
+    expect(tabFromPath("/analitik/tahunan")).toBeNull();
     expect(tabFromPath("/analitik")).toBeNull();
     expect(tabFromPath("/analitik/tidak-ada")).toBeNull();
-    expect(tabPath("pola")).toBe("/analitik/pola");
+    expect(tabPath("arus-kas")).toBe("/analitik/arus-kas");
   });
 });
 
@@ -20,6 +23,10 @@ describe("deltaText", () => {
     expect(deltaText(20, "avg3", 3, 10)).toBe("+20% dari biasanya (s.d. hari ke-10)");
     expect(deltaText(null, "avg3", 3)).toBeNull();
     expect(deltaText(10, "avg3", 0)).toBeNull();
+    expect(deltaShort(12, 3)).toBe("+12%");
+    expect(deltaShort(-5, 1)).toBe("−5%");
+    expect(deltaShort(0, 2)).toBe("0%");
+    expect(deltaShort(12, 0)).toBeNull();
   });
 });
 
