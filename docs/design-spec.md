@@ -95,7 +95,7 @@ Halaman **Kelola** yang sekarang mencampur dua hal berbeda. Pecah menjadi:
   - **Ringkas** (Beranda, Catat, Akun, Pengaturan, Kelola user): konten sampai 880px dengan panel, sampai 1200px tanpa panel.
   - **Kerja** (Riwayat, Rencana, Analitik): konten memakai seluruh lebar di kanan sidebar, sampai `--kerja-max` (1440px).
 - Panel kanan permanen hanya ada di Beranda (Terbaru, Mendatang). Riwayat membuka kartu detail kontekstual di sebelah kanan tabel hanya saat baris dipilih (D-54). Rencana dan Analitik tidak punya panel karena butuh lebarnya.
-- Strip konteks ringkas di bawah judul dipakai di Catat, Rencana, dan Analitik (tidak dipakai di Beranda, Riwayat, Akun, Pengaturan, dan Kelola user).
+- Strip konteks ringkas di bawah judul dipakai di Rencana dan Analitik (tidak dipakai di Beranda, Catat, Riwayat, Akun, Pengaturan, dan Kelola user).
 
 ### Mobile <768px (Beranda)
 
@@ -304,7 +304,7 @@ di bawah tidak perlu 4,5:1; yang dihitung adalah teks.
 - Teks nama dan tanggalnya datang dari server (siklus budget); web tidak menghitung tanggal.
 
 **Strip konteks (ContextStrip)**
-- Di bawah judul halaman Catat, Rencana, dan Analitik: Saldo total, Pemasukan, Pengeluaran periode ini, bar budget tipis, dan satu kalimat ramah. Dihapus dari Akun (D-53) dan Riwayat (D-54) agar tidak bentrok dengan kartu saldo/hasil filter.
+- Di bawah judul halaman Rencana dan Analitik: Saldo total, Pemasukan, Pengeluaran periode ini, bar budget tipis, dan satu kalimat ramah. Dihapus dari Catat, Akun (D-53), dan Riwayat (D-54).
 
 **Teks angka (`.stat`)**
 - Setiap blok angka: label (13px, `--text-3`) di atas, nilai, lalu paling banyak SATU caption (13px, `--text-2`) hanya kalau menambah sesuatu. Angka tidak pernah tampil tanpa label.

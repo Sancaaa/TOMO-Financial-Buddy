@@ -74,7 +74,7 @@ lebar" line.
 
 ### 2.5 Global elements
 
-- **Context strip** under the page title: "Saldo total" (red when negative), "Pemasukan" (green), "Pengeluaran", a thin budget bar, and one friendly sentence (with soft warning banner when saldo < 0). Full on Beranda, compact on Catat / Rencana / Analitik, hidden on Riwayat (D-54), Akun (D-53), Pengaturan and Kelola user.
+- **Context strip** under the page title: "Saldo total" (red when negative), "Pemasukan" (green), "Pengeluaran", a thin budget bar, and one friendly sentence (with soft warning banner when saldo < 0). Full on Beranda, compact on Rencana / Analitik, hidden on Catat, Riwayat (D-54), Akun (D-53), Pengaturan and Kelola user.
 - **One shared period** (the budget cycle, D-32) in the URL (`?periode=2026-11`), kept when
   moving between Beranda, Riwayat, Rencana and Analitik. `/akun` is always live; period
   browsing for an account lives inside `/akun/:id` (period picker docked right beside the bell).
