@@ -178,3 +178,30 @@ def test_export_writes_plain_integers(auth_client):
     auth_client.post("/transactions", json={"amount": 15000, "type": "expense"})
     body = auth_client.get("/export").text
     assert ",15000," in body and "15000.00" not in body
+
+
+def test_category_icon_and_color_crud(auth_client):
+    created = auth_client.post(
+        "/categories",
+        json={"name": "Olahraga", "type": "expense", "icon": "bolt", "color": "biru"},
+    )
+    assert created.status_code == 201, created.text
+    cat = created.json()
+    assert cat["icon"] == "bolt" and cat["color"] == "biru"
+
+    updated = auth_client.patch(
+        f"/categories/{cat['id']}",
+        json={"icon": "star", "color": "ungu"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["icon"] == "star" and updated.json()["color"] == "ungu"
+
+    # color propagates onto transactions and budget workspace rows
+    tx = auth_client.post(
+        "/transactions",
+        json={"amount": 50000, "type": "expense", "category_id": cat["id"]},
+    )
+    assert tx.status_code == 201 and tx.json()["category"]["color"] == "ungu"
+    ws = auth_client.get("/budgets/workspace").json()
+    row = next(r for r in ws["rows"] if r["category_id"] == cat["id"])
+    assert row["icon"] == "star" and row["color"] == "ungu"

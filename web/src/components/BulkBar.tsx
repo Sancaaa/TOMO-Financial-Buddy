@@ -54,7 +54,7 @@ export function BulkBar({
 
   function renderCatList(list: Category[]) {
     return list.map((c) => {
-      const tone = categoryTone(c.name, c.type === "income");
+      const tone = categoryTone(c.name, c.type === "income", c.color);
       return (
         <button key={c.id} type="button" className="tx" onClick={() => { close(); void onCategory(c.id); }}>
           <span className="cat-badge" style={{ "--tile-bg": tone.bg, "--tile-fg": tone.fg } as React.CSSProperties}>

@@ -1588,6 +1588,24 @@ run by the owner.
 
 **Consequence.** No schema migration or breaking API change. Backend endpoints (`/analytics/*`, `/plan/forecast`, `/plan/emergency`) stay intact; `services/insights.py` points forecast warnings to `/analitik/arus-kas`.
 
+### D-57 — Pengaturan overhaul & editable category color and symbol · accepted · 2026-12-02
+
+**What.**
+- **Admin placement & cleaner Pengaturan layout**: Moves admin **`Kelola user`** out of the left column card into `PageHead` `right`, directly beside the notification bell. Rebalances Pengaturan into a clean 2-column `.settings-grid`: **Kategori** (grouped into **Pengeluaran** and **Pemasukan** in a compact 2-column tile grid) on the left; **Profil & keamanan** (moving the password form into an on-demand `PasswordSheet`), **Telegram**, and **Data & ekspor** stacked on the right.
+- **Editable category color & symbol**:
+  - Adds nullable `color VARCHAR(24)` on `categories` (`backend/migrations/0013_category_color.sql`), exposed via `CategoryOut`, `TransactionOut.category`, and `GET /budgets/workspace` rows.
+  - Stores **Soft Studio design-token keys** (`makan`, `kesehatan`, `jajan`, `transport`, `kuliah`, `income`, `kuota`, `biru`, `ungu`, `hiburan`, `kos`, `lainnya` — adding `--cat-biru-*` and `--cat-ungu-*` in `tokens.css`) instead of raw hex strings, preserving contrast guarantees and the zero-hardcoded-hex rule.
+  - Expands `Icon.tsx` with 21 curated stroke symbols (`CATEGORY_ICONS`) plus `users` for admin.
+  - `CategorySheet` includes a live badge preview, 12-swatch color picker, and 21-symbol picker; `categoryTone()` respects explicit saved `color` across Riwayat, Catat, Beranda, Rencana, and Pengaturan.
+
+**Why.** The previous Pengaturan had an unbalanced 4-card left column (with permanent password inputs and a standalone admin link card) beside one undifferentiated category list, and users could not customize category colors or icons *(requested by owner, 2026-12-02)*.
+
+**Rejected.**
+- Storing arbitrary user-picked `#RRGGBB` hex colors in the database: breaks TOMO's cream-canvas visual harmony and WCAG fg/bg contrast guarantees; curated Soft Studio token keys give 12 pleasant choices with zero contrast bugs.
+
+**Consequence.** One tiny additive migration (`0013_category_color.sql`, nullable `color` column). Existing categories (`color = NULL`) keep their exact previous automatic color mapping.
+
+
 
 
 

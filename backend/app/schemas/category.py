@@ -7,7 +7,8 @@ from app.services.money import Amount
 
 class CategoryBase(BaseModel):
     name: str = Field(min_length=1, max_length=60)
-    icon: str | None = None
+    icon: str | None = Field(default=None, max_length=40)
+    color: str | None = Field(default=None, max_length=24)
     type: Literal["expense", "income"] = "expense"
     monthly_budget: Amount | None = None
     budget_rollover: bool = False
@@ -20,7 +21,8 @@ class CategoryCreate(CategoryBase):
 
 class CategoryUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=60)
-    icon: str | None = None
+    icon: str | None = Field(default=None, max_length=40)
+    color: str | None = Field(default=None, max_length=24)
     type: Literal["expense", "income"] | None = None
     monthly_budget: Amount | None = None
     budget_rollover: bool | None = None

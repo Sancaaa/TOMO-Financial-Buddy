@@ -1389,3 +1389,38 @@ a.sharebar:hover .sharebar-name { color: var(--accent-700); }
 .notif-row:hover { background: var(--surface-sunken); }
 .notif-row.unread .notif-title { font-weight: 600; }
 .notif-title { font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+
+/* Pengaturan layout & category color/symbol management (D-57) */
+.settings-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); align-items: start; }
+@media (min-width: 1024px) { .settings-grid { grid-template-columns: minmax(0, 1.2fr) minmax(300px, 0.85fr); } }
+.settings-subsec { padding-top: var(--s-3); border-top: 1px solid var(--border); }
+.danger-link { color: var(--danger); font-size: 13px; }
+.cat-group-label { font-size: 12px; font-weight: 600; color: var(--text-3); }
+.cat-manage-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
+@media (min-width: 600px) { .cat-manage-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cat-manage-item {
+  display: flex; align-items: center; gap: var(--s-3); text-align: left;
+  padding: var(--s-2) var(--s-3); border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.cat-manage-item:hover { background: var(--surface-sunken); border-color: var(--border-strong); }
+.cat-manage-item:focus-visible { outline: 2px solid var(--accent-500); outline-offset: 1px; }
+.cat-manage-body { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.cat-manage-name { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.cat-preview {
+  display: flex; align-items: center; gap: var(--s-3);
+  padding: var(--s-3); border-radius: var(--r-md);
+  background: var(--surface-sunken); border: 1px solid var(--border);
+}
+.color-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.color-swatch-btn {
+  width: 34px; height: 34px; border-radius: var(--r-pill); padding: 0; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--tile-bg); border: 2px solid transparent;
+  transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.color-swatch-btn:hover { transform: scale(1.06); }
+.color-swatch-btn.active { border-color: var(--accent-600); box-shadow: 0 0 0 2px var(--surface) inset; }
+.color-swatch-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--tile-fg); }

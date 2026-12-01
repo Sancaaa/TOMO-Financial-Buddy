@@ -105,12 +105,12 @@ exists in the code**. Change this file in the same commit as any API change
 
 ## Categories — `/categories`
 
-`CategoryOut`: `{"id", "name", "icon", "type" (expense|income), "monthly_budget", "budget_rollover", "parent_id"}`
+`CategoryOut`: `{"id", "name", "icon", "color" (token key or null, D-57), "type" (expense|income), "monthly_budget", "budget_rollover", "parent_id"}`
 
 | Method | Path | Request | Response | Errors / notes |
 |---|---|---|---|---|
 | GET | `/categories` | Query `type`? | `[CategoryOut]` ordered by type, name | — |
-| POST | `/categories` | `{"name" (1–60), "icon"?, "type"?, "monthly_budget"?, "budget_rollover"?, "parent_id"?}` | 201 `CategoryOut` | 422 "Kategori induk tidak ditemukan" when `parent_id` is not yours (M14, S4) |
+| POST | `/categories` | `{"name" (1–60), "icon"? (≤40), "color"? (≤24, Soft Studio token key), "type"?, "monthly_budget"?, "budget_rollover"?, "parent_id"?}` | 201 `CategoryOut` | 422 "Kategori induk tidak ditemukan" when `parent_id` is not yours (M14, S4) |
 | PATCH | `/categories/{id}` | Same fields, all optional | `CategoryOut` | 404 · 422 "Kategori induk tidak ditemukan" (`parent_id` not yours) · 422 "Kategori tidak bisa jadi induk dirinya sendiri". Longer cycles (A → B → A) are not checked |
 | DELETE | `/categories/{id}` | — | 204. Transactions keep existing without a category; its keyword rules and budget overrides are deleted | 404 |
 

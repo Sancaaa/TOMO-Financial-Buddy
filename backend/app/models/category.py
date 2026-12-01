@@ -13,6 +13,7 @@ class Category(Base):
     )
     name: Mapped[str] = mapped_column(String(60), index=True)
     icon: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    color: Mapped[str | None] = mapped_column(String(24), nullable=True)
     type: Mapped[str] = mapped_column(String(10), default="expense")  # expense | income
     # monthly_budget: default budget berulang; override per-periode ada di modul budget (Fase 5)
     monthly_budget: Mapped[int | None] = mapped_column(BigInteger, nullable=True)

@@ -16,7 +16,7 @@ export function CategoryChips({
   onPick: (name: string) => void;
 }) {
   const { data: categories } = useCategories();
-  const icons = new Map((categories ?? []).map((c) => [c.name, c.icon]));
+  const byName = new Map((categories ?? []).filter((c) => c.type === "expense").map((c) => [c.name, c]));
 
   return (
     <section className="stack-xs">
@@ -26,14 +26,15 @@ export function CategoryChips({
       ) : (
         <div className="cat-scroll">
           {items.map((c) => {
-            const tone = categoryTone(c.name);
+            const meta = byName.get(c.name);
+            const tone = categoryTone(c.name, false, meta?.color);
             return (
               <button key={c.name} type="button" className="cat-chip" onClick={() => onPick(c.name)}>
                 <span
                   className="cat-badge sm"
                   style={{ "--tile-bg": tone.bg, "--tile-fg": tone.fg } as React.CSSProperties}
                 >
-                  <Icon name={categoryIcon(icons.get(c.name), c.name)} size={18} />
+                  <Icon name={categoryIcon(meta?.icon, c.name)} size={18} />
                 </span>
                 <span className="cat-chip-text">
                   <span className="cat-chip-name">{c.name}</span>

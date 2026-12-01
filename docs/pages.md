@@ -320,18 +320,25 @@ donut → *Kalender pengeluaran* → neutral desktop note.
   `GET /analytics/cashflow?periods=`; `GET /analytics/patterns`; `GET /analytics/insights`;
   `GET /analytics/year?year=`.
 
-### 3.8 Pengaturan — settings (ringkas)
+### 3.8 Pengaturan — settings (ringkas, updated D-57)
 
-- **Desktop:** a sub-menu on the left: **Profil & keamanan** (username, admin or not, "Ganti
-  password", signed-in devices★ with "Keluar dari semua perangkat"); **Kategori** (table:
-  name, icon, type; the *limit* lives in Rencana); **Telegram** (link, unlink); **Data**
-  (export everything★: transactions, accounts, budgets and goals; backup status once it exists;
-  "versi dan data" line); **Kelola user** (admins). *(Default account / "Akun utama" is managed
-  directly from the kebab menu on Akun, D-53.)*
+- **Header:** `Pengaturan` on the left; admin **`Kelola user`** button sits right beside the
+  notification bell (`PageHead` `right`).
+- **Desktop (balanced 2-column grid):**
+  - Left: **Kategori** card grouped clearly into **Pengeluaran** and **Pemasukan** (2-column tile
+    grid with custom color badge, custom stroke icon, and monthly budget/rollover meta). Clicking
+    any category or `+ Tambah` opens `CategorySheet` with live preview, **12 Soft Studio color
+    swatches**, **21 stroke symbols**, budget, rollover, and delete confirmation.
+  - Right: **Profil & keamanan** (username, role pill, `"Ganti password"` sheet button instead of
+    permanent password inputs, active devices list with `"Keluar lainnya"`), **Telegram** (link /
+    unlink), and **Data & ekspor** (CSV & JSON download + version summary). *(Default account /
+    "Akun utama" is managed directly from the kebab menu on Akun, D-53.)*
 - **Mobile:** the same sections stacked; Keluar at the bottom.
 - **Flow:** section → change → toast. Deleting a category or unlinking Telegram asks first
   and says what happens to the data.
-- **API:** exists except sessions listing and full export (**new★**).
+- **API:** `GET/POST/PATCH/DELETE /categories` (with `icon` & `color`, migration `0013`),
+  `GET /auth/sessions`, `POST /auth/logout-all`, `POST /auth/change-password`, `GET /export`,
+  `GET /export/all`.
 
 ### 3.9 Pemberitahuan — notifications★
 

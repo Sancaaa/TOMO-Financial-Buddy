@@ -63,6 +63,8 @@
   --cat-kos-bg: #e8dfd4;        --cat-kos-fg: #7a6350;
   --cat-kuliah-bg: #ddebd6;     --cat-kuliah-fg: #4b7f3a;
   --cat-kuota-bg: #d9ede6;      --cat-kuota-fg: #2f8a6f;
+  --cat-biru-bg: #dce6f5;       --cat-biru-fg: #36578c;
+  --cat-ungu-bg: #e6dff5;       --cat-ungu-fg: #66499c;
   --cat-lainnya-bg: var(--accent-100); --cat-lainnya-fg: var(--accent-600);
   --cat-income-bg: #ddf0e0;     --cat-income-fg: #2e7d4f;
 

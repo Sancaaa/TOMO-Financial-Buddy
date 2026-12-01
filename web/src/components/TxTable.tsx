@@ -103,7 +103,7 @@ export function TxTable({
             const transfer = tx.type === "transfer";
             const income = tx.type === "income";
             const catName = tx.category?.name ?? (income ? "Pemasukan" : "Lainnya");
-            const tone = adjust || transfer ? categoryTone("Lainnya") : categoryTone(tx.category?.name, income);
+            const tone = adjust || transfer ? categoryTone("Lainnya") : categoryTone(tx.category?.name, income, tx.category?.color);
             const titleText = adjust
               ? tx.description || "Penyesuaian saldo"
               : transfer

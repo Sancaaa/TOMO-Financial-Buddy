@@ -93,7 +93,7 @@ export function QuickAdd({
 
   const p = preview.data;
   const income = p?.type === "income";
-  const tone = categoryTone(p?.category?.name, income);
+  const tone = categoryTone(p?.category?.name, income, p?.category?.color);
   // Untouched, the chip shows what the server would use: what the preview says, else the default.
   const defaultAcc = (accounts ?? []).find((a) => a.id === user?.default_account_id) ?? null;
   const accountName = chosenAcc?.name ?? p?.account?.name ?? defaultAcc?.name ?? null;

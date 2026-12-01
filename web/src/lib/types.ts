@@ -26,6 +26,7 @@ export interface Category {
   id: number;
   name: string;
   icon: string | null;
+  color?: string | null;
   type: "expense" | "income";
   monthly_budget: number | null;
   budget_rollover: boolean;
@@ -532,6 +533,7 @@ export interface WorkspaceRow {
   category_id: number;
   name: string;
   icon: string | null;
+  color?: string | null;
   usual: number;
   previous: number;
   spent: number;
@@ -549,6 +551,7 @@ export interface IncomeWorkspaceRow {
   category_id: number;
   name: string;
   icon: string | null;
+  color?: string | null;
   received: number;
   plan: number;
   plan_source: "override" | "default" | "none";

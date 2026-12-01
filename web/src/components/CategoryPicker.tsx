@@ -23,7 +23,7 @@ export function CategoryPicker({
   return (
     <div className={"tiles" + (compact ? " tiles-compact" : "")} role="radiogroup" aria-label="Kategori">
       {categories.map((c) => {
-        const tone = categoryTone(c.name, income || c.type === "income");
+        const tone = categoryTone(c.name, income || c.type === "income", c.color);
         const on = value === c.id;
         return (
           <button

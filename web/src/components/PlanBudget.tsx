@@ -201,7 +201,7 @@ export function PlanBudget({ initialCloseOpen = false }: { initialCloseOpen?: bo
                 </thead>
                 <tbody>
                   {incomeRows.map((r) => {
-                    const tone = categoryTone(r.name, true);
+                    const tone = categoryTone(r.name, true, r.color);
                     const reached = r.plan > 0 && r.received >= r.plan;
                     return (
                       <tr key={r.category_id} className="static">
@@ -272,7 +272,7 @@ export function PlanBudget({ initialCloseOpen = false }: { initialCloseOpen?: bo
               </thead>
               <tbody>
                 {w.rows.map((r) => {
-                  const tone = categoryTone(r.name, false);
+                  const tone = categoryTone(r.name, false, r.color);
                   return (
                     <tr key={r.category_id} className="static">
                       <td>

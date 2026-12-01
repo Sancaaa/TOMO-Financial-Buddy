@@ -113,7 +113,7 @@ export function TxList({
             } else {
               const income = tx.type === "income";
               const catName = tx.category?.name ?? (income ? "Pemasukan" : "Lainnya");
-              const tone = categoryTone(tx.category?.name, income);
+              const tone = categoryTone(tx.category?.name, income, tx.category?.color);
               const accSlot = tx.account_id != null ? accountSlots?.get(tx.account_id) : undefined;
               content = (
                 <div className="tx">

@@ -7,11 +7,10 @@ import type { ReactNode } from "react";
  */
 export type IconName =
   // nav
-  | "home" | "list" | "plus" | "chart" | "settings" | "logout"
-  // kategori pengeluaran
+  | "home" | "list" | "plus" | "chart" | "settings" | "logout" | "users"
+  // kategori
   | "bowl" | "coffee" | "car" | "wifi" | "school" | "device-tv" | "heartbeat" | "dots"
-  // kategori pemasukan
-  | "wallet" | "award" | "briefcase"
+  | "wallet" | "award" | "briefcase" | "shopping-bag" | "gift" | "bolt" | "book" | "plane" | "music"
   // aksi / status
   | "camera" | "check" | "target" | "trophy" | "close" | "trash" | "star"
   | "arrow-up" | "arrow-down" | "arrow-left" | "chevron-left" | "chevron-right" | "swap" | "refresh" | "tag" | "spark" | "alert" | "bell"
@@ -63,6 +62,13 @@ const P: Record<IconName, ReactNode> = {
   search: <><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></>,
   download: <><path d="M12 4v11m0 0-4-4m4 4 4-4" /><path d="M5 19h14" /></>,
   sliders: <><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></>,
+  users: <><circle cx="9" cy="8.5" r="3" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0" /><circle cx="16.5" cy="9.5" r="2.2" /><path d="M16 14.5a4 4 0 0 1 4.5 4.5" /></>,
+  "shopping-bag": <><path d="M6 8h12l-1 11.5a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 19.5L6 8Z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></>,
+  gift: <><rect x="3.5" y="8" width="17" height="4" rx="1" /><path d="M5.5 12v7.5a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V12M12 8v12.5" /><path d="M12 8H9a2 2 0 1 1 0-4c2 0 3 4 3 4Zm0 0h3a2 2 0 1 0 0-4c-2 0-3 4-3 4Z" /></>,
+  bolt: <path d="M13 3 5.5 13.5H12L11 21l7.5-10.5H12L13 3Z" />,
+  book: <><path d="M4.5 5.5A2.5 2.5 0 0 1 7 3h12.5v16.5H7a2.5 2.5 0 0 0-2.5 2.5V5.5Z" /><path d="M7 19.5h12.5" /></>,
+  plane: <path d="M20.5 4.5 3.5 11l6.5 2.5 2.5 6.5 2.2-5 4.3 2.5 1.5-13Z" />,
+  music: <><path d="M9 18V6.5l10-2V16" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></>,
 };
 
 export function Icon({
@@ -98,12 +104,32 @@ export function Icon({
   );
 }
 
-/** Peta nama kategori → ikon, dipakai saat `Category.icon` kosong/tak dikenal. */
-const CATEGORY_ICON: Record<string, IconName> = {
-  bowl: "bowl", coffee: "coffee", car: "car", wifi: "wifi", home: "home",
-  school: "school", "device-tv": "device-tv", heartbeat: "heartbeat", dots: "dots",
-  wallet: "wallet", award: "award", briefcase: "briefcase",
-};
+/** Pilihan simbol kategori untuk pemilih di Pengaturan -> Kategori (D-57). */
+export const CATEGORY_ICONS: { key: IconName; label: string }[] = [
+  { key: "bowl", label: "Makan" },
+  { key: "coffee", label: "Kopi & jajan" },
+  { key: "shopping-bag", label: "Belanja" },
+  { key: "car", label: "Transport" },
+  { key: "home", label: "Rumah & kos" },
+  { key: "bolt", label: "Listrik & tagihan" },
+  { key: "wifi", label: "Internet & kuota" },
+  { key: "school", label: "Pendidikan" },
+  { key: "book", label: "Buku" },
+  { key: "device-tv", label: "Hiburan" },
+  { key: "music", label: "Musik" },
+  { key: "heartbeat", label: "Kesehatan" },
+  { key: "plane", label: "Perjalanan" },
+  { key: "gift", label: "Hadiah" },
+  { key: "wallet", label: "Dompet & kiriman" },
+  { key: "briefcase", label: "Kerja & gaji" },
+  { key: "award", label: "Beasiswa & bonus" },
+  { key: "target", label: "Target" },
+  { key: "star", label: "Favorit" },
+  { key: "tag", label: "Label" },
+  { key: "dots", label: "Lainnya" },
+];
+
+const CATEGORY_ICON_SET = new Set<string>(CATEGORY_ICONS.map((c) => c.key));
 
 const NAME_ICON: Record<string, IconName> = {
   Makan: "bowl", Jajan: "coffee", Transport: "car", "Kuota/Pulsa": "wifi",
@@ -115,7 +141,7 @@ export function categoryIcon(
   icon: string | null | undefined,
   name?: string | null,
 ): IconName {
-  if (icon && CATEGORY_ICON[icon]) return CATEGORY_ICON[icon];
+  if (icon && CATEGORY_ICON_SET.has(icon)) return icon as IconName;
   if (name && NAME_ICON[name]) return NAME_ICON[name];
   return "tag";
 }

@@ -234,6 +234,8 @@ di bawah tidak perlu 4,5:1; yang dihitung adalah teks.
 | Kos | `#E8DFD4` | `#7A6350` |
 | Kuliah | `#DDEBD6` | `#4B7F3A` |
 | Kuota/Pulsa | `#D9EDE6` | `#2F8A6F` |
+| Biru | `#DCE6F5` | `#36578C` |
+| Ungu | `#E6DFF5` | `#66499C` |
 | Lainnya | `#E6D2BA` (`--accent-100`) | `#5C3A28` (`--accent-600`) |
 | Pemasukan (semua) | `#DDF0E0` | `#2E7D4F` |
 

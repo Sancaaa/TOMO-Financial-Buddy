@@ -85,6 +85,7 @@ class WorkspaceRowOut(BaseModel):
     category_id: int
     name: str
     icon: str | None
+    color: str | None = None
     usual: int
     previous: int
     spent: int
@@ -122,6 +123,7 @@ class IncomeWorkspaceRowOut(BaseModel):
     category_id: int
     name: str
     icon: str | None
+    color: str | None = None
     received: int
     plan: int
     plan_source: Literal["override", "default", "none"]
