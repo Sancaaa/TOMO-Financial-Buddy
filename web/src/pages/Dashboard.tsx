@@ -249,7 +249,7 @@ export function Dashboard() {
               <CategoryDonut
                 slices={activeSlices}
                 total={activeTotal}
-                size={148}
+                size={132}
                 ariaLabel={catMode === "income" ? "Pemasukan per kategori" : "Pengeluaran per kategori"}
                 onPick={(name) => drilldown(name, catMode)}
                 onPickRest={() => navigate(analyticsPath)}

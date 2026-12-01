@@ -485,6 +485,8 @@ function ShareCard({ o, slots }: { o: AccountsOverview; slots: Map<number, numbe
         ? "Belum ada pengeluaran di bulan ini."
         : "Belum ada pemasukan di bulan ini.";
 
+  const hasNegative = mode === "saldo" && o.accounts.some((a) => a.balance < 0);
+
   return (
     <div className="card card-m">
       <div className="card-head">
@@ -505,15 +507,20 @@ function ShareCard({ o, slots }: { o: AccountsOverview; slots: Map<number, numbe
       {slices.length === 0 ? (
         <p className="hint">{emptyMsg}</p>
       ) : (
-        <CategoryDonut
-          slices={slices}
-          total={total}
-          ariaLabel={`Porsi ${mode} per akun`}
-          onPick={(name) => {
-            const id = byName.get(name);
-            if (id !== undefined) navigate(`/akun/${id}`);
-          }}
-        />
+        <>
+          <CategoryDonut
+            slices={slices}
+            total={total}
+            ariaLabel={`Porsi ${mode} per akun`}
+            onPick={(name) => {
+              const id = byName.get(name);
+              if (id !== undefined) navigate(`/akun/${id}`);
+            }}
+          />
+          {hasNegative && (
+            <p className="hint mt-2">Hanya menampilkan akun bersaldo positif.</p>
+          )}
+        </>
       )}
     </div>
   );

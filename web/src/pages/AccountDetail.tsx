@@ -83,7 +83,7 @@ export function AccountDetail() {
         />
       )}
 
-      <div className="seg" role="tablist" aria-label="Bagian akun">
+      <div className="seg page-seg" role="tablist" aria-label="Bagian akun">
         <button role="tab" aria-selected={tab === "analisis"} className={tab === "analisis" ? "active" : ""} onClick={() => setTab("analisis")}>
           Analisis
         </button>

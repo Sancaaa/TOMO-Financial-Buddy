@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { BatchAdd } from "../components/BatchAdd";
 import { CategoryPicker } from "../components/CategoryPicker";
 import { Icon } from "../components/Icon";
@@ -7,7 +7,7 @@ import { PageHead } from "../components/PageHead";
 import { TxEditSheet } from "../components/TxEditSheet";
 import { TxList } from "../components/TxList";
 import { useToast } from "../components/Toast";
-import { parseCatatParams, type CatatParams, type CatatTab } from "../lib/accounts";
+import { accountSlots, parseCatatParams, type CatatParams, type CatatTab } from "../lib/accounts";
 import { rupiah, todayInput } from "../lib/format";
 import {
   useAccounts,
@@ -35,37 +35,48 @@ export function Add() {
   useEffect(() => {
     if (link.tab) setMode(link.tab);
   }, [linkKey]);
-  const recent = useTransactions({ limit: 6 });
+  const recent = useTransactions({ limit: 10 });
+  const { data: accounts } = useAccounts();
+  const accSlots = accountSlots((accounts ?? []).map((a) => a.id));
   const [selected, setSelected] = useState<Transaction | null>(null);
 
   return (
-    <>
-      <PageHead title="Catat" />
+    <div className="home-layout-grid">
+      <div className="home-main">
+        <PageHead title="Catat" />
 
-      <div className="seg" role="tablist" aria-label="Cara mencatat">
-        <button role="tab" aria-selected={mode === "quick"} className={mode === "quick" ? "active" : ""} onClick={() => setMode("quick")}>Cepat</button>
-        <button role="tab" aria-selected={mode === "form"} className={mode === "form" ? "active" : ""} onClick={() => setMode("form")}>Form</button>
-        <button role="tab" aria-selected={mode === "ocr"} className={mode === "ocr" ? "active" : ""} onClick={() => setMode("ocr")}>Struk</button>
-        <button role="tab" aria-selected={mode === "transfer"} className={mode === "transfer" ? "active" : ""} onClick={() => setMode("transfer")}>Transfer</button>
-      </div>
+        <div className="seg page-seg" role="tablist" aria-label="Cara mencatat">
+          <button role="tab" aria-selected={mode === "quick"} className={mode === "quick" ? "active" : ""} onClick={() => setMode("quick")}>Cepat</button>
+          <button role="tab" aria-selected={mode === "form"} className={mode === "form" ? "active" : ""} onClick={() => setMode("form")}>Form</button>
+          <button role="tab" aria-selected={mode === "ocr"} className={mode === "ocr" ? "active" : ""} onClick={() => setMode("ocr")}>Struk</button>
+          <button role="tab" aria-selected={mode === "transfer"} className={mode === "transfer" ? "active" : ""} onClick={() => setMode("transfer")}>Transfer</button>
+        </div>
 
-      <div className="cols">
         <div className="col">
           {mode === "quick" && <BatchAdd accountPreset={link.accountId} />}
           {mode === "form" && <FormMode link={link} />}
           {mode === "ocr" && <OcrMode />}
           {mode === "transfer" && <TransferMode link={link} />}
         </div>
-        <div className="col">
-          <div className="card">
-            <h2 className="card-title">Baru saja dicatat</h2>
-            <TxList items={recent.data?.items ?? []} onSelect={setSelected} loading={recent.isLoading} />
-          </div>
-        </div>
       </div>
 
+      {/* Right sidebar matching Beranda: Baru saja dicatat */}
+      <aside className="home-rail" aria-label="Baru saja dicatat">
+        <div className="card-head">
+          <h2 className="card-title">Baru saja dicatat</h2>
+          <Link className="linkbtn" to="/riwayat">Semua</Link>
+        </div>
+        <TxList
+          items={recent.data?.items ?? []}
+          onSelect={setSelected}
+          loading={recent.isLoading}
+          showAccount
+          accountSlots={accSlots}
+        />
+      </aside>
+
       {selected && <TxEditSheet tx={selected} onClose={() => setSelected(null)} />}
-    </>
+    </div>
   );
 }
 
@@ -226,11 +237,28 @@ function OcrMode() {
   return (
     <div className="card stack">
       <input ref={fileRef} type="file" accept="image/*" capture="environment" onChange={onFile} hidden />
-      <button className="btn btn-primary btn-block" onClick={() => fileRef.current?.click()} disabled={ocr.isPending}>
-        {ocr.isPending ? "Membaca struk…" : (
-          <><Icon name="camera" size={18} /> Pilih atau foto struk</>
-        )}
-      </button>
+      {!result?.draft && !ocr.isPending ? (
+        <button
+          type="button"
+          className="ocr-dropzone"
+          onClick={() => fileRef.current?.click()}
+          disabled={ocr.isPending}
+        >
+          <span className="ocr-dropzone-ic" aria-hidden="true">
+            <Icon name="camera" size={24} />
+          </span>
+          <span className="ocr-dropzone-title">Pilih atau foto struk</span>
+          <span className="hint">Foto struk belanja agar nominal, kategori, dan daftar item otomatis terbaca.</span>
+        </button>
+      ) : (
+        <div className="between">
+          <span className="card-title mb-0">Hasil baca struk</span>
+          <button type="button" className="btn btn-sm" onClick={() => fileRef.current?.click()} disabled={ocr.isPending}>
+            <Icon name="camera" size={16} />
+            <span>Foto ulang</span>
+          </button>
+        </div>
+      )}
       {ocr.isPending && <div className="center"><span className="spinner" /><span className="hint">Tomo lagi baca strukmu…</span></div>}
       {err && <div className="err">{err}</div>}
 
@@ -356,8 +384,8 @@ function TransferMode({ link }: { link: CatatParams }) {
   }
 
   return (
-    <form className="card stack" onSubmit={submit}>
-      <div className="row">
+    <form className="card form-compact" onSubmit={submit}>
+      <div className="row row-end">
         <div className="field">
           <label htmlFor="t-from">Dari akun</label>
           <select id="t-from" value={from} onChange={(e) => setFrom(e.target.value)}>
@@ -400,28 +428,29 @@ function TransferMode({ link }: { link: CatatParams }) {
         </div>
       )}
 
-      <button type="button" className="more-toggle" onClick={() => setShowMore((v) => !v)} aria-expanded={showMore}>
-        <Icon name="dots" size={16} />
-        <span>{showMore ? "Sembunyikan catatan" : "Deskripsi & catatan"}</span>
-      </button>
-
       {showMore && (
-        <div className="stack">
+        <div className="stack-xs">
           <div className="field">
             <label htmlFor="t-desc">Deskripsi</label>
             <input id="t-desc" maxLength={255} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="opsional" />
           </div>
           <div className="field">
             <label htmlFor="t-note">Catatan</label>
-            <textarea id="t-note" rows={3} maxLength={2000} placeholder="opsional" value={note} onChange={(e) => setNote(e.target.value)} />
+            <textarea id="t-note" rows={2} maxLength={2000} placeholder="opsional" value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
         </div>
       )}
 
       {err && <div className="err">{err}</div>}
-      <button className="btn btn-primary btn-block" disabled={transfer.isPending || !amount || !from || !to}>
-        {transfer.isPending ? "Memindahkan…" : "Pindahkan"}
-      </button>
+      <div className="form-foot">
+        <button type="button" className="more-toggle" onClick={() => setShowMore((v) => !v)} aria-expanded={showMore}>
+          <Icon name="dots" size={16} />
+          <span>{showMore ? "Sembunyikan catatan" : "Deskripsi & catatan"}</span>
+        </button>
+        <button className="btn btn-primary form-submit" disabled={transfer.isPending || !amount || !from || !to}>
+          {transfer.isPending ? "Memindahkan…" : "Pindahkan"}
+        </button>
+      </div>
     </form>
   );
 }

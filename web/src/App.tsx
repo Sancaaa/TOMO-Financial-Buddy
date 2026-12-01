@@ -35,7 +35,7 @@ export function App() {
 
   return (
     <>
-      <Backdrop hasSidebar hasRail={pathname === "/"} />
+      <Backdrop hasSidebar hasRail={pathname === "/" || pathname === "/catat"} />
       <Routes>
         <Route path="/login" element={<Navigate to="/" replace />} />
         <Route element={<Layout />}>

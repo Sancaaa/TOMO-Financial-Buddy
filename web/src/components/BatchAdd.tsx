@@ -304,7 +304,7 @@ export function BatchAdd({
                     />
                     <button
                       type="button"
-                      className={"iconbtn" + (expanded ? " active" : "")}
+                      className={"kebab-btn" + (expanded ? " active" : "")}
                       aria-label={`Detail lengkap untuk ${r.line}`}
                       aria-expanded={expanded}
                       onClick={() => setOpenKey(expanded ? null : r.key)}

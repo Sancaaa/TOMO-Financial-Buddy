@@ -51,7 +51,7 @@ export function Layout() {
   // The user admin page lives under Pengaturan, so the menu stays lit there.
   const settingsActive = pathname.startsWith("/pengaturan") || pathname.startsWith("/admin");
   const isKerja = isKerjaPath(pathname);
-  const isHome = pathname === "/";
+  const hasRail = pathname === "/" || pathname === "/catat";
 
   // Keep the chosen period when moving between the period pages. Read from the URL here, so
   // a link built from a page that has no period in its URL (the default) stays clean.
@@ -63,7 +63,7 @@ export function Layout() {
 
   return (
     <ToastProvider>
-    <div className={"app" + (isKerja ? " kerja" : "") + (isHome ? " home-layout" : "")}>
+    <div className={"app" + (isKerja ? " kerja" : "") + (hasRail ? " home-layout" : "")}>
       {/* mobile (< 768): brand left, Rencana and settings gear right; no sidebar */}
       <header className="topbar">
         <div className="brand">
