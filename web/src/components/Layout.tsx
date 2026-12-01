@@ -34,7 +34,8 @@ const SETTINGS: Tab = { to: "/pengaturan", label: "Pengaturan", icon: "settings"
 const PLAN: Tab = { to: "/rencana", label: "Rencana", icon: "target" };
 
 // Pages that share the period in the URL (pages.md 2.5): links between them carry `?periode=`.
-const PERIOD_ROUTES = ["/", "/riwayat", "/akun", "/rencana", "/analitik"];
+// Akun itself is always live; period browsing lives inside each account's detail page.
+const PERIOD_ROUTES = ["/", "/riwayat", "/rencana", "/analitik"];
 
 // Routes that have a side panel (DESIGN.md section 5: Beranda and Riwayat).
 const PANEL_ROUTES = ["/", "/riwayat"];
@@ -115,7 +116,9 @@ export function Layout() {
             <div className="side-saldo">
               <div className="stat">
                 <span className="stat-label">Saldo total</span>
-                <span className="stat-value row">{rupiahSigned(netWorth.data.total)}</span>
+                <span className={"stat-value row" + (netWorth.data.total < 0 ? " neg" : "")}>
+                  {rupiahSigned(netWorth.data.total)}
+                </span>
               </div>
             </div>
           )}

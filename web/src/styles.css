@@ -366,17 +366,18 @@ a { color: var(--accent-700); text-decoration: none; }
 .stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .stat-label { font-size: 13px; line-height: 18px; color: var(--text-3); }
 .stat-value {
-  font-variant-numeric: lining-nums tabular-nums; font-weight: 600; color: var(--text);
+  font-family: var(--ff-sans);
+  font-variant-numeric: lining-nums tabular-nums; font-weight: 700; letter-spacing: -0.015em; color: var(--text);
   overflow-wrap: anywhere;
 }
 .stat-value.hero {
-  font-family: var(--ff-display); font-variation-settings: "SOFT" 100;
+  font-family: var(--ff-sans); font-weight: 700; letter-spacing: -0.02em;
   font-size: clamp(26px, 6.6vw, 32px); line-height: 38px;
 }
-/* 40px where the card is wide; smaller in a narrow card so "−Rp5.000.000" stays on one line */
-@media (min-width: 768px) { .stat-value.hero { font-size: clamp(30px, 2.7vw, 40px); line-height: 44px; } }
+/* 38px where the card is wide; smaller in a narrow card so "−Rp5.000.000" stays on one line */
+@media (min-width: 768px) { .stat-value.hero { font-size: clamp(30px, 2.7vw, 38px); line-height: 44px; } }
 .stat-value.mid { font-size: 22px; line-height: 28px; } /* not "card": that is the box class */
-.stat-value.row { font-size: 18px; line-height: 24px; }
+.stat-value.row { font-size: 18px; line-height: 24px; font-weight: 600; letter-spacing: normal; }
 .stat-value.income { color: var(--income); }
 .stat-value.neg { color: var(--danger); }
 .stat-unit { font-family: var(--ff-sans); font-size: 15px; font-weight: 500; color: var(--text-2); margin-left: var(--s-1); }
@@ -610,12 +611,16 @@ a { color: var(--accent-700); text-decoration: none; }
   background: none; border: none; width: 100%; text-align: left; font: inherit; color: inherit;
   min-height: 44px; padding: 0 var(--s-2); border-radius: var(--r-sm);
 }
-.legend button.li:hover { background: var(--surface-sunken); }
+.legend button.li:hover, .legend button.li.hovered { background: var(--surface-sunken); }
 .legend button.li.more .nm { color: var(--accent-700); font-weight: 500; }
 /* on a wide screen with a mouse the rows can be tighter than a finger needs; touch and tablets keep 44px */
 @media (min-width: 1280px) and (hover: hover) and (pointer: fine) { .legend button.li { min-height: 36px; } }
-.donut-row { display: flex; gap: var(--s-4); align-items: center; flex-wrap: wrap; }
-.donut-row .legend { flex: 1; min-width: 160px; }
+.donut-row {
+  flex: 1; display: flex; gap: var(--s-5); align-items: center; justify-content: center;
+  flex-wrap: wrap; padding: var(--s-2) 0;
+}
+.donut-svg { flex: none; }
+.donut-row .legend { flex: 1; min-width: 170px; }
 
 /* --- modal / sheet --- */
 .overlay {
@@ -707,10 +712,22 @@ a { color: var(--accent-700); text-decoration: none; }
 .lowdata-ghost line { stroke: var(--border); }
 .lowdata-text { color: var(--text-2); }
 .chart-text { font-family: var(--ff-sans); font-size: 12px; }
-.donut-center { font-family: var(--ff-display); font-weight: 600; font-size: 16px; }
+.chart-axis { font-family: var(--ff-sans); font-size: 11px; font-variant-numeric: lining-nums tabular-nums; }
+.chart-bar-val { font-family: var(--ff-sans); font-size: 10.5px; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
+.donut-center { font-family: var(--ff-sans); font-weight: 700; font-size: 15px; font-variant-numeric: lining-nums tabular-nums; }
+.donut-sub { font-family: var(--ff-sans); font-weight: 500; font-size: 11px; }
+.chart-wrap { display: flex; flex-direction: column; gap: var(--s-2); flex: 1; }
+.chart-readout { min-height: 22px; display: flex; align-items: center; font-size: 13px; line-height: 18px; color: var(--text); }
+.chart-readout-item { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.chart-readout-item .sw { width: 10px; height: 10px; border-radius: var(--r-pill); flex: none; }
 .sw-expense { background: var(--series-expense); }
 .sw-income { background: var(--series-income); }
-.legend-row { flex-direction: row; gap: var(--s-4); margin-top: var(--s-2); }
+.sw-in { background: var(--leaf-500); }
+.sw-out { background: var(--tomato-500); }
+.chart-readout .out { color: var(--danger); }
+.legend-row { flex-direction: row; gap: var(--s-2) var(--s-3); margin-top: auto; padding-top: var(--s-1); }
+.legend button.li.legend-pill { width: auto; min-height: 28px; padding: 2px 8px; }
+.legend button.li.legend-pill .nm { flex: none; }
 
 /* --- spending calendar (pages.md 8.4): 5 absolute levels, today = dot, selected = tomato outline --- */
 .heat-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s-1); }
@@ -782,7 +799,7 @@ a { color: var(--accent-700); text-decoration: none; }
 /* Reduced motion (DESIGN section 10): no bounce, no slide, no float, no spin; a short fade stays. */
 @media (prefers-reduced-motion: reduce) {
   .spinner, .skeleton, .bounce { animation: none; }
-  .swipe-fg, .track .fill, .btn:active, .navitem.add:active { transition: none; transform: none; }
+  .swipe-fg, .track .fill, .btn:active, .navitem.add:active, .acc-wallet:hover { transition: none; transform: none; }
   .toast { animation: toast-fade 150ms linear; }
   @keyframes toast-fade { from { opacity: 0; } to { opacity: 1; } }
 }
@@ -915,16 +932,145 @@ a.sharebar:hover .sharebar-name { color: var(--accent-700); }
 .sharebar-fill { display: block; height: 100%; border-radius: var(--r-pill); }
 .legend-wrap { flex-wrap: wrap; row-gap: var(--s-1); }
 
-.acc-card { color: inherit; text-decoration: none; gap: var(--s-3); }
-a.acc-card:hover { box-shadow: var(--shadow-2); }
-.acc-card .between { align-items: flex-start; }
-.acc-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--border); }
-.acc-compact .acc-right { text-align: right; }
-.sparkline { flex: none; max-width: 40%; height: auto; }
+/* Horizontal two-tone wallet-card carousel on Akun (header colour matches chart slot) */
+.acc-carousel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin-bottom: var(--s-2); }
+.acc-carousel-nav { display: none; align-items: center; gap: var(--s-1); }
+@media (min-width: 768px) { .acc-carousel-nav { display: inline-flex; } }
+
+.acc-carousel {
+  display: flex; gap: var(--s-4); overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; scroll-padding-inline: 2px;
+  padding: 2px 2px var(--s-3); margin: -2px -2px var(--s-3);
+  scrollbar-width: none; cursor: grab;
+}
+.acc-carousel.dragging { cursor: grabbing; scroll-snap-type: none; user-select: none; }
+.acc-carousel::-webkit-scrollbar { display: none; }
+
+.acc-wallet {
+  position: relative; overflow: hidden; flex: 0 0 288px; min-height: 178px;
+  display: flex; flex-direction: column;
+  border-radius: var(--r-lg);
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-1);
+  scroll-snap-align: start;
+  transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+@media (min-width: 768px) { .acc-wallet { flex-basis: 300px; min-height: 184px; } }
+.acc-wallet:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
+
+.acc-wallet-head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-2);
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
+  color: var(--on-brand);
+}
+.acc-wallet-title {
+  display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1;
+  color: inherit; text-decoration: none;
+}
+.acc-wallet-name {
+  font-size: 15px; line-height: 20px; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.acc-wallet-star {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 22px; height: 22px; border-radius: var(--r-pill);
+  background: var(--on-card-badge); color: var(--on-brand);
+}
+.acc-wallet-body {
+  display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-3);
+  flex: 1; padding: var(--s-3) var(--s-4) var(--s-4);
+  color: inherit; text-decoration: none;
+}
+.acc-wallet-type { font-size: 12px; line-height: 16px; color: var(--text-3); margin-bottom: 2px; display: block; }
+/* Same DM Sans family as Masuk/Keluar so all numbers on the card feel cohesive */
+.acc-wallet-bal {
+  display: block; font-family: var(--ff-sans);
+  font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.015em;
+  color: var(--text);
+}
+.acc-wallet-bal.neg { color: var(--danger); }
+
+.acc-wallet-stats {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3);
+  padding-top: var(--s-3); border-top: 1px solid var(--border);
+}
+.acc-wallet-stat { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.acc-wallet-stat-label { font-size: 12px; line-height: 16px; color: var(--text-3); }
+.acc-wallet-stat-val { font-family: var(--ff-sans); font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text); }
+.acc-wallet-stat-val.in { color: var(--income); }
+
+/* Empty "+ Tambah akun" card at the right end of the carousel */
+.acc-add-card {
+  flex: 0 0 220px; min-height: 178px; scroll-snap-align: start;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2);
+  padding: var(--s-4); border-radius: var(--r-lg);
+  border: 2px dashed var(--border-strong); background: var(--surface);
+  color: var(--text); font: inherit; cursor: pointer; text-align: center;
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+@media (min-width: 768px) { .acc-add-card { flex-basis: 236px; min-height: 184px; } }
+.acc-add-card:hover { border-color: var(--accent-600); background: var(--accent-100); }
+.acc-add-card:focus-visible { outline: 2px solid var(--accent-500); outline-offset: 2px; }
+.acc-add-ic {
+  width: 44px; height: 44px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--accent-100); color: var(--accent-700);
+}
+.acc-add-card:hover .acc-add-ic { background: var(--accent-600); color: var(--on-brand); }
+.acc-add-title { font-size: 15px; line-height: 20px; font-weight: 600; color: var(--text); }
+
+/* Compact segmented switch inside card headers (Saldo / Keluar / Masuk) */
+.mini-seg {
+  display: inline-flex; align-items: center; gap: 2px; padding: 3px;
+  border-radius: var(--r-pill); background: var(--surface-sunken);
+}
+.mini-seg button {
+  border: none; background: transparent; color: var(--text-2);
+  font: inherit; font-size: 12px; line-height: 16px; font-weight: 500;
+  padding: 5px 10px; border-radius: var(--r-pill); cursor: pointer; white-space: nowrap;
+}
+.mini-seg button.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow-1); }
+.legend-pct { color: var(--text-3); font-weight: 400; }
+.pagehead-back { flex: none; }
+.acc-head-star {
+  display: inline-flex; align-items: center; justify-content: center;
+  margin-left: 6px; color: var(--tomato-600); vertical-align: -2px;
+}
+
+/* Seamless borderless kebab button & popover (fixed when triggered from a scroll container) */
+.kebab-wrap { position: relative; flex-shrink: 0; }
+.kebab-btn {
+  width: 36px; height: 36px; border-radius: var(--r-pill); border: none;
+  background: transparent; color: var(--text-2); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.kebab-btn:hover, .kebab-btn.active { background: var(--surface-sunken); color: var(--text); }
+.kebab-btn:disabled { opacity: 0.35; cursor: default; background: transparent; }
+.kebab-btn:focus-visible { outline: 2px solid var(--accent-500); outline-offset: 1px; }
+.kebab-btn.on-card { color: var(--on-card-muted); margin: -6px -6px -6px 0; }
+.kebab-btn.on-card:hover, .kebab-btn.on-card.active { background: var(--on-card-hover); color: var(--on-brand); }
+.kebab-btn.on-card:focus-visible { outline-color: var(--on-brand); }
+
+.kebab-pop {
+  position: absolute; right: 0; top: calc(100% + var(--s-1)); z-index: 40;
+  min-width: 184px; padding: var(--s-1);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-2);
+  display: flex; flex-direction: column;
+}
+.kebab-pop.kebab-fixed { position: fixed; z-index: 70; }
+.kebab-item {
+  display: block; width: 100%; text-align: left; text-decoration: none;
+  padding: var(--s-2) var(--s-3); border: none; border-radius: var(--r-sm);
+  background: transparent; color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+}
+.kebab-item:hover { background: var(--surface-sunken); }
+.kebab-item.danger { color: var(--danger); }
+.kebab-item.danger:hover { background: var(--tomato-100); }
+.tx .amt.neg { color: var(--danger); }
 
 .backlink { font-size: 14px; margin: 0 0 var(--s-3); }
 .acc-head { display: flex; flex-direction: column; gap: var(--s-4); margin-bottom: var(--s-4); }
-.acc-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.acc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 .acc-actions .btn { min-height: 44px; }
 .arsip { margin-top: var(--s-4); }
 .arsip summary, .pola summary { cursor: pointer; margin-bottom: 0; }

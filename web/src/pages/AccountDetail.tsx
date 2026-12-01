@@ -1,239 +1,155 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AccountSheet } from "../components/AccountSheet";
-import { LineChart, ShareBars, ValueBars, type ShareRow } from "../components/AccountCharts";
-import { Bars } from "../components/Charts";
-import { ConfirmButton } from "../components/ConfirmSheet";
+import { AccountSheet, AdjustSheet } from "../components/AccountSheet";
+import { Bars, CategoryDonut, type Slice } from "../components/Charts";
+import { ConfirmSheet } from "../components/ConfirmSheet";
+import { Icon } from "../components/Icon";
 import { LowData } from "../components/LowData";
 import { PageHead } from "../components/PageHead";
-import { Sheet } from "../components/Sheet";
 import { useToast } from "../components/Toast";
 import { TxEditSheet } from "../components/TxEditSheet";
 import { TxList } from "../components/TxList";
-import { SMALL_OPTIONS, accountTypeLabel, riwayatLink } from "../lib/accounts";
+import { accountTypeLabel, riwayatLink } from "../lib/accounts";
 import { useAuth } from "../lib/auth";
-import { monthShort, rupiah, rupiahSigned, shortDate } from "../lib/format";
-import { parsePeriod, usePeriod } from "../lib/period";
+import { monthShort, rupiah, rupiahSigned } from "../lib/format";
+import { usePeriod } from "../lib/period";
 import {
   useAccountPattern,
   useAccountsAll,
-  useAdjustAccount,
   useDeleteAccount,
   useSaveAccount,
   useSetDefaultAccount,
   useTransactions,
 } from "../lib/queries";
-import { useMediaQuery } from "../lib/useMediaQuery";
 import type { Account, AccountPattern, Transaction } from "../lib/types";
 
-const WEEKDAYS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
-const WEEKDAYS_LONG = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
-
 /**
- * One account (pages.md 3.5 and 4): its saldo and what it does, as charts and numbers, never as
- * a verdict. Everything printed comes from GET /accounts/{id}/pattern and the account's own
- * rows; the charts only draw. On a phone the pattern charts sit in a folded "Pola" block.
+ * Single account detail: large back button + account name on the left, period picker
+ * docked right beside notifications, focused summary card, and 2 tabs:
+ * Analisis (left, default: 4 clean cards) and Mutasi (right, pure transaction list).
  */
 export function AccountDetail() {
   const { id: rawId } = useParams();
   const accId = rawId && /^\d{1,9}$/.test(rawId) ? Number(rawId) : null;
   const { period, currentPeriod } = usePeriod();
   const [params] = useSearchParams();
-  const desktop = useMediaQuery("(min-width: 768px)");
-  const [small, setSmall] = useState<number>(25000);
-  const pattern = useAccountPattern(accId, period, small);
+  const [tab, setTab] = useState<"analisis" | "mutasi">("analisis");
+  const pattern = useAccountPattern(accId, period, 25000);
   const all = useAccountsAll();
   const rows = useTransactions(
-    { account_id: accId ?? undefined, month: period, limit: 10 },
+    { account_id: accId ?? undefined, month: period, limit: 30 },
     accId !== null && period !== undefined,
   );
   const [selected, setSelected] = useState<Transaction | null>(null);
 
   const p = pattern.data;
   const account = p?.account ?? (all.data ?? []).find((a) => a.id === accId) ?? null;
-  const backTo = `/akun${parsePeriod(params.get("periode")) ? `?periode=${parsePeriod(params.get("periode"))}` : ""}`;
+  const isPast = Boolean(period && currentPeriod && period < currentPeriod);
 
   if (accId === null || (pattern.isError && !p)) {
     return (
       <>
-        <PageHead title="Akun" period />
+        <PageHead title="Akun" backTo="/akun" backLabel="Kembali ke semua akun" period periodAlign="right" />
         <div className="card empty-state">
           <p>Akun ini tidak ditemukan.</p>
-          <Link className="btn btn-primary" to={backTo}>Kembali ke Akun</Link>
+          <Link className="btn btn-primary" to="/akun">Kembali ke Akun</Link>
         </div>
       </>
     );
   }
 
-  const endLabel = period === currentPeriod ? "Hari ini" : p ? shortDate(p.end) : "";
-
-  const saldoCard = (
-    <Card key="saldo" title="Saldo">
-      {!p ? (
-        <Skeleton />
-      ) : p.saldo.length < 2 ? (
-        <p className="hint">Garisnya muncul setelah ada dua hari di periode ini.</p>
-      ) : (
-        <LineChart values={p.saldo} startLabel={shortDate(p.start)} endLabel={endLabel} />
-      )}
-    </Card>
-  );
-
-  const weeksCard = (
-    <Card key="weeks" title="Masuk dan keluar per minggu">
-      {!p ? (
-        <Skeleton />
-      ) : (
-        <>
-          <Bars data={p.weeks.map((w) => ({ label: shortDate(w.start), expense: w.expense, income: w.income }))} />
-          <div className="legend legend-row">
-            <div className="li"><span className="sw sw-expense" /><span className="nm">Keluar</span></div>
-            <div className="li"><span className="sw sw-income" /><span className="nm">Masuk</span></div>
-          </div>
-          <p className="hint">Tiap batang adalah tujuh hari, mulai dari tanggal di bawahnya.</p>
-        </>
-      )}
-    </Card>
-  );
-
-  const topCard = (
-    <Card key="top" title="Kategori teratas">
-      {!p ? <Skeleton /> : <TopCategories p={p} accId={accId} params={params} />}
-    </Card>
-  );
-
-  const smallCard = (
-    <Card key="small" title="Pengeluaran kecil">
-      {!p ? (
-        <Skeleton />
-      ) : (
-        <>
-          <div className="stat">
-            <span className="stat-label">Transaksi sampai {rupiah(p.small.threshold)}</span>
-            {p.small.total_count === 0 ? (
-              <span className="stat-caption">Belum ada pengeluaran di periode ini.</span>
-            ) : (
-              <>
-                <span className="stat-value mid tabular">
-                  {p.small.count} transaksi kecil = {p.small.share_pct}%
-                </span>
-                <span className="stat-caption">
-                  Jumlahnya {rupiah(p.small.expense)}, dari {p.small.total_count} pengeluaran
-                </span>
-              </>
-            )}
-          </div>
-          <div className="field">
-            <label htmlFor="small-limit">Dianggap kecil sampai</label>
-            <select id="small-limit" value={small} onChange={(e) => setSmall(Number(e.target.value))}>
-              {SMALL_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </select>
-          </div>
-        </>
-      )}
-    </Card>
-  );
-
-  const weekdayCard = (
-    <Card key="weekday" title="Per hari dalam seminggu">
-      {!p ? (
-        <Skeleton />
-      ) : (
-        <>
-          <ValueBars values={p.weekday} labels={WEEKDAYS} titles={WEEKDAYS_LONG} ariaLabel="Pengeluaran per hari dalam seminggu" />
-          <TimeNote />
-        </>
-      )}
-    </Card>
-  );
-
-  const cycleCard = (
-    <Card key="cycle" title="Per hari siklus">
-      {!p ? (
-        <Skeleton />
-      ) : (
-        <>
-          <ValueBars
-            values={p.cycle_day}
-            labels={p.cycle_day.map((_, i) => String(i + 1))}
-            titles={p.cycle_day.map((_, i) => `Hari ke-${i + 1}`)}
-            labelEvery={5}
-            ariaLabel="Pengeluaran per hari siklus"
-          />
-          <p className="hint">Hari ke-1 adalah hari pertama periode ini.</p>
-          <TimeNote />
-        </>
-      )}
-    </Card>
-  );
-
-  // counting the periods that have spending is counting, not adding amounts
-  const periodsWithSpending = p ? p.trend.filter((t) => t.expense > 0).length : 0;
-  const trendCard = (
-    <Card key="trend" title="Tren 6 periode">
-      {!p ? (
-        <Skeleton />
-      ) : periodsWithSpending < 2 ? (
-        <LowData shape="bars" action={{ label: "Catat pengeluaran", to: `/catat?akun=${accId}` }}>
-          {`Muncul setelah 2 periode punya pengeluaran, kamu baru punya ${periodsWithSpending}.`}
-        </LowData>
-      ) : (
-        <ValueBars
-          values={p.trend.map((t) => t.expense)}
-          labels={p.trend.map((t) => monthShort(t.month))}
-          titles={p.trend.map((t) => t.label)}
-          ariaLabel="Pengeluaran 6 periode"
-        />
-      )}
-    </Card>
-  );
-
-  const rowsCard = (
-    <div key="rows" className="card card-l">
-      <h2 className="card-title">Catatan di akun ini</h2>
-      <TxList items={rows.data?.items ?? []} onSelect={setSelected} loading={rows.isLoading} />
-      {rows.data && rows.data.total > rows.data.items.length && (
-        <p className="hint">Menampilkan {rows.data.items.length} terbaru dari {rows.data.total}.</p>
-      )}
-      <Link className="card-more" to={riwayatLink(accId, null, params)}>Lihat semua di Riwayat</Link>
-    </div>
-  );
+  const periodsWithActivity = p ? p.trend.filter((t) => t.expense > 0 || t.income > 0).length : 0;
 
   return (
     <>
-      <PageHead title={account?.name ?? "Akun"} period strip />
-      <p className="backlink"><Link to={backTo}>← Semua akun</Link></p>
+      <PageHead
+        title={account?.name ?? "Akun"}
+        backTo="/akun"
+        backLabel="Kembali ke semua akun"
+        period
+        periodAlign="right"
+      />
 
-      {account && <Header acc={account} accId={accId} />}
+      {account && (
+        <Header
+          acc={account}
+          accId={accId}
+          canDelete={p?.can_delete ?? false}
+          displayBalance={isPast && p ? p.period_balance : account.balance}
+          balanceLabel={isPast && p ? `Saldo akhir ${p.label}` : `Saldo ${accountTypeLabel(account.type)}`}
+          showLiveNote={Boolean(isPast && p && p.period_balance !== account.balance)}
+          income={p?.income ?? 0}
+          expense={p?.expense ?? 0}
+        />
+      )}
 
-      {desktop ? (
+      <div className="seg" role="tablist" aria-label="Bagian akun">
+        <button role="tab" aria-selected={tab === "analisis"} className={tab === "analisis" ? "active" : ""} onClick={() => setTab("analisis")}>
+          Analisis
+        </button>
+        <button role="tab" aria-selected={tab === "mutasi"} className={tab === "mutasi" ? "active" : ""} onClick={() => setTab("mutasi")}>
+          Mutasi
+        </button>
+      </div>
+
+      {tab === "analisis" ? (
         <div className="card-grid">
-          {saldoCard}
-          {weeksCard}
-          {topCard}
-          {smallCard}
-          {weekdayCard}
-          {cycleCard}
-          {trendCard}
-          {rowsCard}
+          <Card title="Kategori">
+            {!p ? <Skeleton /> : <CategoryPie p={p} accId={accId} params={params} />}
+          </Card>
+
+          <Card title="Mingguan">
+            {!p ? (
+              <Skeleton />
+            ) : (
+              <>
+                <Bars
+                  data={p.weeks.map((w, i) => ({
+                    label: weekRangeLabel(w.start, p.weeks[i + 1]?.start, p.end),
+                    expense: w.expense,
+                    income: w.income,
+                  }))}
+                  tone="flow"
+                  ariaLabel="Masuk dan keluar mingguan"
+                />
+                <div className="legend legend-row">
+                  <div className="li"><span className="sw sw-in" /><span className="nm">Masuk</span></div>
+                  <div className="li"><span className="sw sw-out" /><span className="nm">Keluar</span></div>
+                </div>
+              </>
+            )}
+          </Card>
+
+          <Card title="Tren 6 bulan" size="l">
+            {!p ? (
+              <Skeleton />
+            ) : periodsWithActivity < 2 ? (
+              <LowData shape="bars" action={{ label: "Catat transaksi", to: `/catat?akun=${accId}` }}>
+                {`Muncul setelah 2 bulan punya transaksi, kamu baru punya ${periodsWithActivity}.`}
+              </LowData>
+            ) : (
+              <>
+                <Bars
+                  data={p.trend.map((t) => ({ label: monthShort(t.month), expense: t.expense, income: t.income }))}
+                  tone="flow"
+                  wide
+                  ariaLabel="Tren 6 bulan akun ini"
+                />
+                <div className="legend legend-row">
+                  <div className="li"><span className="sw sw-in" /><span className="nm">Masuk</span></div>
+                  <div className="li"><span className="sw sw-out" /><span className="nm">Keluar</span></div>
+                </div>
+              </>
+            )}
+          </Card>
         </div>
       ) : (
-        <div className="card-grid">
-          {topCard}
-          {rowsCard}
-          <details className="card pola">
-            <summary className="card-title">Pola</summary>
-            <div className="card-grid">
-              {saldoCard}
-              {weeksCard}
-              {smallCard}
-              {weekdayCard}
-              {cycleCard}
-              {trendCard}
-            </div>
-          </details>
+        <div className="card">
+          <TxList items={rows.data?.items ?? []} onSelect={setSelected} loading={rows.isLoading} />
+          {rows.data && rows.data.total > rows.data.items.length && (
+            <p className="hint mt-2">Menampilkan {rows.data.items.length} terbaru dari {rows.data.total}.</p>
+          )}
+          <Link className="card-more" to={riwayatLink(accId, null, params)}>Lihat semua di Riwayat</Link>
         </div>
       )}
 
@@ -242,9 +158,20 @@ export function AccountDetail() {
   );
 }
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
+/** Formats a 7-day week bucket as "1–7" (or "29–30") so each bar's date range is immediately clear. */
+function weekRangeLabel(startIso: string, nextStartIso: string | undefined, periodEndIso: string): string {
+  const s = new Date(startIso + "T12:00:00");
+  const e = nextStartIso
+    ? new Date(new Date(nextStartIso + "T12:00:00").getTime() - 86_400_000)
+    : new Date(periodEndIso + "T12:00:00");
+  const d1 = s.getDate();
+  const d2 = e.getDate();
+  return d1 === d2 ? String(d1) : `${d1}–${d2}`;
+}
+
+function Card({ title, size = "m", children }: { title: string; size?: "m" | "l"; children: ReactNode }) {
   return (
-    <div className="card card-m">
+    <div className={`card card-${size}`}>
       <h2 className="card-title">{title}</h2>
       {children}
     </div>
@@ -253,40 +180,66 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 
 const Skeleton = () => <div className="skeleton skeleton-sm" aria-hidden="true" />;
 
-const TimeNote = () => <p className="hint">Jam tidak ditampilkan: catatan dari web dan struk memakai jam 12.00.</p>;
-
-function TopCategories({ p, accId, params }: { p: AccountPattern; accId: number; params: URLSearchParams }) {
-  const rows: ShareRow[] = p.top_categories.map((c, i) => ({
-    key: c.category_id ?? "none",
-    name: c.name,
-    amount: c.expense,
-    pct: c.share_pct,
-    slot: i + 1,
-    // "Tanpa kategori" cannot be a Riwayat filter (it has no id), so that row is not a link
-    to: c.category_id !== null ? riwayatLink(accId, c.category_id, params) : undefined,
-  }));
-  // The server's own sum for the rest (D-48): shown as it came, not added up here.
-  if (p.other_categories.count > 0) {
-    rows.push({
-      key: "other",
-      name: `${p.other_categories.count} kategori lain`,
-      amount: p.other_categories.expense,
-      pct: null,
+function CategoryPie({ p, accId, params }: { p: AccountPattern; accId: number; params: URLSearchParams }) {
+  const navigate = useNavigate();
+  const catByName = new Map<string, number | null>();
+  let slotIdx = 0;
+  const slices: Slice[] = p.top_categories.map((c) => {
+    const isOther = c.category_id === null || c.name.trim().toLowerCase() === "lainnya";
+    const slot: number | "other" = isOther ? "other" : ((slotIdx++ % 8) + 1);
+    catByName.set(c.name, c.category_id);
+    return {
+      name: c.name,
+      value: c.expense,
+      color: `var(--chart-${slot})`,
+      slot,
+      pct: c.share_pct,
+    };
+  });
+  if (p.other_categories.count > 0 && p.other_categories.expense > 0) {
+    slices.push({
+      name: "Lainnya",
+      value: p.other_categories.expense,
+      color: "var(--chart-other)",
       slot: "other",
+      rest: true,
+      count: p.other_categories.count,
     });
   }
-  if (rows.length === 0) return <p className="hint">Belum ada pengeluaran di periode ini.</p>;
+  if (slices.length === 0) return <p className="hint">Belum ada pengeluaran di bulan ini.</p>;
   return (
-    <>
-      <ShareBars rows={rows} />
-      <p className="hint">Ketuk satu kategori untuk melihat catatannya di Riwayat.</p>
-    </>
+    <CategoryDonut
+      slices={slices}
+      total={p.expense}
+      ariaLabel="Porsi pengeluaran per kategori"
+      onPick={(name) => {
+        const cid = catByName.get(name);
+        if (cid !== undefined && cid !== null) navigate(riwayatLink(accId, cid, params));
+      }}
+      onPickRest={() => navigate(riwayatLink(accId, null, params))}
+    />
   );
 }
 
-// Name, type, saldo and the actions. Hidden actions: a "Catat" or "Transfer" on an archived
-// account would only add rows to something that has left the pickers.
-function Header({ acc, accId }: { acc: Account; accId: number }) {
+function Header({
+  acc,
+  accId,
+  canDelete,
+  displayBalance,
+  balanceLabel,
+  showLiveNote,
+  income,
+  expense,
+}: {
+  acc: Account;
+  accId: number;
+  canDelete: boolean;
+  displayBalance: number;
+  balanceLabel: string;
+  showLiveNote: boolean;
+  income: number;
+  expense: number;
+}) {
   const { user, refreshUser } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
@@ -295,24 +248,44 @@ function Header({ acc, accId }: { acc: Account; accId: number }) {
   const setDefault = useSetDefaultAccount();
   const [adjusting, setAdjusting] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmKind, setConfirmKind] = useState<"archive" | "delete" | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const isDefault = user?.default_account_id === accId;
-  const say = (e: unknown) => (e instanceof Error ? e.message : "Belum berhasil. Coba lagi ya.");
 
-  async function archive(value: boolean) {
-    try {
-      await save.mutateAsync({ id: accId, body: { archived: value } });
-      refreshUser(); // an archived default account falls back to another one
-      toast({ message: value ? "Akun diarsipkan" : "Akun aktif lagi" });
-    } catch (e) {
-      toast({ message: say(e) });
-    }
-  }
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  const say = (e: unknown) => (e instanceof Error ? e.message : "Belum berhasil. Coba lagi ya.");
 
   async function makeDefault() {
     try {
       await setDefault.mutateAsync(accId);
       refreshUser();
-      toast({ message: "Jadi akun utama" });
+      toast({ message: `${acc.name} jadi akun utama` });
+    } catch (e) {
+      toast({ message: say(e) });
+    }
+  }
+
+  async function archive(value: boolean) {
+    try {
+      await save.mutateAsync({ id: accId, body: { archived: value } });
+      refreshUser();
+      toast({ message: value ? "Akun diarsipkan" : "Akun aktif lagi" });
     } catch (e) {
       toast({ message: say(e) });
     }
@@ -321,115 +294,121 @@ function Header({ acc, accId }: { acc: Account; accId: number }) {
   async function del() {
     try {
       await remove.mutateAsync(accId);
+      refreshUser();
       toast({ message: "Akun dihapus" });
       navigate("/akun", { replace: true });
     } catch (e) {
-      // 409 for an account with rows: the server's sentence already says "Arsipkan saja ya."
       toast({ message: say(e) });
     }
   }
 
   return (
     <div className="card acc-head">
-      <div className="stat">
-        <span className="stat-label">
-          Saldo {accountTypeLabel(acc.type)}
-          {isDefault && <span className="pill ml">utama</span>}
-          {acc.archived && <span className="pill pill-warn ml">Diarsipkan</span>}
-        </span>
-        <span className="stat-value hero tabular">{rupiahSigned(acc.balance)}</span>
+      <div className="ctxstrip-stats">
+        <div className="stat ctxstrip-primary">
+          <span className="stat-label">
+            {balanceLabel}
+            {isDefault && (
+              <span className="acc-head-star" title="Akun utama" aria-label="Akun utama">
+                <Icon name="star" size={14} fill />
+              </span>
+            )}
+            {acc.archived && <span className="pill pill-warn ml">Diarsipkan</span>}
+          </span>
+          <span className={"stat-value hero tabular" + (displayBalance < 0 ? " neg" : "")}>
+            {rupiahSigned(displayBalance)}
+          </span>
+          {showLiveNote && (
+            <span className="stat-caption tabular">Saldo sekarang: {rupiahSigned(acc.balance)}</span>
+          )}
+        </div>
+        <div className="stat">
+          <span className="stat-label">Masuk</span>
+          <span className="stat-value row income tabular">
+            {income > 0 ? `+${rupiah(income)}` : rupiah(0)}
+          </span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">Keluar</span>
+          <span className="stat-value row tabular">{rupiah(expense)}</span>
+        </div>
       </div>
+
       <div className="acc-actions">
-        <button className="btn btn-primary" onClick={() => setAdjusting(true)}>Sesuaikan saldo</button>
-        {!acc.archived && <Link className="btn" to={`/catat?akun=${accId}`}>Catat di akun ini</Link>}
-        {!acc.archived && <Link className="btn" to={`/catat?tab=transfer&dari=${accId}`}>Transfer dari akun ini</Link>}
-        {!acc.archived && <Link className="btn" to={`/catat?tab=transfer&ke=${accId}`}>Transfer ke akun ini</Link>}
-        {!acc.archived && !isDefault && <button className="btn" onClick={makeDefault}>Jadikan akun utama</button>}
-        <button className="btn" onClick={() => setEditing(true)}>Ubah nama</button>
-        {acc.archived ? (
-          <button className="btn" onClick={() => archive(false)}>Aktifkan lagi</button>
+        {!acc.archived ? (
+          <>
+            <Link className="btn btn-primary" to={`/catat?akun=${accId}`}>Catat</Link>
+            <Link className="btn" to={`/catat?tab=transfer&dari=${accId}`}>Transfer</Link>
+            <button className="btn" onClick={() => setAdjusting(true)}>Sesuaikan saldo</button>
+          </>
         ) : (
-          <ConfirmButton
-            className="btn"
-            title="Arsipkan akun?"
-            message={`${acc.name} hilang dari pilihan saat mencatat. Riwayatnya tetap ada dan saldonya tetap masuk total saldo. Kamu bisa mengaktifkannya lagi dari Arsip.`}
-            confirmLabel="Arsipkan"
-            onConfirm={() => archive(true)}
-          >
-            Arsipkan
-          </ConfirmButton>
+          <>
+            <button className="btn btn-primary" onClick={() => void archive(false)}>Aktifkan lagi</button>
+            <button className="btn" onClick={() => setAdjusting(true)}>Sesuaikan saldo</button>
+          </>
         )}
-        <ConfirmButton
-          className="btn btn-danger"
-          title="Hapus akun?"
-          message="Akun yang belum punya catatan bisa dihapus. Kalau sudah ada catatannya, kamu akan diminta mengarsipkannya saja."
-          confirmLabel="Hapus"
-          onConfirm={del}
-        >
-          Hapus
-        </ConfirmButton>
+
+        <div className="kebab-wrap" ref={menuRef}>
+          <button
+            type="button"
+            className={"kebab-btn" + (menuOpen ? " active" : "")}
+            aria-label="Aksi lainnya"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            <Icon name="dots" size={18} />
+          </button>
+          {menuOpen && (
+            <div className="kebab-pop" role="menu">
+              {!acc.archived && !isDefault && (
+                <button type="button" role="menuitem" className="kebab-item" onClick={() => { setMenuOpen(false); void makeDefault(); }}>
+                  Jadikan akun utama
+                </button>
+              )}
+              <button type="button" role="menuitem" className="kebab-item" onClick={() => { setMenuOpen(false); setEditing(true); }}>
+                Ubah nama / jenis
+              </button>
+              {!acc.archived && (
+                <Link role="menuitem" className="kebab-item" to={`/catat?tab=transfer&ke=${accId}`} onClick={() => setMenuOpen(false)}>
+                  Transfer ke akun ini
+                </Link>
+              )}
+              {!acc.archived && (
+                <button type="button" role="menuitem" className="kebab-item" onClick={() => { setMenuOpen(false); setConfirmKind("archive"); }}>
+                  Arsipkan
+                </button>
+              )}
+              {canDelete && (
+                <button type="button" role="menuitem" className="kebab-item danger" onClick={() => { setMenuOpen(false); setConfirmKind("delete"); }}>
+                  Hapus akun
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {adjusting && <AdjustSheet accId={accId} name={acc.name} balance={acc.balance} onClose={() => setAdjusting(false)} />}
       {editing && <AccountSheet acc={acc} onClose={() => setEditing(false)} />}
-    </div>
-  );
-}
-
-// "Sesuaikan saldo": the person types the saldo their bank app shows. The server works out the
-// difference and records the adjustment row (D-48); nothing is subtracted here.
-function AdjustSheet({
-  accId,
-  name,
-  balance,
-  onClose,
-}: {
-  accId: number;
-  name: string;
-  balance: number;
-  onClose: () => void;
-}) {
-  const adjust = useAdjustAccount();
-  const toast = useToast();
-  const [value, setValue] = useState(String(balance));
-  const [note, setNote] = useState("");
-  const [err, setErr] = useState("");
-  const valid = /^-?\d+$/.test(value);
-
-  async function submit() {
-    setErr("");
-    try {
-      await adjust.mutateAsync({ id: accId, balance: Number(value), note: note.trim() || undefined });
-      toast({ message: "Saldo disesuaikan" });
-      onClose();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "Belum berhasil. Coba lagi ya.");
-    }
-  }
-
-  return (
-    <Sheet title={`Sesuaikan saldo ${name}`} onClose={onClose}>
-      <p className="hint">
-        Saldo di TOMO sekarang {rupiahSigned(balance)}. Isi saldo yang sebenarnya, nanti TOMO mencatat selisihnya sebagai
-        penyesuaian. Penyesuaian bukan pemasukan atau pengeluaran, jadi laporanmu tidak berubah.
-      </p>
-      <div className="field">
-        <label htmlFor="adj-balance">Saldo sebenarnya sekarang (Rp)</label>
-        <input
-          id="adj-balance"
-          inputMode="numeric"
-          value={value}
-          onChange={(e) => setValue(e.target.value.replace(/[^\d-]/g, ""))}
+      {confirmKind === "archive" && (
+        <ConfirmSheet
+          title="Arsipkan akun?"
+          message={`${acc.name} hilang dari pilihan saat mencatat. Riwayatnya tetap ada dan saldonya tetap masuk total saldo. Kamu bisa mengaktifkannya lagi dari Arsip.`}
+          confirmLabel="Arsipkan"
+          onConfirm={() => archive(true)}
+          onClose={() => setConfirmKind(null)}
         />
-      </div>
-      <div className="field">
-        <label htmlFor="adj-note">Catatan</label>
-        <textarea id="adj-note" rows={2} maxLength={2000} placeholder="opsional" value={note} onChange={(e) => setNote(e.target.value)} />
-      </div>
-      {err && <div className="err">{err}</div>}
-      <button className="btn btn-primary btn-block" onClick={submit} disabled={adjust.isPending || !valid}>
-        {adjust.isPending ? "Menyimpan…" : "Sesuaikan"}
-      </button>
-    </Sheet>
+      )}
+      {confirmKind === "delete" && (
+        <ConfirmSheet
+          title="Hapus akun?"
+          message="Akun ini belum punya transaksi, jadi bisa langsung dihapus permanen."
+          confirmLabel="Hapus"
+          onConfirm={del}
+          onClose={() => setConfirmKind(null)}
+        />
+      )}
+    </div>
   );
 }

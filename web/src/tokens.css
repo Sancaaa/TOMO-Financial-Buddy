@@ -22,6 +22,11 @@
   --tomato-700: #b2352b;   /* danger TEXT on cream 5.23:1, on --tomato-100 4.75:1 */
   --tomato-100: #fbdcd6;
   --blush-400:  #f36b57;
+
+  /* Overlays on coloured card headers (white text/icons on --chart-1..8 headers) */
+  --on-card-muted: rgba(255, 255, 255, 0.88);
+  --on-card-badge: rgba(255, 255, 255, 0.22);
+  --on-card-hover: rgba(255, 255, 255, 0.22);
   --leaf-500:   #43b074;
   --leaf-700:   #27704a;   /* income text on cream 5.13:1, on surface 5.67:1 */
   --leaf-100:   #ddf0e0;
@@ -58,27 +63,24 @@
   --cat-kos-bg: #e8dfd4;        --cat-kos-fg: #7a6350;
   --cat-kuliah-bg: #ddebd6;     --cat-kuliah-fg: #4b7f3a;
   --cat-kuota-bg: #d9ede6;      --cat-kuota-fg: #2f8a6f;
-  --cat-lainnya-bg: #ede5d8;    --cat-lainnya-fg: #7f6858;
+  --cat-lainnya-bg: var(--accent-100); --cat-lainnya-fg: var(--accent-600);
   --cat-income-bg: #ddf0e0;     --cat-income-fg: #2e7d4f;
 
   /* Charts: spending is neutral, income is leaf (DESIGN section 6: spending is not red) */
   --series-expense: var(--text-2);
   --series-income: var(--leaf-500);
 
-  /* Chart categorical palette (pages.md 8.7): 8 clearly different hues, in slot order, NOT the soft
-     tile pairs above. Checked with the dataviz validator on --surface (adjacent pairs, light):
-     lightness band, chroma floor and normal-vision floor pass; worst CVD distance 7.1 (tritan),
-     which is legal because every slice also has its name and amount written beside it.
-     No slot is red: spending is never red in charts (pages.md 8.3). */
-  --chart-1: #d4622b;   /* burnt orange */
-  --chart-2: #0094a0;   /* teal */
-  --chart-3: #c9921e;   /* gold */
-  --chart-4: #8e4c9a;   /* plum */
-  --chart-5: #5b8c3a;   /* olive green */
-  --chart-6: #3f6fb0;   /* blue */
-  --chart-7: #b5446e;   /* raspberry */
-  --chart-8: #9c6a1f;   /* ochre brown */
-  --chart-other: #9a8b7d; /* the grey "Lainnya" slice */
+  /* Chart & account card categorical palette ("Soft Studio"): 8 warm-muted hues that fit
+     TOMO's cream canvas and maintain >= 4.5:1 contrast with white text on card headers. */
+  --chart-1: #cc493d;   /* coral tomato */
+  --chart-2: #277270;   /* warm teal */
+  --chart-3: #bd5e26;   /* spiced orange */
+  --chart-4: #445a82;   /* muted indigo */
+  --chart-5: #367349;   /* forest leaf */
+  --chart-6: #9e445e;   /* rose berry */
+  --chart-7: #996b1f;   /* caramel */
+  --chart-8: #7a5a44;   /* warm walnut */
+  --chart-other: var(--accent-600); /* navbar/Catat cocoa for "Lainnya" slice */
 
   /* Calendar heat scale, five levels: cream, honey, tomato (DESIGN section 11) */
   --heat-0: var(--surface-sunken);

@@ -1,11 +1,14 @@
+import { useState } from "react";
 import { rupiah, rupiahShort } from "../lib/format";
 
 export interface Slice {
   name: string;
   value: number;
   color: string;
-  /** 1-5 = chart hue, "other" = the grey "Lainnya" slice; also picks the swatch class */
+  /** 1-8 = chart hue, "other" = the grey "Lainnya" slice; also picks the swatch class */
   slot: number | "other";
+  /** optional server-computed percent shown beside the amount in the legend */
+  pct?: number | null;
   /** true for the merged "Lainnya" slice: it is not one category, so it cannot drill down */
   rest?: boolean;
   /** for the merged slice: how many categories it holds (shown instead of an amount) */
@@ -15,27 +18,53 @@ export interface Slice {
 export function Donut({
   data,
   centerLabel,
+  centerSub,
+  centerDetail,
   size = 180,
-  thickness = 26,
+  thickness = 28,
+  ariaLabel = "Donut kategori",
+  activeIndex = null,
+  onHover,
+  onSelect,
 }: {
   data: Slice[];
   centerLabel?: string;
+  centerSub?: string;
+  centerDetail?: string;
   size?: number;
   thickness?: number;
+  ariaLabel?: string;
+  activeIndex?: number | null;
+  onHover?: (index: number | null) => void;
+  onSelect?: (index: number) => void;
 }) {
   const total = data.reduce((s, d) => s + d.value, 0);
-  const r = (size - thickness) / 2;
+  const r = (size - thickness - 4) / 2;
   const c = 2 * Math.PI * r;
   const cx = size / 2;
+  const innerR = r - thickness / 2 - 2;
+  const outerR = r + thickness / 2 + 2;
   let acc = 0;
+  const cuts: number[] = [];
 
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Donut kategori">
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      role="img"
+      aria-label={ariaLabel}
+      className="donut-svg"
+      onMouseLeave={onHover ? () => onHover(null) : undefined}
+    >
       <circle cx={cx} cy={cx} r={r} fill="none" stroke="var(--surface-sunken)" strokeWidth={thickness} />
       <g transform={`rotate(-90 ${cx} ${cx})`}>
         {total > 0 &&
           data.map((d, i) => {
             const len = (d.value / total) * c;
+            if (data.length > 1) cuts.push((acc / c) * 2 * Math.PI);
+            const active = activeIndex === i;
+            const dimmed = activeIndex !== null && !active;
             const el = (
               <circle
                 key={i}
@@ -44,29 +73,57 @@ export function Donut({
                 r={r}
                 fill="none"
                 stroke={d.color}
-                strokeWidth={thickness}
+                strokeWidth={active ? thickness + 3 : thickness}
                 strokeDasharray={`${len} ${c - len}`}
                 strokeDashoffset={-acc}
+                opacity={dimmed ? 0.35 : 1}
+                style={{ cursor: onSelect ? "pointer" : undefined, transition: "opacity 140ms ease, stroke-width 140ms ease" }}
+                onMouseEnter={onHover ? () => onHover(i) : undefined}
+                onClick={onSelect ? () => onSelect(i) : undefined}
               >
-                {/* a merged slice has no amount to show (it would be a sum made in the web) */}
-                <title>{d.rest ? `${d.name}: ${d.count} kategori lain` : `${d.name}: ${rupiahShort(d.value)}`}</title>
+                {/* fallback accessible title */}
+                <title>{d.rest ? `${d.name}: ${d.count} kategori lain` : `${d.name}: ${rupiah(d.value)}`}</title>
               </circle>
             );
             acc += len;
             return el;
           })}
+        {cuts.map((ang, i) => (
+          <line
+            key={`sep-${i}`}
+            x1={cx + Math.cos(ang) * innerR}
+            y1={cx + Math.sin(ang) * innerR}
+            x2={cx + Math.cos(ang) * outerR}
+            y2={cx + Math.sin(ang) * outerR}
+            stroke="var(--surface)"
+            strokeWidth={2}
+            pointerEvents="none"
+          />
+        ))}
       </g>
       {centerLabel && (
-        <text
-          x={cx}
-          y={cx}
-          textAnchor="middle"
-          dominantBaseline="central"
-          fill="var(--text)"
-          className="donut-center"
-        >
-          {centerLabel}
-        </text>
+        <g pointerEvents="none">
+          {centerSub && (
+            <text x={cx} y={cx - 17} textAnchor="middle" dominantBaseline="central" fill="var(--text-3)" className="donut-sub">
+              {centerSub}
+            </text>
+          )}
+          <text
+            x={cx}
+            y={centerSub || centerDetail ? cx : cx}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="var(--text)"
+            className="donut-center"
+          >
+            {centerLabel}
+          </text>
+          {centerDetail && (
+            <text x={cx} y={cx + 18} textAnchor="middle" dominantBaseline="central" fill="var(--text-2)" className="donut-sub">
+              {centerDetail}
+            </text>
+          )}
+        </g>
       )}
     </svg>
   );
@@ -74,39 +131,74 @@ export function Donut({
 
 /**
  * Donut with its slices written out beside it (pages.md 8.7): swatch, name and amount per row,
- * so no slice depends on colour alone. A row is a button when `onPick` is given; the merged
- * "Lainnya" row asks `onPickRest` instead (it is not one category).
+ * so no slice depends on colour alone. Hovering either a slice or a legend row highlights both
+ * and updates the center readout with the hovered item's details.
  */
 export function CategoryDonut({
   slices,
   total,
-  size = 150,
+  size = 176,
+  ariaLabel,
   onPick,
   onPickRest,
 }: {
   slices: Slice[];
   total: number;
   size?: number;
+  ariaLabel?: string;
   onPick: (name: string) => void;
   onPickRest?: () => void;
 }) {
+  const [hovered, setHovered] = useState<number | null>(null);
+  const active = hovered !== null ? slices[hovered] : null;
+  const pickIndex = (i: number) => {
+    const s = slices[i];
+    if (!s) return;
+    if (s.rest) onPickRest?.();
+    else onPick(s.name);
+  };
+
+  const shortName = (n: string) => (n.length > 13 ? n.slice(0, 12) + "…" : n);
+  const centerSub = active ? shortName(active.name) : "Total";
+  const centerLabel = active
+    ? active.rest
+      ? `${active.count} lainnya`
+      : rupiahShort(active.value)
+    : rupiahShort(total);
+  const centerDetail = active && !active.rest && active.pct != null ? `${active.pct}%` : undefined;
+
   return (
     <div className="donut-row">
-      <Donut data={slices} centerLabel={rupiahShort(total)} size={size} />
+      <Donut
+        data={slices}
+        centerSub={centerSub}
+        centerLabel={centerLabel}
+        centerDetail={centerDetail}
+        size={size}
+        ariaLabel={ariaLabel}
+        activeIndex={hovered}
+        onHover={setHovered}
+        onSelect={pickIndex}
+      />
       <div className="legend">
-        {slices.map((s) => (
+        {slices.map((s, i) => (
           <button
             type="button"
-            className="li"
+            className={"li" + (hovered === i ? " hovered" : "")}
             key={s.name}
-            onClick={() => (s.rest ? onPickRest?.() : onPick(s.name))}
+            onMouseEnter={() => setHovered(i)}
+            onMouseLeave={() => setHovered(null)}
+            onClick={() => pickIndex(i)}
           >
             <span className={`sw chart-${s.slot}`} />
             <span className="nm">{s.name}</span>
             {s.rest ? (
               <span className="vl">{s.count} kategori lain</span>
             ) : (
-              <span className="vl tabular">{rupiah(s.value)}</span>
+              <span className="vl tabular">
+                {rupiah(s.value)}
+                {s.pct != null && <span className="legend-pct"> · {s.pct}%</span>}
+              </span>
             )}
           </button>
         ))}
@@ -122,68 +214,129 @@ export interface TrendBar {
 }
 
 /**
- * Six-month trend: spending and income side by side per month (DESIGN.md section 11). A month
- * with no data is a thin "ghost" bar so the axis never has a hole, and every month has its label.
- * Text is 12px at the width the card gives it.
+ * Period bar chart: income and expense side by side per bucket with Y-axis numeric scale
+ * (max / half / 0), crisp flat bars, and instant hover readout.
+ * `tone="flow"` colours Masuk green and Keluar tomato red (used on per-account Analisis).
  */
 export function Bars({
   data,
   onPick,
   ariaLabel = "Tren bulanan",
+  tone = "neutral",
+  wide = false,
 }: {
   data: TrendBar[];
   onPick?: (index: number) => void;
   ariaLabel?: string;
+  tone?: "neutral" | "flow";
+  wide?: boolean;
 }) {
-  const W = 320;
-  const H = 168;
-  const pad = 28;
+  const [hovered, setHovered] = useState<number | null>(null);
+  const W = wide ? 640 : 380;
+  const H = 196;
+  const topPad = 20;
+  const leftPad = 56;
+  const chartH = 136;
+  const base = topPad + chartH;
   const max = Math.max(1, ...data.map((d) => Math.max(d.expense, d.income)));
-  const n = data.length;
-  const slot = (W - pad) / Math.max(1, n);
-  const barW = Math.min(14, slot / 3);
-  const chartH = H - pad - 8;
-  const base = 16 + chartH; // y of the baseline; the max label sits above
+  const half = Math.round(max / 2);
+  const n = Math.max(1, data.length);
+  const slot = (W - leftPad) / n;
+  const barW = Math.min(wide ? 26 : 18, slot * 0.34);
   const labelEvery = n > 12 ? Math.ceil(n / 7) : 1;
+  const showBarVals = n <= 6;
+  const active = hovered !== null ? data[hovered] : null;
+  const inFill = tone === "flow" ? "var(--leaf-500)" : "var(--series-income)";
+  const outFill = tone === "flow" ? "var(--tomato-500)" : "var(--series-expense)";
 
   return (
-    <svg width="100%" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={ariaLabel}>
-      <text x={0} y={11} className="chart-text" fill="var(--text-3)">{rupiahShort(max)}</text>
-      <line x1={0} x2={W} y1={16 + chartH / 2} y2={16 + chartH / 2} stroke="var(--border)" strokeDasharray="3 3" />
-      <line x1={0} x2={W} y1={base} y2={base} stroke="var(--border)" />
-      {data.map((d, i) => {
-        const x = pad + i * slot + slot / 2;
-        const empty = d.expense === 0 && d.income === 0;
-        const eh = (d.expense / max) * chartH;
-        const ih = (d.income / max) * chartH;
-        return (
-          <g
-            key={i}
-            onClick={onPick ? () => onPick(i) : undefined}
-            style={onPick ? { cursor: "pointer" } : undefined}
-          >
-            {empty ? (
-              <rect x={x - barW} y={base - 4} width={barW * 2 + 2} height={4} rx={2} fill="var(--surface-sunken)">
-                <title>{`${d.label}: belum ada data`}</title>
-              </rect>
-            ) : (
-              <>
-                <rect x={x - barW - 1} y={base - eh} width={barW} height={eh} rx={3} fill="var(--series-expense)">
-                  <title>{`${d.label}, keluar ${rupiahShort(d.expense)}`}</title>
+    <div className="chart-wrap">
+      <div className="chart-readout tabular" aria-live="polite">
+        {active && (
+          <span>
+            <strong>{active.label}</strong>
+            {" · "}Masuk <span className="inc">{rupiah(active.income)}</span>
+            {" · "}Keluar <span className={tone === "flow" ? "out" : undefined}>{rupiah(active.expense)}</span>
+          </span>
+        )}
+      </div>
+      <svg
+        width="100%"
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={ariaLabel}
+        onMouseLeave={() => setHovered(null)}
+      >
+        <text x={leftPad - 8} y={topPad + 4} textAnchor="end" className="chart-axis" fill="var(--text-3)">
+          {rupiahShort(max)}
+        </text>
+        <line x1={leftPad} x2={W} y1={topPad} y2={topPad} stroke="var(--border)" strokeDasharray="3 3" />
+
+        <text x={leftPad - 8} y={topPad + chartH / 2 + 4} textAnchor="end" className="chart-axis" fill="var(--text-3)">
+          {rupiahShort(half)}
+        </text>
+        <line x1={leftPad} x2={W} y1={topPad + chartH / 2} y2={topPad + chartH / 2} stroke="var(--border)" strokeDasharray="3 3" />
+
+        <text x={leftPad - 8} y={base + 4} textAnchor="end" className="chart-axis" fill="var(--text-3)">
+          0
+        </text>
+        <line x1={leftPad} x2={W} y1={base} y2={base} stroke="var(--border-strong)" />
+
+        {data.map((d, i) => {
+          const cx = leftPad + i * slot + slot / 2;
+          const empty = d.expense === 0 && d.income === 0;
+          const ih = d.income > 0 ? Math.max(2, (d.income / max) * chartH) : 0;
+          const eh = d.expense > 0 ? Math.max(2, (d.expense / max) * chartH) : 0;
+          const dimmed = hovered !== null && hovered !== i;
+          const inX = cx - barW - 1;
+          const outX = cx + 1;
+          return (
+            <g
+              key={i}
+              opacity={dimmed ? 0.35 : 1}
+              onMouseEnter={() => setHovered(i)}
+              onClick={onPick ? () => onPick(i) : undefined}
+              style={{ cursor: onPick ? "pointer" : "default", transition: "opacity 140ms ease" }}
+            >
+              <rect x={leftPad + i * slot} y={topPad - 4} width={slot} height={chartH + 8} fill="transparent" />
+              {empty ? (
+                <rect x={cx - barW} y={base - 3} width={barW * 2 + 2} height={3} fill="var(--surface-sunken)">
+                  <title>{`${d.label}: belum ada data`}</title>
                 </rect>
-                <rect x={x + 1} y={base - ih} width={barW} height={ih} rx={3} fill="var(--series-income)">
-                  <title>{`${d.label}, masuk ${rupiahShort(d.income)}`}</title>
-                </rect>
-              </>
-            )}
-            {i % labelEvery === 0 && (
-              <text x={x} y={H - 4} textAnchor="middle" className="chart-text" fill="var(--text-3)">
-                {d.label}
-              </text>
-            )}
-          </g>
-        );
-      })}
-    </svg>
+              ) : (
+                <>
+                  {ih > 0 && (
+                    <rect x={inX} y={base - ih} width={barW} height={ih} fill={inFill}>
+                      <title>{`${d.label}, masuk ${rupiah(d.income)}`}</title>
+                    </rect>
+                  )}
+                  {eh > 0 && (
+                    <rect x={outX} y={base - eh} width={barW} height={eh} fill={outFill}>
+                      <title>{`${d.label}, keluar ${rupiah(d.expense)}`}</title>
+                    </rect>
+                  )}
+                  {showBarVals && (
+                    <text
+                      x={cx}
+                      y={Math.max(11, base - Math.max(ih, eh) - 6)}
+                      textAnchor="middle"
+                      className="chart-bar-val"
+                      fill="var(--text-2)"
+                    >
+                      {rupiahShort(Math.max(d.income, d.expense))}
+                    </text>
+                  )}
+                </>
+              )}
+              {i % labelEvery === 0 && (
+                <text x={cx} y={H - 10} textAnchor="middle" className="chart-text" fill="var(--text-3)">
+                  {d.label}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
   );
 }

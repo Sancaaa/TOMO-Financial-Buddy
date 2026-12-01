@@ -66,11 +66,10 @@ export function useAccountsAll() {
   });
 }
 
-export function useAccountsOverview(month: string | undefined) {
+export function useAccountsOverview(month?: string) {
   return useQuery({
-    queryKey: ["accounts", "overview", month],
-    queryFn: () => api.get<AccountsOverview>(`/accounts/overview?month=${month}`),
-    enabled: month !== undefined,
+    queryKey: ["accounts", "overview", month ?? "current"],
+    queryFn: () => api.get<AccountsOverview>(`/accounts/overview${month ? `?month=${month}` : ""}`),
   });
 }
 

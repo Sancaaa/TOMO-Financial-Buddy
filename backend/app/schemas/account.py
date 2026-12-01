@@ -60,6 +60,7 @@ class TrendEntry(BaseModel):
     month: str
     label: str
     expense: int
+    income: int = 0
 
 
 class AccountOverview(BaseModel):
@@ -67,11 +68,14 @@ class AccountOverview(BaseModel):
     name: str
     type: str
     archived: bool
+    can_delete: bool = False
     balance: int
     income: int
     expense: int
     net: int
     share_pct: int
+    income_share_pct: int = 0
+    balance_share_pct: int = 0
     burn_per_day: int
     net_burn_per_day: int
     days_left: int | None
@@ -95,6 +99,7 @@ class OverviewOut(BaseModel):
     end: date
     days_elapsed: int
     total_balance: int
+    positive_balance_total: int = 0
     total_in: int
     total_out: int
     net: int
@@ -132,6 +137,10 @@ class WeekTotal(BaseModel):
 
 class PatternOut(BaseModel):
     account: AccountOut
+    can_delete: bool = False
+    period_balance: int
+    income: int
+    expense: int
     month: str
     label: str
     start: date

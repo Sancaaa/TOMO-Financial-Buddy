@@ -1,49 +1,210 @@
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { AccountSheet } from "../components/AccountSheet";
-import { ShareBars, Sparkline, StackedBars, type ShareRow } from "../components/AccountCharts";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { AccountSheet, AdjustSheet } from "../components/AccountSheet";
+import { StackedBars } from "../components/AccountCharts";
+import { CategoryDonut, type Slice } from "../components/Charts";
+import { ConfirmSheet } from "../components/ConfirmSheet";
+import { Icon } from "../components/Icon";
 import { LowData } from "../components/LowData";
 import { PageHead } from "../components/PageHead";
 import { Tomato } from "../components/Tomato";
 import { useToast } from "../components/Toast";
-import { accountLink, accountSlots, accountTypeLabel, daysLeftText } from "../lib/accounts";
-import { deltaText } from "../lib/analytics";
+import { accountSlots, accountTypeLabel } from "../lib/accounts";
 import { useAuth } from "../lib/auth";
 import { monthShort, rupiah, rupiahSigned } from "../lib/format";
-import { usePeriod } from "../lib/period";
-import { useAccountsAll, useAccountsOverview, useSaveAccount } from "../lib/queries";
-import { useMediaQuery } from "../lib/useMediaQuery";
+import {
+  useAccountsAll,
+  useAccountsOverview,
+  useDeleteAccount,
+  useSaveAccount,
+  useSetDefaultAccount,
+} from "../lib/queries";
 import type { Account, AccountOverviewItem, AccountsOverview } from "../lib/types";
 
-// "+Rp50.000" / "−Rp50.000": a difference, so it carries a sign and no colour (pages.md 8.3)
-const net = (n: number) => (n > 0 ? "+" + rupiah(n) : rupiahSigned(n));
+interface MenuAnchor {
+  acc: AccountOverviewItem;
+  trigger: HTMLButtonElement;
+  top?: number;
+  bottom?: number;
+  right: number;
+}
+
+type ShareMode = "saldo" | "out" | "in";
+type TrendMode = "out" | "in";
 
 /**
- * Akun (pages.md 3.5): where the money is and where it goes. Every number comes from
- * GET /accounts/overview (D-48); the page only lays it out. Desktop: four totals, two charts,
- * one card per account (sorted by spending, which is an order, not a verdict, A11). Mobile:
- * total saldo, the share bars and one compact card per account.
+ * Akun: always-live two-tone wallet-card carousel whose header colours match the
+ * Soft Studio chart palette below, with an empty "+ Tambah akun" card on the right,
+ * neutral account analytics (Donut + 6-month trend), and archived accounts at the bottom.
  */
 export function Accounts() {
-  const { period } = usePeriod();
-  const overview = useAccountsOverview(period);
+  const overview = useAccountsOverview(undefined);
   const all = useAccountsAll();
-  const desktop = useMediaQuery("(min-width: 768px)");
-  const [params] = useSearchParams();
   const [editAcc, setEditAcc] = useState<Partial<Account> | null>(null);
+  const [adjustAcc, setAdjustAcc] = useState<AccountOverviewItem | null>(null);
+  const [archiveAcc, setArchiveAcc] = useState<AccountOverviewItem | null>(null);
+  const [deleteAcc, setDeleteAcc] = useState<AccountOverviewItem | null>(null);
+  const [menu, setMenu] = useState<MenuAnchor | null>(null);
+  const [canScroll, setCanScroll] = useState({ left: false, right: false });
+  const [dragging, setDragging] = useState(false);
+  const carouselRef = useRef<HTMLDivElement>(null);
+  const dragState = useRef({ active: false, moved: false, startX: 0, startScroll: 0 });
+  const menuRef = useRef<HTMLDivElement>(null);
+  const save = useSaveAccount();
+  const remove = useDeleteAccount();
+  const setDefault = useSetDefaultAccount();
+  const toast = useToast();
+  const { user, refreshUser } = useAuth();
 
   const o = overview.data;
   const nothingYet = all.data !== undefined && all.data.length === 0;
   const archived = (all.data ?? []).filter((a) => a.archived);
+  const slots = o ? accountSlots(o.accounts.map((a) => a.id)) : new Map<number, number>();
+
+  const syncScroll = useCallback(() => {
+    const el = carouselRef.current;
+    if (!el) return;
+    setCanScroll({
+      left: el.scrollLeft > 4,
+      right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4,
+    });
+  }, []);
+
+  useEffect(() => {
+    syncScroll();
+    window.addEventListener("resize", syncScroll);
+    return () => window.removeEventListener("resize", syncScroll);
+  }, [syncScroll, o?.accounts.length]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (menuRef.current?.contains(target) || menu.trigger.contains(target)) return;
+      setMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu(null);
+    };
+    const onMove = () => setMenu(null);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onMove);
+    window.addEventListener("scroll", onMove, true);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onMove);
+      window.removeEventListener("scroll", onMove, true);
+    };
+  }, [menu]);
+
+  function openMenu(a: AccountOverviewItem, e: ReactMouseEvent<HTMLButtonElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (menu?.acc.id === a.id) {
+      setMenu(null);
+      return;
+    }
+    const trigger = e.currentTarget;
+    const rect = trigger.getBoundingClientRect();
+    const openUp = rect.bottom + 260 > window.innerHeight;
+    setMenu({
+      acc: a,
+      trigger,
+      top: openUp ? undefined : rect.bottom + 6,
+      bottom: openUp ? window.innerHeight - rect.top + 6 : undefined,
+      right: Math.max(12, window.innerWidth - rect.right),
+    });
+  }
+
+  function scrollCarousel(dir: -1 | 1) {
+    carouselRef.current?.scrollBy({ left: dir * 316, behavior: "smooth" });
+  }
+
+  function onCarouselPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    // Touch already has native momentum swipe; enable hold-and-drag for mouse/pen.
+    if (e.pointerType === "touch" || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest("button")) return;
+    const el = carouselRef.current;
+    if (!el) return;
+    dragState.current = { active: true, moved: false, startX: e.clientX, startScroll: el.scrollLeft };
+
+    const onMove = (ev: PointerEvent) => {
+      if (!dragState.current.active) return;
+      const dx = ev.clientX - dragState.current.startX;
+      if (!dragState.current.moved && Math.abs(dx) > 5) {
+        dragState.current.moved = true;
+        setDragging(true);
+      }
+      if (dragState.current.moved) {
+        el.scrollLeft = dragState.current.startScroll - dx;
+      }
+    };
+    const onUp = () => {
+      dragState.current.active = false;
+      setDragging(false);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  }
+
+  function onCarouselClickCapture(e: ReactMouseEvent<HTMLDivElement>) {
+    if (dragState.current.moved) {
+      e.preventDefault();
+      e.stopPropagation();
+      dragState.current.moved = false;
+    }
+  }
+
+  async function doSetDefault(a: AccountOverviewItem) {
+    try {
+      await setDefault.mutateAsync(a.id);
+      refreshUser();
+      toast({ message: `${a.name} jadi akun utama` });
+    } catch (e) {
+      toast({ message: e instanceof Error ? e.message : "Belum berhasil. Coba lagi ya." });
+    }
+  }
+
+  async function doArchive(a: AccountOverviewItem) {
+    try {
+      await save.mutateAsync({ id: a.id, body: { archived: true } });
+      refreshUser();
+      toast({ message: `${a.name} diarsipkan` });
+    } catch (e) {
+      toast({ message: e instanceof Error ? e.message : "Belum berhasil. Coba lagi ya." });
+    } finally {
+      setArchiveAcc(null);
+    }
+  }
+
+  async function doDelete(a: AccountOverviewItem) {
+    try {
+      await remove.mutateAsync(a.id);
+      refreshUser();
+      toast({ message: `${a.name} dihapus` });
+    } catch (e) {
+      toast({ message: e instanceof Error ? e.message : "Belum berhasil. Coba lagi ya." });
+    } finally {
+      setDeleteAcc(null);
+    }
+  }
 
   return (
     <>
-      <PageHead
-        title="Akun"
-        period
-        strip
-        right={<button className="btn btn-sm" onClick={() => setEditAcc({ type: "cash" })}>Tambah akun</button>}
-      />
+      <PageHead title="Akun" />
 
       {nothingYet ? (
         <div className="card empty-state">
@@ -58,208 +219,354 @@ export function Accounts() {
         </div>
       ) : !o ? (
         <div className="skeleton skeleton-sm" aria-busy="true" aria-label="Memuat akun" />
-      ) : desktop ? (
-        <Desktop o={o} params={params} />
       ) : (
-        <Mobile o={o} params={params} />
+        <>
+          <section aria-label="Daftar akun">
+            <div className="acc-carousel-head">
+              <h2 className="section-title tight">Dompet &amp; rekening</h2>
+              {(canScroll.left || canScroll.right) && (
+                <div className="acc-carousel-nav">
+                  <button
+                    type="button"
+                    className="kebab-btn"
+                    aria-label="Geser kartu ke kiri"
+                    disabled={!canScroll.left}
+                    onClick={() => scrollCarousel(-1)}
+                  >
+                    <Icon name="chevron-left" size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className="kebab-btn"
+                    aria-label="Geser kartu ke kanan"
+                    disabled={!canScroll.right}
+                    onClick={() => scrollCarousel(1)}
+                  >
+                    <Icon name="chevron-right" size={18} />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div
+              className={"acc-carousel" + (dragging ? " dragging" : "")}
+              ref={carouselRef}
+              onScroll={syncScroll}
+              onPointerDown={onCarouselPointerDown}
+              onClickCapture={onCarouselClickCapture}
+            >
+              {o.accounts.map((a) => (
+                <WalletCard
+                  key={a.id}
+                  a={a}
+                  slot={slots.get(a.id) ?? 1}
+                  isDefault={user?.default_account_id === a.id}
+                  menuOpen={menu?.acc.id === a.id}
+                  onMenu={(e) => openMenu(a, e)}
+                />
+              ))}
+
+              <button
+                type="button"
+                className="acc-add-card"
+                onClick={() => setEditAcc({ type: "cash" })}
+              >
+                <span className="acc-add-ic" aria-hidden="true">
+                  <Icon name="plus" size={22} />
+                </span>
+                <span className="acc-add-title">Tambah akun</span>
+                <span className="hint">Cash, bank, atau e-wallet</span>
+              </button>
+            </div>
+          </section>
+
+          <div className="card-grid">
+            <ShareCard o={o} slots={slots} />
+            <TrendCard o={o} slots={slots} />
+          </div>
+        </>
       )}
 
       {archived.length > 0 && <ArchiveSection accounts={archived} />}
 
+      {menu && (
+        <div
+          ref={menuRef}
+          className="kebab-pop kebab-fixed"
+          role="menu"
+          style={{ top: menu.top, bottom: menu.bottom, right: menu.right }}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="kebab-item"
+            onClick={() => { setAdjustAcc(menu.acc); setMenu(null); }}
+          >
+            Sesuaikan saldo
+          </button>
+          <Link
+            role="menuitem"
+            className="kebab-item"
+            to={`/catat?akun=${menu.acc.id}`}
+            onClick={() => setMenu(null)}
+          >
+            Catat di akun ini
+          </Link>
+          <Link
+            role="menuitem"
+            className="kebab-item"
+            to={`/catat?tab=transfer&dari=${menu.acc.id}`}
+            onClick={() => setMenu(null)}
+          >
+            Transfer
+          </Link>
+          {!menu.acc.archived && user?.default_account_id !== menu.acc.id && (
+            <button
+              type="button"
+              role="menuitem"
+              className="kebab-item"
+              onClick={() => { const a = menu.acc; setMenu(null); void doSetDefault(a); }}
+            >
+              Jadikan akun utama
+            </button>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            className="kebab-item"
+            onClick={() => {
+              const a = menu.acc;
+              setEditAcc({ id: a.id, name: a.name, type: a.type });
+              setMenu(null);
+            }}
+          >
+            Ubah nama / jenis
+          </button>
+          {!menu.acc.archived && (
+            <button
+              type="button"
+              role="menuitem"
+              className="kebab-item"
+              onClick={() => { setArchiveAcc(menu.acc); setMenu(null); }}
+            >
+              Arsipkan
+            </button>
+          )}
+          {menu.acc.can_delete && (
+            <button
+              type="button"
+              role="menuitem"
+              className="kebab-item danger"
+              onClick={() => { setDeleteAcc(menu.acc); setMenu(null); }}
+            >
+              Hapus akun
+            </button>
+          )}
+        </div>
+      )}
+
       {editAcc && <AccountSheet acc={editAcc} onClose={() => setEditAcc(null)} />}
+      {adjustAcc && (
+        <AdjustSheet accId={adjustAcc.id} name={adjustAcc.name} balance={adjustAcc.balance} onClose={() => setAdjustAcc(null)} />
+      )}
+      {archiveAcc && (
+        <ConfirmSheet
+          title={`Arsipkan ${archiveAcc.name}?`}
+          message={`${archiveAcc.name} hilang dari pilihan saat mencatat. Riwayatnya tetap ada dan saldonya tetap masuk total saldo. Kamu bisa mengaktifkannya lagi dari Arsip.`}
+          confirmLabel="Arsipkan"
+          onConfirm={() => void doArchive(archiveAcc)}
+          onClose={() => setArchiveAcc(null)}
+        />
+      )}
+      {deleteAcc && (
+        <ConfirmSheet
+          title={`Hapus ${deleteAcc.name}?`}
+          message="Akun ini belum punya transaksi, jadi bisa langsung dihapus permanen."
+          confirmLabel="Hapus"
+          onConfirm={() => void doDelete(deleteAcc)}
+          onClose={() => setDeleteAcc(null)}
+        />
+      )}
     </>
   );
 }
 
-// The colour of every account: by id, so it does not change when the sort order does.
-function useColours(o: AccountsOverview) {
-  return accountSlots(o.accounts.map((a) => a.id));
+function WalletCard({
+  a,
+  slot,
+  isDefault,
+  menuOpen,
+  onMenu,
+}: {
+  a: AccountOverviewItem;
+  slot: number;
+  isDefault: boolean;
+  menuOpen: boolean;
+  onMenu: (e: ReactMouseEvent<HTMLButtonElement>) => void;
+}) {
+  const to = `/akun/${a.id}`;
+  return (
+    <article className="acc-wallet">
+      <div className={`acc-wallet-head chart-${slot}`}>
+        <Link className="acc-wallet-title" to={to} draggable={false}>
+          <span className="acc-wallet-name">{a.name}</span>
+          {isDefault && (
+            <span className="acc-wallet-star" title="Akun utama" aria-label="Akun utama">
+              <Icon name="star" size={12} fill />
+            </span>
+          )}
+        </Link>
+        <button
+          type="button"
+          className={"kebab-btn on-card" + (menuOpen ? " active" : "")}
+          aria-label={`Aksi untuk ${a.name}`}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={onMenu}
+        >
+          <Icon name="dots" size={18} />
+        </button>
+      </div>
+
+      <Link className="acc-wallet-body" to={to} draggable={false}>
+        <div>
+          <span className="acc-wallet-type">
+            {accountTypeLabel(a.type)}
+            {a.archived ? " · Arsip" : ""}
+          </span>
+          <span className={"acc-wallet-bal tabular" + (a.balance < 0 ? " neg" : "")}>
+            {rupiahSigned(a.balance)}
+          </span>
+        </div>
+
+        <div className="acc-wallet-stats">
+          <span className="acc-wallet-stat">
+            <span className="acc-wallet-stat-label">Masuk</span>
+            <span className={"acc-wallet-stat-val tabular" + (a.income > 0 ? " in" : "")}>
+              {a.income > 0 ? `+${rupiah(a.income)}` : rupiah(0)}
+            </span>
+          </span>
+          <span className="acc-wallet-stat">
+            <span className="acc-wallet-stat-label">Keluar</span>
+            <span className="acc-wallet-stat-val tabular">{rupiah(a.expense)}</span>
+          </span>
+        </div>
+      </Link>
+    </article>
+  );
 }
 
-function shareRows(o: AccountsOverview, slots: Map<number, number>, params: URLSearchParams): ShareRow[] {
-  const rows: ShareRow[] = o.accounts
-    .filter((a) => a.expense > 0)
-    .map((a) => ({
-      key: a.id,
-      name: a.name,
-      amount: a.expense,
-      pct: a.share_pct,
-      slot: slots.get(a.id) ?? 1,
-      to: accountLink(a.id, params),
-    }));
-  // Expenses with no account: the amount only. The API gives no percent for it, and one
-  // worked out here would be money maths in the browser.
-  if (o.unassigned && o.unassigned.expense > 0) {
-    rows.push({ key: "none", name: "Tanpa akun", amount: o.unassigned.expense, pct: null, slot: "other" });
+function ShareCard({ o, slots }: { o: AccountsOverview; slots: Map<number, number> }) {
+  const [mode, setMode] = useState<ShareMode>("saldo");
+  const navigate = useNavigate();
+
+  const byName = new Map<string, number>();
+  const slices: Slice[] = [];
+  for (const a of o.accounts) {
+    const value = mode === "saldo" ? a.balance : mode === "out" ? a.expense : a.income;
+    if (value <= 0) continue;
+    const slot = slots.get(a.id) ?? 1;
+    const pct = mode === "saldo" ? a.balance_share_pct : mode === "out" ? a.share_pct : a.income_share_pct;
+    byName.set(a.name, a.id);
+    slices.push({ name: a.name, value, color: `var(--chart-${slot})`, slot, pct });
   }
-  return rows;
-}
+  if (mode === "out" && o.unassigned && o.unassigned.expense > 0) {
+    slices.push({ name: "Tanpa akun", value: o.unassigned.expense, color: "var(--chart-other)", slot: "other" });
+  }
+  if (mode === "in" && o.unassigned && o.unassigned.income > 0) {
+    slices.push({ name: "Tanpa akun", value: o.unassigned.income, color: "var(--chart-other)", slot: "other" });
+  }
 
-function ShareCard({ o, slots, params }: { o: AccountsOverview; slots: Map<number, number>; params: URLSearchParams }) {
-  const rows = shareRows(o, slots, params);
+  const total = mode === "saldo" ? o.positive_balance_total : mode === "out" ? o.total_out : o.total_in;
+  const emptyMsg =
+    mode === "saldo"
+      ? "Belum ada akun dengan saldo positif."
+      : mode === "out"
+        ? "Belum ada pengeluaran di bulan ini."
+        : "Belum ada pemasukan di bulan ini.";
+
   return (
     <div className="card card-m">
-      <h2 className="card-title">Porsi pengeluaran per akun</h2>
-      {rows.length === 0 ? (
-        <p className="hint">Belum ada pengeluaran di periode ini.</p>
+      <div className="card-head">
+        <h2 className="card-title">Porsi per akun</h2>
+        <div className="mini-seg" role="tablist" aria-label="Mode porsi akun">
+          <button type="button" role="tab" aria-selected={mode === "saldo"} className={mode === "saldo" ? "active" : ""} onClick={() => setMode("saldo")}>
+            Saldo
+          </button>
+          <button type="button" role="tab" aria-selected={mode === "out"} className={mode === "out" ? "active" : ""} onClick={() => setMode("out")}>
+            Keluar
+          </button>
+          <button type="button" role="tab" aria-selected={mode === "in"} className={mode === "in" ? "active" : ""} onClick={() => setMode("in")}>
+            Masuk
+          </button>
+        </div>
+      </div>
+
+      {slices.length === 0 ? (
+        <p className="hint">{emptyMsg}</p>
       ) : (
-        <ShareBars rows={rows} />
+        <CategoryDonut
+          slices={slices}
+          total={total}
+          ariaLabel={`Porsi ${mode} per akun`}
+          onPick={(name) => {
+            const id = byName.get(name);
+            if (id !== undefined) navigate(`/akun/${id}`);
+          }}
+        />
       )}
     </div>
   );
 }
 
-function Desktop({ o, params }: { o: AccountsOverview; params: URLSearchParams }) {
-  const slots = useColours(o);
-  return (
-    <div className="card-grid">
-      <div className="card card-s">
-        <div className="stat">
-          <span className="stat-label">Total saldo</span>
-          <span className="stat-value mid tabular">{rupiahSigned(o.total_balance)}</span>
-          <span className="stat-caption">Semua akun</span>
-        </div>
-      </div>
-      <div className="card card-s">
-        <div className="stat">
-          <span className="stat-label">Masuk</span>
-          <span className="stat-value mid income tabular">{rupiah(o.total_in)}</span>
-          <span className="stat-caption">Periode ini</span>
-        </div>
-      </div>
-      <div className="card card-s">
-        <div className="stat">
-          <span className="stat-label">Keluar</span>
-          <span className="stat-value mid tabular">{rupiah(o.total_out)}</span>
-          <span className="stat-caption">Periode ini</span>
-        </div>
-      </div>
-      <div className="card card-s">
-        <div className="stat">
-          <span className="stat-label">Selisih</span>
-          <span className="stat-value mid tabular">{net(o.net)}</span>
-          <span className="stat-caption">Masuk dikurangi keluar</span>
-        </div>
-      </div>
-
-      <ShareCard o={o} slots={slots} params={params} />
-      <div className="card card-m">
-        <h2 className="card-title">Pengeluaran per akun, 6 periode</h2>
-        <StackedCard o={o} slots={slots} />
-      </div>
-
-      {o.accounts.length === 0 && (
-        <div className="card card-l">
-          <p className="hint">Belum ada akun yang aktif. Tambah satu, atau aktifkan lagi dari Arsip.</p>
-        </div>
-      )}
-      {o.accounts.map((a) => (
-        <AccountCard key={a.id} a={a} usualPeriods={o.usual_periods} slot={slots.get(a.id) ?? 1} to={accountLink(a.id, params)} />
-      ))}
-    </div>
-  );
-}
-
-function StackedCard({ o, slots }: { o: AccountsOverview; slots: Map<number, number> }) {
-  // The API says how many of the six periods have any row (low-data state, pages.md 8.9).
-  if (o.periods_with_data < 2) {
-    return (
-      <LowData shape="bars" action={{ label: "Catat pengeluaran", to: "/catat" }}>
-        {`Muncul setelah 2 periode punya catatan, kamu baru punya ${o.periods_with_data}.`}
-      </LowData>
-    );
-  }
-  // the six periods are the same for every account, so the first one names them
+function TrendCard({ o, slots }: { o: AccountsOverview; slots: Map<number, number> }) {
+  const [mode, setMode] = useState<TrendMode>("out");
+  const sorted = [...o.accounts].sort((a, b) => a.id - b.id);
   const first = o.accounts[0]?.trend ?? [];
   const periods = first.map((t, i) => ({
     label: monthShort(t.month),
-    parts: [...o.accounts]
-      .sort((a, b) => a.id - b.id) // a stable stacking order, the same in every bar
-      .map((a) => ({ key: a.id, name: a.name, value: a.trend[i]?.expense ?? 0 })),
+    parts: sorted.map((a) => ({
+      key: a.id,
+      name: a.name,
+      value: mode === "out" ? (a.trend[i]?.expense ?? 0) : (a.trend[i]?.income ?? 0),
+    })),
   }));
-  const legend = [...o.accounts].sort((a, b) => a.id - b.id).map((a) => ({ id: a.id, name: a.name }));
-  return <StackedBars periods={periods} slots={slots} legend={legend} />;
-}
+  const legend = sorted.map((a) => ({ id: a.id, name: a.name }));
 
-function AccountCard({ a, usualPeriods, slot, to }: { a: AccountOverviewItem; usualPeriods: number; slot: number; to: string }) {
-  const { user } = useAuth();
-  const left = daysLeftText(a.days_left);
-  const usualDelta = deltaText(a.usual_delta_pct, "avg3", usualPeriods);
   return (
-    <Link className="card card-m acc-card" to={to}>
-      <div className="between">
-        <div className="stat">
-          <span className="stat-label">
-            {a.name} · {accountTypeLabel(a.type)}
-            {a.id === user?.default_account_id && <span className="pill ml">utama</span>}
-            {a.archived && <span className="pill pill-warn ml">Diarsipkan</span>}
-          </span>
-          <span className="stat-value mid tabular">{rupiahSigned(a.balance)}</span>
-        </div>
-        <Sparkline values={a.saldo} slot={slot} label={`Saldo ${a.name} per hari`} />
-      </div>
-      <div className="acc-stats">
-        <div className="stat">
-          <span className="stat-label">Masuk</span>
-          <span className="stat-value row income tabular">{rupiah(a.income)}</span>
-        </div>
-        <div className="stat">
-          <span className="stat-label">Keluar</span>
-          <span className="stat-value row tabular">{rupiah(a.expense)}</span>
-        </div>
-        <div className="stat">
-          <span className="stat-label">Selisih</span>
-          <span className="stat-value row tabular">{net(a.net)}</span>
+    <div className="card card-m">
+      <div className="card-head">
+        <h2 className="card-title">Tren 6 bulan</h2>
+        <div className="mini-seg" role="tablist" aria-label="Mode tren 6 bulan">
+          <button type="button" role="tab" aria-selected={mode === "out"} className={mode === "out" ? "active" : ""} onClick={() => setMode("out")}>
+            Keluar
+          </button>
+          <button type="button" role="tab" aria-selected={mode === "in"} className={mode === "in" ? "active" : ""} onClick={() => setMode("in")}>
+            Masuk
+          </button>
         </div>
       </div>
-      <div className="stat">
-        <span className="stat-caption">Rata-rata keluar {rupiah(a.burn_per_day)} per hari</span>
-        {usualDelta && <span className="stat-caption">{usualDelta}</span>}
-        {left && <span className="stat-caption">{left}</span>}
-      </div>
-    </Link>
-  );
-}
 
-function Mobile({ o, params }: { o: AccountsOverview; params: URLSearchParams }) {
-  const slots = useColours(o);
-  return (
-    <div className="card-grid">
-      <div className="card">
-        <div className="stat">
-          <span className="stat-label">Total saldo</span>
-          <span className="stat-value hero tabular">{rupiahSigned(o.total_balance)}</span>
-        </div>
-      </div>
-      <ShareCard o={o} slots={slots} params={params} />
-      {o.accounts.map((a) => (
-        <Link key={a.id} className="card acc-card acc-compact" to={accountLink(a.id, params)}>
-          <div className="between">
-            <div className="stat">
-              <span className="stat-label">
-                {a.name}
-                {a.archived && <span className="pill pill-warn ml">Diarsipkan</span>}
-              </span>
-              <span className="stat-value row tabular">{rupiahSigned(a.balance)}</span>
-            </div>
-            <div className="stat acc-right">
-              <span className="stat-label">Keluar</span>
-              <span className="stat-value row tabular">{rupiah(a.expense)}</span>
-              <span className="stat-caption">{a.share_pct}% dari semua</span>
-            </div>
-          </div>
-        </Link>
-      ))}
+      {o.periods_with_data < 2 ? (
+        <LowData shape="bars" action={{ label: "Catat transaksi", to: "/catat" }}>
+          {`Muncul setelah 2 bulan punya catatan, kamu baru punya ${o.periods_with_data}.`}
+        </LowData>
+      ) : (
+        <StackedBars
+          periods={periods}
+          slots={slots}
+          legend={legend}
+          ariaLabel={mode === "out" ? "Tren pengeluaran 6 bulan per akun" : "Tren pemasukan 6 bulan per akun"}
+        />
+      )}
     </div>
   );
 }
 
-// Archived accounts (D-48): hidden from the pickers, history kept, still in the total saldo.
 function ArchiveSection({ accounts }: { accounts: Account[] }) {
   const save = useSaveAccount();
   const toast = useToast();
   const { refreshUser } = useAuth();
-  const [params] = useSearchParams();
 
   async function restore(a: Account) {
     try {
@@ -278,11 +585,11 @@ function ArchiveSection({ accounts }: { accounts: Account[] }) {
       <div className="txlist">
         {accounts.map((a) => (
           <div key={a.id} className="tx static">
-            <Link className="body" to={accountLink(a.id, params)}>
+            <Link className="body" to={`/akun/${a.id}`}>
               <span className="desc">{a.name}</span>
               <span className="meta">{accountTypeLabel(a.type)}</span>
             </Link>
-            <span className="amt tabular">{rupiahSigned(a.balance)}</span>
+            <span className={"amt tabular" + (a.balance < 0 ? " neg" : "")}>{rupiahSigned(a.balance)}</span>
             <button className="btn btn-sm" disabled={save.isPending} onClick={() => restore(a)}>
               Aktifkan lagi
             </button>

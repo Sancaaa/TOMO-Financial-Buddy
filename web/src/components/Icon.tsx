@@ -13,8 +13,8 @@ export type IconName =
   // kategori pemasukan
   | "wallet" | "award" | "briefcase"
   // aksi / status
-  | "camera" | "check" | "target" | "trophy" | "close" | "trash"
-  | "arrow-up" | "arrow-down" | "chevron-left" | "chevron-right" | "swap" | "refresh" | "tag" | "spark" | "alert" | "bell";
+  | "camera" | "check" | "target" | "trophy" | "close" | "trash" | "star"
+  | "arrow-up" | "arrow-down" | "arrow-left" | "chevron-left" | "chevron-right" | "swap" | "refresh" | "tag" | "spark" | "alert" | "bell";
 
 const P: Record<IconName, ReactNode> = {
   home: <><path d="M4 11.5 12 4l8 7.5" /><path d="M6 10v9h12v-9" /></>,
@@ -49,6 +49,8 @@ const P: Record<IconName, ReactNode> = {
   alert: <><path d="M12 4.5 21 19H3l9-14.5Z" /><path d="M12 10v4.2" /><path d="M12 16.6h.01" /></>,
   "arrow-up": <path d="M12 19V5M6.5 10.5 12 5l5.5 5.5" />,
   "arrow-down": <path d="M12 5v14M6.5 13.5 12 19l5.5-5.5" />,
+  "arrow-left": <path d="M19 12H5M11 6l-6 6 6 6" />,
+  star: <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.2 1 5.9L12 17l-5.2 2.8 1-5.9-4.3-4.2 5.9-.9L12 3.5Z" />,
   "chevron-left": <path d="M14.5 6 8.5 12l6 6" />,
   "chevron-right": <path d="M9.5 6l6 6-6 6" />,
   swap: <><path d="M6 8h13l-3-3M18 16H5l3 3" /></>,

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Sheet } from "./Sheet";
-import { useSaveAccount } from "../lib/queries";
+import { useToast } from "./Toast";
+import { rupiahSigned } from "../lib/format";
+import { useAdjustAccount, useSaveAccount } from "../lib/queries";
 import type { Account } from "../lib/types";
 
 /**
@@ -51,6 +53,66 @@ export function AccountSheet({ acc, onClose }: { acc: Partial<Account>; onClose:
       {err && <div className="err">{err}</div>}
       <button className="btn btn-primary btn-block" onClick={submit} disabled={save.isPending || !name.trim()}>
         Simpan
+      </button>
+    </Sheet>
+  );
+}
+
+/**
+ * "Sesuaikan saldo": user enters the real saldo shown in their bank/e-wallet app; the server
+ * records the difference as a visible adjustment row (neither income nor expense, D-48).
+ */
+export function AdjustSheet({
+  accId,
+  name,
+  balance,
+  onClose,
+}: {
+  accId: number;
+  name: string;
+  balance: number;
+  onClose: () => void;
+}) {
+  const adjust = useAdjustAccount();
+  const toast = useToast();
+  const [value, setValue] = useState(String(balance));
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState("");
+  const valid = /^-?\d+$/.test(value);
+
+  async function submit() {
+    setErr("");
+    try {
+      await adjust.mutateAsync({ id: accId, balance: Number(value), note: note.trim() || undefined });
+      toast({ message: "Saldo disesuaikan" });
+      onClose();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Belum berhasil. Coba lagi ya.");
+    }
+  }
+
+  return (
+    <Sheet title={`Sesuaikan saldo ${name}`} onClose={onClose}>
+      <p className="hint">
+        Saldo di TOMO sekarang {rupiahSigned(balance)}. Isi saldo yang sebenarnya, nanti TOMO mencatat selisihnya sebagai
+        penyesuaian tanpa mengubah laporan pemasukan/pengeluaran.
+      </p>
+      <div className="field">
+        <label htmlFor="adj-balance">Saldo sebenarnya sekarang (Rp)</label>
+        <input
+          id="adj-balance"
+          inputMode="numeric"
+          value={value}
+          onChange={(e) => setValue(e.target.value.replace(/[^\d-]/g, ""))}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="adj-note">Catatan</label>
+        <textarea id="adj-note" rows={2} maxLength={2000} placeholder="opsional" value={note} onChange={(e) => setNote(e.target.value)} />
+      </div>
+      {err && <div className="err">{err}</div>}
+      <button className="btn btn-primary btn-block" onClick={submit} disabled={adjust.isPending || !valid}>
+        {adjust.isPending ? "Menyimpan…" : "Sesuaikan"}
       </button>
     </Sheet>
   );

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { fractions, barHeights, linePoints, maxOf, polyline, stackLayout, type StackPart } from "../lib/chartGeom";
 import { rupiah, rupiahShort } from "../lib/format";
@@ -76,42 +77,152 @@ export function StackedBars({
   periods,
   slots,
   legend,
+  ariaLabel = "Tren 6 bulan per akun",
 }: {
   periods: StackedPeriod[];
   slots: Map<number, number>;
   legend: { id: number; name: string }[];
+  ariaLabel?: string;
 }) {
-  const W = 320;
-  const H = 180;
-  const chartH = 140;
-  const bars = stackLayout(periods, W, chartH);
+  const [hovered, setHovered] = useState<{ periodIdx: number; accId: number } | null>(null);
+  const [hoverAcc, setHoverAcc] = useState<number | null>(null);
+
+  const W = 380;
+  const H = 196;
+  const topPad = 20;
+  const leftPad = 56;
+  const chartH = 136;
+  const baseY = topPad + chartH;
+
+  const periodTotals = periods.map((p) => p.parts.reduce((s, x) => s + x.value, 0));
+  const maxVal = maxOf(periodTotals);
+  const halfVal = Math.round(maxVal / 2);
+  const bars = stackLayout(periods, W, chartH, leftPad);
   const names = new Map(periods.flatMap((p) => p.parts.map((x) => [x.key, x.name] as const)));
+
+  const activeBar = hovered !== null ? bars[hovered.periodIdx] : null;
+  const activeSeg = hovered !== null ? activeBar?.segments.find((s) => s.key === hovered.accId) : null;
+  const activeSlot = hovered !== null ? (slots.get(hovered.accId) ?? 1) : null;
+
   return (
-    <>
-      <svg width="100%" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Pengeluaran per akun, 6 periode">
-        <line x1={0} x2={W} y1={chartH} y2={chartH} stroke="var(--border)" />
-        {bars.map((b) => (
-          <g key={b.label}>
-            {b.segments.map((s) => (
-              <rect key={s.key} x={b.x} y={s.y} width={b.width} height={s.h} fill={slotColor(slots.get(s.key) ?? 1)}>
-                <title>{`${names.get(s.key) ?? "Akun"}, ${b.label}: ${rupiah(s.value)}`}</title>
-              </rect>
-            ))}
-            <text x={b.x + b.width / 2} y={H - 8} textAnchor="middle" className="chart-text" fill="var(--text-3)">
-              {b.label}
-            </text>
-          </g>
-        ))}
-      </svg>
-      <div className="legend legend-row legend-wrap">
-        {legend.map((a) => (
-          <div className="li" key={a.id}>
-            <span className={`sw chart-${slots.get(a.id) ?? 1}`} />
-            <span className="nm">{a.name}</span>
-          </div>
-        ))}
+    <div className="chart-wrap">
+      <div className="chart-readout tabular" aria-live="polite">
+        {hovered && activeBar && activeSeg && activeSlot ? (
+          <span className="chart-readout-item">
+            <span className={`sw chart-${activeSlot}`} />
+            <strong>{activeBar.label}</strong>
+            {" · "}
+            {names.get(activeSeg.key) ?? "Akun"}
+            {" · "}
+            <strong>{rupiah(activeSeg.value)}</strong>
+          </span>
+        ) : hoverAcc !== null ? (
+          <span className="chart-readout-item">
+            <span className={`sw chart-${slots.get(hoverAcc) ?? 1}`} />
+            <span><strong>{names.get(hoverAcc) ?? "Akun"}</strong></span>
+          </span>
+        ) : null}
       </div>
-    </>
+
+      <svg
+        width="100%"
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={ariaLabel}
+        onMouseLeave={() => setHovered(null)}
+      >
+        {/* Y-axis numeric scale & subtle reference grid */}
+        <text x={leftPad - 8} y={topPad + 4} textAnchor="end" className="chart-axis" fill="var(--text-3)">
+          {rupiahShort(maxVal)}
+        </text>
+        <line x1={leftPad} x2={W} y1={topPad} y2={topPad} stroke="var(--border)" strokeDasharray="3 3" />
+
+        <text x={leftPad - 8} y={topPad + chartH / 2 + 4} textAnchor="end" className="chart-axis" fill="var(--text-3)">
+          {rupiahShort(halfVal)}
+        </text>
+        <line x1={leftPad} x2={W} y1={topPad + chartH / 2} y2={topPad + chartH / 2} stroke="var(--border)" strokeDasharray="3 3" />
+
+        <text x={leftPad - 8} y={baseY + 4} textAnchor="end" className="chart-axis" fill="var(--text-3)">
+          0
+        </text>
+        <line x1={leftPad} x2={W} y1={baseY} y2={baseY} stroke="var(--border-strong)" />
+
+        {bars.map((b, pIdx) => {
+          const total = periodTotals[pIdx] ?? 0;
+          const topSeg = b.segments[b.segments.length - 1];
+          const topY = topSeg ? topPad + topSeg.y : baseY;
+          return (
+            <g key={b.label}>
+              {total > 0 && (
+                <text
+                  x={b.x + b.width / 2}
+                  y={Math.max(11, topY - 6)}
+                  textAnchor="middle"
+                  className="chart-bar-val"
+                  fill="var(--text-2)"
+                >
+                  {rupiahShort(total)}
+                </text>
+              )}
+              {b.segments.map((s) => {
+                const isFocus =
+                  (hovered !== null && hovered.periodIdx === pIdx && hovered.accId === s.key) ||
+                  (hoverAcc !== null && hoverAcc === s.key);
+                const dimmed = (hovered !== null || hoverAcc !== null) && !isFocus;
+                return (
+                  <rect
+                    key={s.key}
+                    x={b.x}
+                    y={topPad + s.y}
+                    width={b.width}
+                    height={s.h}
+                    fill={slotColor(slots.get(s.key) ?? 1)}
+                    opacity={dimmed ? 0.3 : 1}
+                    style={{ cursor: "pointer", transition: "opacity 140ms ease" }}
+                    onMouseEnter={() => setHovered({ periodIdx: pIdx, accId: s.key })}
+                  >
+                    <title>{`${names.get(s.key) ?? "Akun"}, ${b.label}: ${rupiah(s.value)}`}</title>
+                  </rect>
+                );
+              })}
+              {b.segments.slice(1).map((s) => (
+                <line
+                  key={`sep-${s.key}`}
+                  x1={b.x}
+                  x2={b.x + b.width}
+                  y1={topPad + s.y + s.h}
+                  y2={topPad + s.y + s.h}
+                  stroke="var(--surface)"
+                  strokeWidth={1.5}
+                  pointerEvents="none"
+                />
+              ))}
+              <text x={b.x + b.width / 2} y={H - 10} textAnchor="middle" className="chart-text" fill="var(--text-3)">
+                {b.label}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+
+      <div className="legend legend-row legend-wrap">
+        {legend.map((a) => {
+          const active = hovered?.accId === a.id || hoverAcc === a.id;
+          return (
+            <button
+              type="button"
+              className={"li legend-pill" + (active ? " hovered" : "")}
+              key={a.id}
+              onMouseEnter={() => setHoverAcc(a.id)}
+              onMouseLeave={() => setHoverAcc(null)}
+            >
+              <span className={`sw chart-${slots.get(a.id) ?? 1}`} />
+              <span className="nm">{a.name}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

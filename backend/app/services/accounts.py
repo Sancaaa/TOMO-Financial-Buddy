@@ -84,6 +84,22 @@ def has_rows(db: Session, user_id: int, account_id: int) -> bool:
     )
 
 
+def _used_account_ids(db: Session, user_id: int) -> set[int]:
+    """Every account id referenced by any transaction of `user_id`, on either side."""
+    rows = db.execute(
+        select(Transaction.account_id, Transaction.dest_account_id)
+        .where(Transaction.user_id == user_id)
+        .distinct()
+    ).all()
+    used: set[int] = set()
+    for src, dst in rows:
+        if src is not None:
+            used.add(src)
+        if dst is not None:
+            used.add(dst)
+    return used
+
+
 # --- shared helpers -------------------------------------------------------------
 
 def _local(dt: datetime) -> datetime:
@@ -153,8 +169,8 @@ def _saldo_lines(
     return lines
 
 
-def _trend(db: Session, user_id: int, period: str, day: int) -> tuple[list[str], dict, int]:
-    """Six periods ending at `period`: ([labels oldest first], {account_id: {label: expense}}, n).
+def _trend(db: Session, user_id: int, period: str, day: int) -> tuple[list[str], dict, dict, int]:
+    """Six periods ending at `period`: ([labels oldest first], exp_by_acc, inc_by_acc, n).
 
     One query over the whole six-period window, bucketed in Python with the same
     `period_bounds` as `monthly_trend`; six queries would say the same thing more slowly.
@@ -175,21 +191,29 @@ def _trend(db: Session, user_id: int, period: str, day: int) -> tuple[list[str],
             Transaction.occurred_at <= bounds[-1][1],
         )
     ).all()
-    per_account: dict[int | None, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    exp_by_acc: dict[int | None, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    inc_by_acc: dict[int | None, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     with_data: set[str] = set()
     for ttype, acc, amount, at in rows:
         for label, (b_start, b_end) in zip(labels, bounds):
             if b_start <= at <= b_end:
                 with_data.add(label)
                 if ttype == "expense":
-                    per_account[acc][label] += int(amount)
+                    exp_by_acc[acc][label] += int(amount)
+                else:
+                    inc_by_acc[acc][label] += int(amount)
                 break
-    return labels, per_account, len(with_data)
+    return labels, exp_by_acc, inc_by_acc, len(with_data)
 
 
-def _trend_entries(labels: list[str], by_label) -> list[dict]:
+def _trend_entries(labels: list[str], exp_by_label, inc_by_label) -> list[dict]:
     return [
-        {"month": label, "label": month_label(label), "expense": by_label.get(label, 0)}
+        {
+            "month": label,
+            "label": month_label(label),
+            "expense": exp_by_label.get(label, 0),
+            "income": inc_by_label.get(label, 0),
+        }
         for label in labels
     ]
 
@@ -202,7 +226,8 @@ def account_overview(db: Session, user: User, month: str | None) -> dict:
     elapsed = _days_elapsed(start, end, now_local().date())
 
     accounts = list(db.scalars(select(Account).where(Account.user_id == user.id)))
-    balances = account_balances(db, user.id)
+    cutoff_at = end + timedelta(microseconds=1) if end.date() < now_local().date() else None
+    balances = account_balances(db, user.id, before=cutoff_at)
     rows = _period_rows(db, user.id, start, end)
 
     income: dict[int, int] = defaultdict(int)
@@ -229,12 +254,14 @@ def account_overview(db: Session, user: User, month: str | None) -> dict:
     shown = [a for a in accounts if a.archived_at is None or a.id in touched]
     shown.sort(key=lambda a: (-expense[a.id], a.name))
 
-    labels, per_account, periods_with_data = _trend(db, user.id, period, day)
+    labels, exp_by_acc, inc_by_acc, periods_with_data = _trend(db, user.id, period, day)
     lines = _saldo_lines(db, user.id, start, end, rows, [a.id for a in shown])
     cutoff = same_day_cutoff(period, day)
     usual_by_acc, usual_periods = usual_expense_by_account(
         db, user.id, period, day, n=3, cutoff_days=cutoff
     )
+    used_ids = _used_account_ids(db, user.id)
+    positive_balance_total = sum(max(0, balances.get(a.id, 0)) for a in shown)
 
     cards = []
     for a in shown:
@@ -255,17 +282,20 @@ def account_overview(db: Session, user: User, month: str | None) -> dict:
                 "name": a.name,
                 "type": a.type,
                 "archived": a.archived_at is not None,
+                "can_delete": a.id not in used_ids,
                 "balance": balance,
                 "income": inc,
                 "expense": exp,
                 "net": inc - exp,
                 "share_pct": percent(exp, total_out),
+                "income_share_pct": percent(inc, total_in),
+                "balance_share_pct": percent(balance, positive_balance_total) if balance > 0 else 0,
                 "burn_per_day": exp // elapsed,
                 "net_burn_per_day": net_burn,
                 "days_left": balance // net_burn if net_burn > 0 and balance > 0 else None,
                 "usual_expense": usual_exp,
                 "usual_delta_pct": usual_delta,
-                "trend": _trend_entries(labels, per_account[a.id]),
+                "trend": _trend_entries(labels, exp_by_acc[a.id], inc_by_acc[a.id]),
                 "saldo": lines[a.id],
             }
         )
@@ -276,6 +306,7 @@ def account_overview(db: Session, user: User, month: str | None) -> dict:
         "end": end.date(),
         "days_elapsed": elapsed,
         "total_balance": sum(balances.values()),
+        "positive_balance_total": positive_balance_total,
         "total_in": total_in,
         "total_out": total_out,
         "net": total_in - total_out,
@@ -341,16 +372,28 @@ def account_pattern(
     ]
     rest = ranked[5:]
 
-    labels, per_account, _n = _trend(db, user.id, period, day)
+    labels, exp_by_acc, inc_by_acc, _n = _trend(db, user.id, period, day)
     line = _saldo_lines(db, user.id, start, end, rows, [account.id])[account.id]
+    live_balance = account_balance(db, user.id, account.id)
+    period_balance = (
+        account_balances(
+            db, user.id, account_id=account.id, before=end + timedelta(microseconds=1)
+        ).get(account.id, 0)
+        if end.date() < now_local().date()
+        else live_balance
+    )
     return {
         "account": {
             "id": account.id,
             "name": account.name,
             "type": account.type,
-            "balance": account_balance(db, user.id, account.id),
+            "balance": live_balance,
             "archived": account.archived_at is not None,
         },
+        "can_delete": not has_rows(db, user.id, account.id),
+        "period_balance": period_balance,
+        "income": sum(week_in),
+        "expense": total,
         "month": period,
         "label": month_label(period),
         "start": start.date(),
@@ -374,6 +417,6 @@ def account_pattern(
             }
             for i in range(n_weeks)
         ],
-        "trend": _trend_entries(labels, per_account[account.id]),
+        "trend": _trend_entries(labels, exp_by_acc[account.id], inc_by_acc[account.id]),
         "saldo": line,
     }

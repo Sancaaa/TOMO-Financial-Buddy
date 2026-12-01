@@ -296,6 +296,52 @@ def test_pattern_works_for_an_archived_account(auth_client):
     assert _pattern(auth_client, a)["account"]["archived"] is True
 
 
+def test_past_period_balance_excludes_later_transactions(auth_client):
+    a = _new(auth_client, "Tabungan", 100_000)
+    _tx(auth_client, 50_000, "income", account_id=a, at="2026-03-15T12:00:00+07:00")
+    _tx(auth_client, 20_000, "expense", account_id=a, at="2026-03-20T12:00:00+07:00")
+    _tx(auth_client, 40_000, "expense", account_id=a, at="2026-04-05T12:00:00+07:00")
+
+    # February (before any transaction): only opening balance, March/April excluded
+    feb = _pattern(auth_client, a, month="2026-02")
+    assert feb["period_balance"] == 100_000
+    assert feb["account"]["balance"] == 90_000  # live balance still includes all rows
+    assert (feb["income"], feb["expense"]) == (0, 0)
+
+    # March: includes March rows (+50k -20k = 130k), excludes April (-40k)
+    mar = _pattern(auth_client, a, month="2026-03")
+    assert mar["period_balance"] == 130_000
+    assert (mar["income"], mar["expense"]) == (50_000, 20_000)
+
+    # Overview for past periods respects the same cutoff
+    ov_feb = _overview(auth_client, "2026-02")
+    assert _card(ov_feb, a)["balance"] == 100_000
+    ov_mar = _overview(auth_client, "2026-03")
+    assert _card(ov_mar, a)["balance"] == 130_000
+
+
+def test_can_delete_and_neutral_shares_and_trend_income(auth_client):
+    used = _new(auth_client, "Dipakai", 100_000)
+    empty = _new(auth_client, "Kosong", 300_000)
+    minus = _new(auth_client, "Minus", -50_000)
+    _tx(auth_client, 200_000, "income", account_id=used)
+    _tx(auth_client, 50_000, "expense", account_id=used)
+
+    ov = _overview(auth_client)
+    # used balance = 250k, empty = 300k, minus = -50k -> positive total = 550k
+    assert ov["positive_balance_total"] == 550_000
+    assert _card(ov, used)["can_delete"] is False
+    assert _card(ov, empty)["can_delete"] is True
+    assert _card(ov, minus)["can_delete"] is True
+    assert _card(ov, used)["income_share_pct"] == 100
+    assert _card(ov, used)["balance_share_pct"] == 250_000 * 100 // 550_000
+    assert _card(ov, minus)["balance_share_pct"] == 0
+    assert _card(ov, used)["trend"][-1]["income"] == 200_000
+    assert _pattern(auth_client, used)["can_delete"] is False
+    assert _pattern(auth_client, empty)["can_delete"] is True
+    assert _pattern(auth_client, used)["trend"][-1]["income"] == 200_000
+
+
 # --- archive -----------------------------------------------------------------
 
 def test_archived_account_leaves_the_list_but_stays_in_net_worth(auth_client):
