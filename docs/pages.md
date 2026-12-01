@@ -74,14 +74,12 @@ lebar" line.
 
 ### 2.5 Global elements
 
-- **Context strip** under the page title: "Saldo", "Pengeluaran periode ini", a thin budget
-  bar, one friendly sentence. Full on Beranda, compact elsewhere, hidden on Pengaturan and
-  Kelola user.
+- **Context strip** under the page title: "Saldo total" (red when negative), "Pemasukan" (green), "Pengeluaran", a thin budget bar, and one friendly sentence (with soft warning banner when saldo < 0). Full on Beranda, compact on Riwayat / Catat / Rencana / Analitik, hidden on Akun, Pengaturan and Kelola user.
 - **One shared period** (the budget cycle, D-32) in the URL (`?periode=2026-11`), kept when
-  moving between Beranda, Riwayat, Akun, Rencana and Analitik. One control: the page title
-  ("28 Nov – 27 Des 2026" with ‹ › and tap-to-pick). Analitik and Riwayat on desktop also
-  accept a free range (`?dari=2026-08-01&sampai=2026-11-27`); the period control then shows
-  the range and a "Kembali ke periode" link.
+  moving between Beranda, Riwayat, Rencana and Analitik. `/akun` is always live; period
+  browsing for an account lives inside `/akun/:id` (period picker docked right beside the bell).
+  Analitik and Riwayat on desktop also accept a free range (`?dari=2026-08-01&sampai=2026-11-27`);
+  the period control then shows the range and a "Kembali ke periode" link.
 - **Toast** for "Tercatat / Dihapus / Diubah", with "Urungkan" where it makes sense.
 - **Confirm sheet** for every destructive action.
 - **Bell** with a badge for unread items.
@@ -169,56 +167,72 @@ swipe to edit / delete; the edit opens as a bottom sheet with the same form and 
 **Desktop:** left, the four tabs **Cepat**, **Form**, **Struk**, **Transfer**; right, "Baru
 saja dicatat".
 
-- **Cepat:** one box; chips for amount, category, day and **account**★, each editable (tap a
-  chip, change it). A **default account**★ (Pengaturan) decides when the chip is untouched,
-  which removes "quick add always uses the first account".
-- **Form:** type, amount, category tiles, account, date, title, **note**★ (long text, ref),
-  "Ulangi" switch that creates a recurring item (with its frequency, 6.3). Prefilled from
-  elsewhere: `/catat?kategori=…&akun=…`.
-- **Struk:** photo and draft side by side, so the draft can be checked against the picture.
-  Unreadable: say so and offer the Form tab.
-- **Transfer:** from, to, amount, note.
-- **Catat banyak★** (desktop only): paste several lines (`makan 15k`, `kemarin gojek 24rb`, …)
-  → a preview table, one row per line, each cell editable, unreadable lines marked → "Simpan
-  semua". For catching up at the weekend. Uses the same parser as quick add.
+- **Cepat:** unified single-line and multi-line input (`makan 15k`, `kemarin gojek 24rb`,
+  `transfer bni ke gopay 200k admin 5k`). Supports expenses, income, and account-to-account
+  transfers with optional admin fees (`admin`/`biaya`/`fee` extra on source vs
+  `potong`/`dipotong` deducted from destination). Preview renders compact non-scrolling
+  editable cards (with a per-row kebab `⋯` for extra fields like date/note and live balance
+  effect on transfers). Unspecified accounts fall back to the **default account**★ (set from
+  Akun).
+- **Form:** type, amount, compact category chips, account, description; optional fields (date,
+  note, "Ulangi" recurring switch) fold behind a clean toggle. Prefilled from elsewhere:
+  `/catat?kategori=…&akun=…`.
+- **Struk:** photo and draft side by side, without the confidence percentage badge; optional
+  date/note folded. Unreadable: say so and offer the Form tab.
+- **Transfer:** from, to, amount, optional `Biaya admin` + `Potong dari nominal` toggle with
+  live source/destination balance preview, optional note.
 
-**Mobile:** the four tabs, Cepat open first; no batch entry.
+**Mobile:** the same four tabs, Cepat open first.
 
 - **Flow:** any tab → Simpan → toast "Tercatat" + "Urungkan" → the form clears, focus on the
   first field.
-- **API:** exists, except **new★**: account in the quick-add preview and request, a default
-  account on the user, `note`, a batch preview / save for Catat banyak.
+- **API:** `POST /transactions/quick`, `quick/preview`, `quick/preview-batch`, `batch`,
+  `transfer` (with `fee` & `fee_deducted`), `ocr`.
 
 ### 3.5 Akun — accounts (ringkas)
 
-**Desktop**
+Always live (no `ContextStrip` and no period picker on `/akun`; updated in D-53):
 
-| Row | Content |
-|---|---|
-| 1 (4 × S) | Total saldo · masuk · keluar · selisih for the period |
-| 2 (M + M) | **Share of spending per account**★ (bars with amount and percent) · **Spending per account over 6 periods**★ (stacked bars) |
-| 3 (M cards) | One card per account: name, type, saldo, this period's in, out and net, change against the usual, a saldo sparkline. Sorted by spending, most first, so the order already answers "where does the money go" without a label |
+- **Top — `Dompet & rekening` (horizontal drag-to-swipe carousel):**
+  - Two-tone wallet cards (~300×184px): coloured header matching the account's stable Soft
+    Studio chart slot (`--chart-1..8`) with account name, star-only `★` badge for the default
+    account, and seamless borderless kebab `⋯` (popover rendered `fixed` outside the scroll
+    box). Cream body shows account type (`Cash` / `Bank` / `E-wallet`), current balance in
+    `DM Sans` bold tabular (red if negative), and current-period `Masuk` / `Keluar`.
+  - Dashed **`+ Tambah akun`** card at the far right of the carousel (cocoa hover matching the
+    navbar); desktop shows subtle `‹ ›` scroll buttons when overflowing plus click-and-hold
+    swipe.
+  - Kebab actions: *Sesuaikan saldo*, *Catat di akun ini*, *Transfer*, *Jadikan akun utama*,
+    *Ubah nama / jenis*, *Arsipkan*, and *Hapus akun* (shown **only** when `can_delete` is
+    true, i.e., 0 transactions).
+- **Analytics row (M + M):**
+  - **`Porsi per akun`**: Donut chart with thin radial separators, live hover center readout,
+    and a **`Saldo · Keluar · Masuk`** toggle (default `Saldo`). Clicking a slice or legend row
+    opens that account.
+  - **`Tren 6 bulan`**: Flat stacked bar chart with thin horizontal separators, Y-axis scale
+    (`max / half / 0`), top-of-bar totals, hover readout, and a **`Keluar · Masuk`** toggle.
+- **Bottom:** collapsible **Arsip** list with "Aktifkan lagi".
 
-**Account page★:** saldo line over the period; in and out per week; top categories on the
-account; **pattern** block (section 4); the account's rows (Riwayat's table with the account
-fixed). Actions: "Sesuaikan saldo", archive, "Catat di akun ini", "Transfer dari / ke akun
-ini", set as default.
+**Account detail page (`/akun/:id`)★:**
+- **Header:** large 44px `←` back button directly left of the account name; period picker
+  docked right beside the notification bell. Summary card shows current balance (or
+  `Saldo akhir <Periode>` for past periods using `period_balance`, plus live-balance note when
+  different), period `Masuk` and `Keluar`, star badge if default, 3 primary actions
+  (`Catat`, `Transfer`, `Sesuaikan saldo`), and seamless kebab (including `Jadikan akun utama`
+  and conditional `Hapus akun`).
+- **Two tabs:** **`Analisis`** (left, **default**) and **`Mutasi`** (right, pure transaction
+  list with "Lihat semua di Riwayat").
+- **`Analisis` (3 clean charts):**
+  1. **`Kategori`** (M, Donut chart; `Lainnya` / `Tanpa kategori` in navbar cocoa; click opens
+     filtered Riwayat).
+  2. **`Mingguan`** (M, green `Masuk` & tomato-red `Keluar` flow bars with clear day-range
+     labels `1–7`, `8–14`, …, Y-axis scale, bar values, hover readout).
+  3. **`Tren 6 bulan`** (L, full-width green `Masuk` & tomato-red `Keluar` flow bars).
 
-**Mobile:** total saldo, the share-of-spending bars, one card per account (saldo, out,
-share). The account page shows saldo, top categories and rows; the pattern charts are
-folded.
-
-- **Actions:** add (name, type, opening saldo); edit; **archive** instead of delete (deleting
-  leaves rows without an account, which breaks totals; archived accounts keep history and
-  leave the pickers); adjust saldo (records a visible adjustment row, "Penyesuaian
-  saldo"; *built in M17 as a transfer with one side empty, not as a category, so it
-  never counts as income or expense, D-48*).
-- **Flow:** Akun → reads the share and trend charts → opens the account with the biggest
-  bar → pattern charts → a category in it → Riwayat filtered by account + category.
 - **Empty:** "Tambah akun pertamamu" with Cash, Bank, E-wallet as buttons.
-- **API:** accounts CRUD and net worth exist. **New★:** `GET /accounts/overview?periode=`,
-  `GET /accounts/{id}/pattern?periode=`, `archived_at`, an adjustment row
-  (`source: "adjustment"`).
+- **API:** `GET /accounts/overview`, `GET /accounts/{id}/pattern?month=`, `POST /accounts`,
+  `PATCH /accounts/{id}`, `POST /accounts/{id}/adjust`, `PUT /accounts/default`,
+  `DELETE /accounts/{id}` (see [api.md](api.md)).
 
 ### 3.6 Rencana — plan (kerja on desktop)
 
@@ -293,10 +307,10 @@ merchants. The matrix, Tahunan, free ranges and the comparison picker are deskto
 
 - **Desktop:** a sub-menu on the left: **Profil & keamanan** (username, admin or not, "Ganti
   password", signed-in devices★ with "Keluar dari semua perangkat"); **Kategori** (table:
-  name, icon, type; the *limit* lives in Rencana); **Akun utama**★ (default account for quick
-  add); **Telegram** (link, unlink); **Data** (export everything★: transactions now, accounts,
-  budgets and goals next; backup status once it exists; "versi dan data" line); **Kelola
-  user** (admins).
+  name, icon, type; the *limit* lives in Rencana); **Telegram** (link, unlink); **Data**
+  (export everything★: transactions, accounts, budgets and goals; backup status once it exists;
+  "versi dan data" line); **Kelola user** (admins). *(Default account / "Akun utama" is managed
+  directly from the kebab menu on Akun, D-53.)*
 - **Mobile:** the same sections stacked; Keluar at the bottom.
 - **Flow:** section → change → toast. Deleting a category or unlinking Telegram asks first
   and says what happens to the data.
@@ -488,10 +502,11 @@ the new pill), section 5 (fixed sidebar, page types), section 8 (the new compone
 ### 8.1 Text system (F1)
 
 Every block: **label** (13 px, grey) → **value** (one of three sizes) → **caption** (13 px,
-at most one line, only when it adds something). Number sizes: *hero* (Fraunces, one per page
-area), *card value* (22–24), *row value* (15–18). Table cells use DM Sans, 14 px (8.6). A
-number never appears without a label. Copy: "kamu", sentence case, no mid-dot lists, no
-jargon ("proyeksi" and "rollover" become plain words).
+at most one line, only when it adds something). All monetary values and balances use **DM Sans**
+bold tabular (`lining-nums tabular-nums`, D-53): *hero* (30–38 px), *card value* (22 px),
+*row value* (15–18 px). Fraunces stays on page headings (`H1`). Table cells use DM Sans, 14 px
+(8.6). A number never appears without a label. Copy: "kamu", sentence case, no mid-dot lists,
+no jargon ("proyeksi" and "rollover" become plain words).
 
 ### 8.2 Card grid (F2)
 
@@ -552,16 +567,15 @@ exception the donut legend already has. Touch screens keep 44 px targets (agreed
 
 - **Hand-drawn SVG, no chart library** (D-17 stays; agreed). Shared building blocks (axis,
   line, bar, area) once a third chart needs them (rule of three).
-- **Palette:** 8 clearly different hues for categories (separate from the soft tile pairs),
-  top five + one grey "Lainnya", names and amounts beside the marks. Checked for colour-blind
-  safety with the dataviz validator at build time.
-- **Kinds needed:** donut, bars (exists); line (saldo, net worth); line with forecast (solid
-  then dashed, paler fill, labelled "perkiraan"); stacked bars (per account); matrix cells;
-  sparkline; weekday bars.
-- **Marks:** a "today" line, markers for income and bills, a zero line when a forecast goes
-  below it.
-- **Interaction:** hover on desktop shows a guide line and the value; tap on mobile. A bar, a
-  slice or a cell opens Riwayat filtered to it.
+- **Palette:** 8 warm-muted **Soft Studio** hues (`--chart-1..8` in `tokens.css`, D-53) shared
+  between charts and Akun wallet-card headers, plus navbar cocoa (`--chart-other: var(--accent-600)`)
+  for "Lainnya" / "Tanpa kategori". Names and amounts sit beside the marks.
+- **Separators & geometry:** Donut slices use thin radial `--surface` separators; stacked bars
+  use flat crisp corners (no border-radius) with thin horizontal `--surface` separators, Y-axis
+  ticks (`max / half / 0`), and top-of-bar values. Per-account cashflow bars colour `Masuk`
+  green (`--leaf-500`) and `Keluar` tomato red (`--tomato-500`).
+- **Interaction:** hover on desktop highlights the mark and updates the readout cleanly (no
+  idle hint text); tap on mobile. A slice or legend row opens the filtered account or Riwayat.
 
 ### 8.8 Mascot
 

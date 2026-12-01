@@ -135,12 +135,21 @@ yang memegangnya adalah `web/src/tokens.css`.
 
 ```css
 :root {
-  /* Brand (dari logo) */
+  /* Aksen interaktif: kakao gelap hangat untuk tombol utama & nav aktif */
+  --accent-500: #7A523C;
+  --accent-600: #5C3A28;   /* tombol utama & nav aktif, teks putih 10,1:1 */
+  --accent-700: #462B1D;
+  --accent-100: #E6D2BA;   /* highlight nav aktif, hover kartu tambah akun, tile Lainnya */
+
+  /* Brand & semantik merah (maskot, danger/delete, over-budget, saldo minus) */
   --tomato-500: #DF4E42;
-  --tomato-600: #C93F35;   /* tombol terisi + teks putih (4,95:1), aksen non-teks */
+  --tomato-600: #C93F35;   /* badge/heat terisi + teks putih (4,95:1) */
   --tomato-700: #B2352B;   /* TEKS tomat di atas krem (5,23:1) dan di atas --tomato-100 (4,75:1) */
   --tomato-100: #FBDCD6;
   --blush-400:  #F36B57;   /* pipi maskot, highlight lembut */
+  --on-card-muted: rgba(255, 255, 255, 0.88);
+  --on-card-badge: rgba(255, 255, 255, 0.22);
+  --on-card-hover: rgba(255, 255, 255, 0.22);
   --leaf-500:   #43B074;
   --leaf-700:   #27704A;   /* teks pemasukan di atas krem (5,13:1), di atas surface 5,67:1 */
   --leaf-100:   #DDF0E0;
@@ -167,13 +176,13 @@ yang memegangnya adalah `web/src/tokens.css`.
   --warn:    var(--honey-700);
   --ok:      var(--leaf-700);
 
-  /* Grafik: pengeluaran netral, pemasukan hijau; kalender 5 tingkat krem, honey, tomat */
+  /* Grafik: pengeluaran netral (atau tomat pada bar arus kas per akun), pemasukan hijau */
   --series-expense: var(--text-2);
   --series-income: var(--leaf-500);
-  /* Palet kategori untuk grafik: 8 hue berbeda jelas, terpisah dari pasangan ubin (bagian 11) */
-  --chart-1: #D4622B; --chart-2: #0094A0; --chart-3: #C9921E; --chart-4: #8E4C9A;
-  --chart-5: #5B8C3A; --chart-6: #3F6FB0; --chart-7: #B5446E; --chart-8: #9C6A1F;
-  --chart-other: #9A8B7D;   /* irisan abu "Lainnya" */
+  /* Palet "Soft Studio" untuk grafik & header kartu Akun (D-53): 8 hue hangat-muted, >= 4,5:1 teks putih */
+  --chart-1: #CC493D; --chart-2: #277270; --chart-3: #BD5E26; --chart-4: #445A82;
+  --chart-5: #367349; --chart-6: #9E445E; --chart-7: #996B1F; --chart-8: #7A5A44;
+  --chart-other: var(--accent-600); /* cokelat kakao navbar/Catat untuk irisan "Lainnya" */
   --heat-0: var(--surface-sunken); --heat-1: var(--honey-100); --heat-2: var(--honey-500);
   --heat-3: var(--blush-400);      --heat-4: var(--tomato-600);
 
@@ -225,18 +234,18 @@ di bawah tidak perlu 4,5:1; yang dihitung adalah teks.
 | Kos | `#E8DFD4` | `#7A6350` |
 | Kuliah | `#DDEBD6` | `#4B7F3A` |
 | Kuota/Pulsa | `#D9EDE6` | `#2F8A6F` |
-| Lainnya | `#EDE5D8` | `#7F6858` |
+| Lainnya | `#E6D2BA` (`--accent-100`) | `#5C3A28` (`--accent-600`) |
 | Pemasukan (semua) | `#DDF0E0` | `#2E7D4F` |
 
 ## 7. Tipografi
 
-- **Display:** Fraunces (varian soft, `SOFT 100`). Dipakai untuk judul halaman dan angka besar (saldo). Hangat dan sedikit playful. Kalau setelah dicoba di Beranda terasa kurang pas, boleh kembali ke Playfair Display, tapi putuskan di Beranda, jangan ganti-ganti per halaman.
-- **UI & angka:** DM Sans.
+- **Display:** Fraunces (varian soft, `SOFT 100`). Dipakai untuk judul halaman (`H1`) dan wordmark.
+- **UI & semua angka uang/saldo (D-53):** DM Sans (`font-weight: 700` untuk saldo/angka hero dan kartu, `600` untuk baris). Semua angka saldo konsisten memakai DM Sans agar seragam di kartu akun, header detail, sidebar, dan grafik.
 - **Angka uang:** SELALU `font-variant-numeric: lining-nums tabular-nums;`. Tidak boleh ada angka old-style (masalah "Rpo" untuk Rp0).
 
 | Peran | Ukuran / line-height | Berat |
 |---|---|---|
-| Display (saldo) | 40/44 (mobile 32/38) | 600 |
+| Saldo hero (DM Sans) | 38/44 (mobile 32/38) | 700 |
 | H1 judul halaman | 28/34 | 600 |
 | H2 judul kartu | 18/24 | 600 |
 | Body | 15/22 | 400 |

@@ -1497,3 +1497,33 @@ run by the owner.
 
 **Consequence.** One small additive migration (`0010_telegram_message_ids.sql`, two nullable integer columns + indexes). Web endpoints and tests keep their exact contracts while automatically benefiting from the improved parser and categorizer vocabulary.
 
+### D-53 — Web Catat & Akun daily-driver overhaul: unified Cepat + transfer fees, Soft Studio wallet cards, historical period balance, DM Sans money · accepted · 2026-12-01
+
+**What.**
+- **Catat**:
+  - Four tabs (`Cepat · Form · Struk · Transfer`). `Cepat` unifies single-line and multi-line input in one textarea with compact, non-scrolling editable cards and per-row kebab menus.
+  - Text parser (`services/parser.py`) detects transfers (`tf`, `transfer`, `pindah`, `pindahin`, `topup`, `tarik/setor tunai`) plus optional transfer fees (`admin`/`biaya`/`fee` extra on source vs `potong`/`dipotong`/`potongan` deducted from destination). `POST /transactions/transfer` accepts `fee` and `fee_deducted`, writing both the transfer and a linked `"Biaya transfer …"` expense in one commit. Unknown account names in transfer text return a clear `error` in `QuickPreview` instead of silently falling back to an expense.
+  - Secondary fields in `Form` / `Struk` / `Transfer` fold behind toggles; the OCR `yakin XX%` confidence badge is removed.
+- **Akun (`/akun`)**:
+  - Flat 3-type account model stays (`cash`, `bank`, `ewallet`; e.g., Bank Jago pockets are separate flat `bank` accounts).
+  - Always live: `/akun` drops both `ContextStrip` and the shared `?periode=` picker (removed from `PERIOD_ROUTES`), opening directly onto a horizontal drag-to-swipe two-tone wallet-card carousel (`Dompet & rekening`) with an empty dashed `+ Tambah akun` card (cocoa hover) on the far right.
+  - Each wallet card's header takes its stable `accountSlots` colour from the **Soft Studio** palette (`--chart-1..8`), matching its slice/segment in the charts below. Default account (`default_account_id`) is shown with a star-only badge (`★`) and set from the seamless card/detail kebab (`Jadikan akun utama`, removed from `Pengaturan`). `Hapus akun` is only rendered when the server reports `can_delete: true` (0 transactions on either side).
+  - Neutral analytics below the carousel: **`Porsi per akun`** (Donut with `Saldo · Keluar · Masuk` toggle, thin radial separators, live hover center readout) and **`Tren 6 bulan`** (flat stacked bars with `Keluar · Masuk` toggle, thin horizontal separators, Y-axis scale, top-of-bar labels, hover readout). All shares and totals stay server-computed (`balance_share_pct`, `income_share_pct`, `positive_balance_total`, `trend[].income`).
+- **Detail Akun (`/akun/:id`)**:
+  - Header puts a 44px back button (`←`) directly left of the account name and docks the period picker right beside the notification bell.
+  - Historical balance fix: for past periods (`end.date() < today`), `account_overview` and `account_pattern` compute balances using `ledger.account_balances(..., before=end + 1µs)` so later months never leak into earlier periods. `GET /accounts/{id}/pattern` returns `period_balance`, `income`, `expense`, and `can_delete` while keeping `account.balance` live for `Sesuaikan saldo`.
+  - Tabs are **`Analisis`** (left, default) and **`Mutasi`** (right, pure transaction list). `Analisis` keeps 3 immediately readable charts: **`Kategori`** (Donut, with `Lainnya` in navbar cocoa `--accent-600`), **`Mingguan`** (clear day-range labels `1–7`, `8–14`, …), and full-width **`Tren 6 bulan`**. Both flow bar charts colour `Masuk` green (`--leaf-500`) and `Keluar` tomato red (`--tomato-500`). The `Saldo` line chart and micro-pattern charts (`Per hari dalam seminggu`, `Per hari siklus`, `Pengeluaran kecil`) are removed from account detail.
+- **Typography & palette**:
+  - All monetary balances (`stat-value`, `stat-value.hero`, wallet cards, donut center) use **`DM Sans` bold tabular** (`var(--ff-sans)`, `lining-nums tabular-nums`) instead of Fraunces serif; Fraunces stays on page headings (`H1`).
+  - `--chart-1..8` updated to the warm-muted **Soft Studio** palette, and `--chart-other` / `--cat-lainnya-*` use navbar/Catat cocoa (`--accent-600` / `--accent-100`).
+
+**Why.** Continuing the Discantus-inspired daily comfort pass *(confirmed by owner, 2026-12-01)*: Catat needed transfer + admin fee support without extra tabs; `/akun` cards felt noisy in a vertical grid with period/global balance confusion; the old rainbow chart palette clashed with TOMO's cream canvas; and the per-account `Saldo` line chart and micro-pattern charts added clutter rather than clear insight.
+
+**Rejected.**
+- Nested sub-accounts / pockets schema: adds hierarchy complexity across every picker, transfer, and ledger query for a case flat accounts already cover cleanly *(confirmed: Opsi 1A)*.
+- Keeping `ContextStrip` and period picker on `/akun`: global totals duplicate the wallet cards, and browsing past months belongs inside `/akun/:id` *(confirmed)*.
+- Keeping the per-account `Saldo` line chart: flat lines with sudden drops looked confusing without full opening-balance history *(confirmed)*.
+
+**Consequence.** No schema migration required. `GET /accounts/overview` and `GET /accounts/{id}/pattern` gain additive fields (`can_delete`, `period_balance`, `income`, `expense`, `income_share_pct`, `balance_share_pct`, `positive_balance_total`, `trend[].income`), all backwards-compatible.
+
+
